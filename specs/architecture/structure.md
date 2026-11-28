@@ -188,7 +188,7 @@ server/apps/suggestion-service/src/
   presentation/grpc/                 четыре RPC и безопасные ошибки
 ```
 
-Gateway добавляет `src/suggestions/`, `src/clients/suggestion/`, `src/rate-limit/`, `src/client-identity/`. Его ограничитель использует собственный Redis, отдельно от Redis ответов Suggestion. Общая библиотека Redis не создаётся; каждый адаптер реализует порт своего приложения через разрешённый пакет `redis`. Логика поиска и ключи DaData остаются в сервисе, сетевой/пользовательский допуск — в Gateway. Рабочие приложения и новые общие пакеты создаёт BE по задачам, наличие раздела описывает целевую структуру.
+Gateway добавляет `src/suggestions/`, `src/clients/suggestion/`, `src/rate-limit/`, `src/client-identity/`. Ограничитель подсказок использует собственный Redis, отдельно от Redis ответов Suggestion и Redis допуска Auth. Общая библиотека Redis не создаётся; каждый адаптер реализует порт своего приложения через разрешённый пакет `redis`. Логика поиска и ключи DaData остаются в сервисе, сетевой/пользовательский допуск — в Gateway. Рабочие приложения и новые общие пакеты создаёт BE по задачам, наличие раздела описывает целевую структуру.
 
 ### API Gateway
 
@@ -212,7 +212,7 @@ server/apps/api-gateway/
   package.json
 ```
 
-Gateway работает на NestJS с явным `ExpressAdapter` из `@nestjs/platform-express`; запросы проверяет `express-openapi-validator`. Бизнес-логики, прямого доступа к базам сервисов, Prisma, очередей и собственного Redis у gateway нет.
+Gateway работает на NestJS с явным `ExpressAdapter` из `@nestjs/platform-express`; запросы проверяет `express-openapi-validator`. Бизнес-логики, прямого доступа к базам сервисов, Prisma и очередей у Gateway нет. Для ограничителей подсказок и запросов письма используются отдельные Redis с разными политиками хранения.
 
 Внешний адрес общего API — `/api/v1/...`; в OpenAPI `servers.url` равен `/api`, путь операции — `/v1/...`. Выбор приложения для флагов не даёт прав доступа. Неизвестная операция возвращает 404.
 
@@ -479,7 +479,7 @@ tests/
 
 ```
 deploy/
-  docker-compose.yml      PostgreSQL, Redis, Unleash и отдельные Redis кеша/ограничителя Suggestion
+  docker-compose.yml      PostgreSQL, Redis, Unleash и отдельные Redis допуска Auth и кеша/ограничителя Suggestion
   .env.example            порты и доступы; копируется в deploy/.env
   postgres/init/          создание баз — по одной на сервис и для Unleash
   observability/          конфигурация стека наблюдаемости — после подтверждения раздела в tech-stack.md
@@ -489,6 +489,8 @@ deploy/
 ```
 
 - PostgreSQL слушает порт 5433, чтобы не конфликтовать с локальным PostgreSQL прототипа.
+- Локальный Redis допуска Auth доступен только на `127.0.0.1:6382`, использует отдельный том, AOF с `appendfsync always` и `noeviction`. После потери маркера Gateway закрывает запросы письма на два часа; запуск контейнера сам по себе не снимает блокировку. Конфигурация локального сервиса не заменяет требования к устойчивости и доступу production — [ADR 0009](adr/0009-auth-network-limit.md).
+- Для Redis допуска Auth учётной записи Gateway нужны ACL-команды `CONFIG GET` (`+config|get`), `INFO` для чтения разделов `persistence` и `replication`, `EVAL` и вызываемые скриптом `TIME`, `GET`, `SET`, `ZREMRANGEBYSCORE`, `ZCARD`, `ZADD`, `PEXPIRE`. Доступ к ключам ограничивается общим маркером `auth-rate:gate` и namespace счётчиков `auth-rate:<scope>:*`; для проверки соединения тестам нужен `PING`, для аутентификации и выбора базы дополнительно разрешаются команды, требуемые используемым подключением. Если любую из нужных команд или ключей ACL запрещает, Gateway закрывает запрос письма ответом 503. Проверка перед записью также требует `appendonly=yes`, `appendfsync=always`, `maxmemory-policy=noeviction`, исправной записи AOF и роли `master`. `CONFIG GET` и `INFO` дают доступ к сведениям всего экземпляра, а `EVAL` — к выполнению разрешённых ACL команд; поэтому нужны выделенный Redis, минимальные права и изолированная сеть. Не выдавать Gateway `+@all` или доступ к чужим ключам.
 - У каждого сервиса своя база в общем локальном PostgreSQL. Новая база добавляется в `postgres/init/01-databases.sql`; скрипт выполняется только при первом создании тома.
 
 - **Unleash** — `http://localhost:4242`, вход `admin` / `unleash4all` — только локально. При первом старте Unleash создаёт токены из `deploy/.env`: backend-токен `UNLEASH_API_TOKEN` для сервисов и gateway, admin-токен `UNLEASH_ADMIN_TOKEN` для `seed.mjs` и автотестов.

@@ -71,7 +71,10 @@ function common(r: Reader) {
 }
 
 /** Проверяет и возвращает неизменяемую конфигурацию Gateway; настройки подсказок включаются опцией. */
-export function readGatewayConfig(env: Env, options: { suggestions?: boolean } = {}) {
+export function readGatewayConfig(
+  env: Env,
+  options: { suggestions?: boolean; auth?: boolean } = {},
+) {
   const r = new Reader(env)
   const base = common(r)
   const http = Object.freeze({
@@ -99,8 +102,68 @@ export function readGatewayConfig(env: Env, options: { suggestions?: boolean } =
   const suggestions = options.suggestions
     ? readGatewaySuggestions(r, base.env, http.requestTimeoutMs)
     : undefined
+  const auth = options.auth ? readGatewayAuth(r, base.env, http.requestTimeoutMs) : undefined
+  if (auth && suggestions) {
+    try {
+      const authRedis = new URL(auth.redisUrl)
+      const suggestionRedis = new URL(suggestions.rateRedisUrl)
+      if (
+        authRedis.hostname === suggestionRedis.hostname &&
+        (authRedis.port || '6379') === (suggestionRedis.port || '6379')
+      )
+        r.issues.push('AUTH_RATE_REDIS_URL')
+    } catch {
+      /* Ошибки URL уже зарегистрированы. */
+    }
+  }
   r.check()
-  return Object.freeze({ ...base, http, grpc, suggestions })
+  return Object.freeze({ ...base, http, grpc, suggestions, auth })
+}
+
+/** Настройки Auth и общих для экземпляров Gateway защит входа. */
+function readGatewayAuth(r: Reader, environment: string, requestBudget: number) {
+  const target = r.text('AUTH_GRPC_TARGET')
+  if (
+    !/^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+):[0-9]+$/i.test(target) ||
+    !Number(target.split(':').pop()) ||
+    Number(target.split(':').pop()) > 65535
+  )
+    r.issues.push('AUTH_GRPC_TARGET')
+  const redisUrl = r.url('AUTH_RATE_REDIS_URL', ['redis:', 'rediss:'])
+  const redisTimeoutMs = r.int('AUTH_RATE_REDIS_TIMEOUT_MS', 1000, requestBudget)
+  const cookieSecret = secret(r, 'AUTH_VISITOR_COOKIE_SECRET')
+  const rateSecret = secret(r, 'AUTH_RATE_HMAC_SECRET')
+  const rateScope = r.text('AUTH_RATE_SCOPE', environment === 'production' ? undefined : 'local')
+  if (!/^[a-z0-9-]{1,32}$/.test(rateScope)) r.issues.push('AUTH_RATE_SCOPE')
+  const networkLimit = r.int('AUTH_NETWORK_LIMIT', 120)
+  const origins = r
+    .text('AUTH_TRUSTED_ORIGINS')
+    .split(',')
+    .map((origin) => origin.trim())
+  for (const origin of origins) {
+    try {
+      const url = new URL(origin)
+      if (
+        !['https:', 'http:'].includes(url.protocol) ||
+        url.origin !== origin ||
+        url.username ||
+        url.password
+      )
+        r.issues.push('AUTH_TRUSTED_ORIGINS')
+    } catch {
+      r.issues.push('AUTH_TRUSTED_ORIGINS')
+    }
+  }
+  return Object.freeze({
+    target,
+    redisUrl,
+    redisTimeoutMs,
+    cookieSecret,
+    rateSecret,
+    origins,
+    rateScope,
+    networkLimit,
+  })
 }
 
 /** Регистрирует проверенную конфигурацию как глобальную зависимость NestJS. */

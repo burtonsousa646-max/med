@@ -1,6 +1,8 @@
-import { Controller, Get, Injectable, Param } from '@nestjs/common'
+import { Controller, Get, Inject, Injectable, Optional, Param, Req } from '@nestjs/common'
+import type { Request } from 'express'
+import { AuthPolicy } from './auth/policy.ts'
 import { GatewayError } from './errors.ts'
-import { FeatureFlagsClient } from '@platform/feature-flags'
+import { FeatureFlagsClient, type FlagContext } from '@platform/feature-flags'
 import { OpenApiRegistry } from './openapi'
 
 /** Вычисляет только флаги, разрешённые контрактом приложения. */
@@ -12,8 +14,8 @@ export class FeatureFlagsService {
     private readonly flags: FeatureFlagsClient,
   ) {}
 
-  evaluateNames(names: string[]): Record<string, boolean> {
-    return Object.fromEntries(names.map((name) => [name, this.flags.isEnabled(name, {})]))
+  evaluateNames(names: string[], context: FlagContext = {}): Record<string, boolean> {
+    return Object.fromEntries(names.map((name) => [name, this.flags.isEnabled(name, context)]))
   }
 
   /** Возвращает значения флагов для указанного приложения. */
@@ -48,12 +50,14 @@ export class PlatformFeatureFlagsController {
   constructor(
     private readonly service: FeatureFlagsService,
     private readonly registry: OpenApiRegistry,
+    @Optional() @Inject(AuthPolicy) private readonly auth?: AuthPolicy,
   ) {}
 
   @Get('/v1/feature-flags/:web_app')
-  getFeatureFlags(@Param('web_app') webApp: string) {
+  getFeatureFlags(@Param('web_app') webApp: string, @Req() req: Request) {
     const names = this.registry.getPlatformFeatureFlagNames(webApp)
     if (!names) throw new GatewayError(404)
-    return this.service.evaluateNames(names)
+    const identity = this.auth?.getIdentity(req)
+    return this.service.evaluateNames(names, identity ? { userId: identity.userId } : {})
   }
 }

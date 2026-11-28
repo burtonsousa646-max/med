@@ -4,6 +4,60 @@
  */
 
 export interface paths {
+    "/v1/auth/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Запросить письмо или войти по коду
+         * @description Тело только с email запрашивает отправку письма. Тело с email и code проверяет код.
+         */
+        post: operations["authenticateByEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Выйти из текущей сессии */
+        delete: operations["endSession"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/sessions/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Обновить токен доступа */
+        post: operations["refreshSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/suggestions/parties": {
         parameters: {
             query?: never;
@@ -113,6 +167,22 @@ export interface components {
         AppFeatureFlags: Record<string, never>;
         /** @description Белый список флагов бэкофиса. */
         BackofficeFeatureFlags: Record<string, never>;
+        EmailCodeRequest: {
+            /** Format: email */
+            email: string;
+        };
+        EmailCodeVerification: {
+            /** Format: email */
+            email: string;
+            code: string;
+        };
+        AuthPartnersError: {
+            code: string;
+            message: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
         SuggestionRequest: {
             /**
              * @description Строка ввода. Обрезаются пробельные символы по краям (ECMAScript trim); внутренние сохраняются. Длина после обрезки — не более 150 кодовых точек Unicode. Для длины 0–2 возвращается пустой список без источника. Сырой JSON ограничен 16384 байтами.
@@ -209,6 +279,86 @@ export interface components {
         };
     };
     responses: {
+        /** @description Ошибка параметров или тела запроса. */
+        AuthPartnersInvalidRequest: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Неверный код или недействительная сессия. Код access_expired допускает тихое обновление. */
+        Unauthorized: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Действие запрещено или источник запроса не прошёл проверку. */
+        Forbidden: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Тело запроса слишком велико. */
+        TooLarge: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Неподдерживаемый тип тела запроса. */
+        Unsupported: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Превышено ограничение частоты или числа попыток. */
+        Limited: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Внутренняя ошибка. */
+        Internal: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Временная недоступность зависимости или истечение дедлайна. */
+        Unavailable: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
         /** @description Ошибка структуры JSON, неизвестные поля или параметры, неверный тип или длина нормализованного ввода более 150 символов. */
         InvalidRequest: {
             headers: {
@@ -297,6 +447,101 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    authenticateByEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailCodeRequest"] | components["schemas"]["EmailCodeVerification"];
+            };
+        };
+        responses: {
+            /** @description Отправка принята. */
+            202: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    /** @description При первом запросе устанавливается защищённая cookie посетителя. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Сессия открыта. */
+            204: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    /** @description Два отдельных заголовка устанавливают access_token и refresh_token с HttpOnly, Secure и SameSite=Lax. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["TooLarge"];
+            415: components["responses"]["Unsupported"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    endSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Сессия завершена. */
+            204: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    /** @description Обе cookie удаляются отдельными заголовками с исходными путями. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    refreshSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Сессия подтверждена. */
+            204: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    /** @description Обновлённая cookie access_token. */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     suggestParties: {
         parameters: {
             query?: never;

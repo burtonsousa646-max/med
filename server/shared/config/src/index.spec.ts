@@ -194,3 +194,56 @@ it('R8.5: читает изменяемый RPS и запрещает wildcard-�
     readGatewayConfig({ ...env, GATEWAY_TRUSTED_PROXY_CIDRS: '0.0.0.0/0' }, { suggestions: true }),
   ).toThrow('GATEWAY_TRUSTED_PROXY_CIDRS')
 })
+
+describe('конфигурация входа Gateway', () => {
+  const authEnv = {
+    ...valid,
+    AUTH_GRPC_TARGET: '127.0.0.1:50053',
+    AUTH_RATE_REDIS_URL: 'redis://127.0.0.1:6382',
+    AUTH_VISITOR_COOKIE_SECRET: 'synthetic-cookie-secret-at-least-32-characters',
+    AUTH_RATE_HMAC_SECRET: 'synthetic-rate-secret-at-least-32-characters',
+    AUTH_TRUSTED_ORIGINS: 'https://landing.example.test,https://app.example.test',
+  }
+  it('читает адреса и доверенные источники только при включении Auth', () => {
+    expect(readGatewayConfig(authEnv, { auth: true }).auth?.origins).toEqual([
+      'https://landing.example.test',
+      'https://app.example.test',
+    ])
+    expect(readGatewayConfig(valid).auth).toBeUndefined()
+  })
+  it('требует scope в production и не позволяет делить Redis ограничителя подсказок', () => {
+    expect(() => readGatewayConfig({ ...authEnv, NODE_ENV: 'production' }, { auth: true })).toThrow(
+      'AUTH_RATE_SCOPE',
+    )
+    expect(
+      readGatewayConfig(
+        { ...authEnv, NODE_ENV: 'production', AUTH_RATE_SCOPE: 'prod' },
+        { auth: true },
+      ).auth?.rateScope,
+    ).toBe('prod')
+    expect(() =>
+      readGatewayConfig(
+        {
+          ...authEnv,
+          SUGGESTION_GRPC_TARGET: '127.0.0.1:50051',
+          SUGGESTION_RATE_REDIS_URL: 'redis://127.0.0.1:6382/1',
+          SUGGESTION_RATE_HMAC_SECRET: 'synthetic-rate-secret-at-least-32-characters',
+        },
+        { auth: true, suggestions: true },
+      ),
+    ).toThrow('AUTH_RATE_REDIS_URL')
+  })
+  it.each([
+    ['AUTH_GRPC_TARGET', '127.0.0.1:0'],
+    ['AUTH_RATE_REDIS_URL', 'https://example.test'],
+    ['AUTH_VISITOR_COOKIE_SECRET', 'short'],
+    ['AUTH_RATE_HMAC_SECRET', 'short'],
+    ['AUTH_TRUSTED_ORIGINS', 'https://user@example.test'],
+    ['AUTH_TRUSTED_ORIGINS', 'https://example.test/path'],
+    ['AUTH_TRUSTED_ORIGINS', 'null'],
+    ['AUTH_NETWORK_LIMIT', '0'],
+    ['AUTH_RATE_SCOPE', 'bad scope'],
+  ])('отклоняет неверный параметр %s', (name, value) => {
+    expect(() => readGatewayConfig({ ...authEnv, [name]: value }, { auth: true })).toThrow(name)
+  })
+})

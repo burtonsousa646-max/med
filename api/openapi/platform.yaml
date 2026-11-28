@@ -10,7 +10,15 @@ tags:
     description: Справочные подсказки.
   - name: feature-flags
     description: Флаги приложения.
+  - name: auth
+    description: Регистрация и вход по email.
 paths:
+  /v1/auth/email:
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1auth~1email
+  /v1/auth/sessions:
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1auth~1sessions
+  /v1/auth/sessions/refresh:
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1auth~1sessions~1refresh
   /v1/suggestions/parties:
     $ref: ../openapi-shared/suggestions.yaml#/pathItems/parties
   /v1/suggestions/addresses:
@@ -74,6 +82,11 @@ paths:
         '503':
           $ref: ../openapi-shared/suggestions.yaml#/components/responses/ServiceUnavailable
 components:
+  securitySchemes:
+    Refresh:
+      type: apiKey
+      in: cookie
+      name: refresh_token
   schemas:
     FeatureFlags:
       description: Набор флагов определяется значением web-app.

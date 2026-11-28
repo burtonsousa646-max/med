@@ -20,6 +20,7 @@ export interface ApiDocument {
 /** Связывает операцию контракта с обработчиком Gateway. */
 export interface OperationBinding {
   rateLimit?: boolean
+  userActivity?: boolean
   operationId: string
   method: string
   path: string

@@ -55,6 +55,35 @@ services:
       timeout: 3s
       retries: 10
 
+  # Отдельный Redis допуска Auth: полное окно прогрева задаётся Gateway (ADR 0009).
+  # Том сохраняет маркер и журналы; удаление тома приводит к двухчасовой блокировке.
+  auth-rate-redis:
+    image: redis:8-alpine
+    command:
+      [
+        'redis-server',
+        '--save',
+        '',
+        '--appendonly',
+        'yes',
+        '--appendfsync',
+        'always',
+        '--maxmemory',
+        '128mb',
+        '--maxmemory-policy',
+        'noeviction',
+      ]
+    ports:
+      - '127.0.0.1:${AUTH_RATE_REDIS_PORT:-6382}:6379'
+    volumes:
+      - auth-rate-redis-data:/data
+    mem_limit: 256m
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # Suggestion — два отдельных экземпляра с разными ролями отказа (ADR 0004).
   # Состояние кратковременное; AOF/RDB, дисковые тома и резервные копии запрещены.
   suggestion-rate-redis:
@@ -158,13 +187,25 @@ services:
       SUGGESTION_RATE_LIMIT_RPS: ${SUGGESTION_RATE_LIMIT_RPS:-5}
       SUGGESTION_REDIS_TIMEOUT_MS: ${SUGGESTION_REDIS_TIMEOUT_MS:-100}
       GATEWAY_TRUSTED_PROXY_CIDRS: ${GATEWAY_TRUSTED_PROXY_CIDRS:-}
+      # Без секретов и адреса Auth Gateway не открывает порты.
+      AUTH_GRPC_TARGET: ${AUTH_COMPOSE_GRPC_TARGET:-}
+      AUTH_RATE_REDIS_URL: redis://auth-rate-redis:6379
+      AUTH_RATE_REDIS_TIMEOUT_MS: ${AUTH_RATE_REDIS_TIMEOUT_MS:-1000}
+      AUTH_RATE_HMAC_SECRET: ${AUTH_RATE_HMAC_SECRET:-}
+      AUTH_VISITOR_COOKIE_SECRET: ${AUTH_VISITOR_COOKIE_SECRET:-}
+      AUTH_NETWORK_LIMIT: ${AUTH_NETWORK_LIMIT:-120}
+      AUTH_RATE_SCOPE: ${AUTH_RATE_SCOPE:-local}
+      AUTH_TRUSTED_ORIGINS: ${AUTH_TRUSTED_ORIGINS:-}
     ports:
       - '${GATEWAY_HTTP_PORT:-3000}:3000'
     depends_on:
       unleash:
+        condition: service_started
+      auth-rate-redis:
         condition: service_started
 
 volumes:
   haraka-queue:
   postgres-data:
   redis-data:
+  auth-rate-redis-data:

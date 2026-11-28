@@ -1,3 +1,4 @@
+import { ClientIdentityResolver } from '../src/client-identity/index.ts'
 import { pathToFileURL } from 'node:url'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -5,6 +6,10 @@ import { join } from 'node:path'
 import { resolve } from 'node:path'
 import { readGatewayConfig } from '@platform/config'
 import { describe, expect, it } from 'vitest'
+import { AuthGrpcClient } from '../src/auth/client.ts'
+import { AUTH_ORIGINS } from '../src/auth/controller.ts'
+import { VisitorCookies } from '../src/auth/cookies.ts'
+import { EmailRateLimiter } from '../src/auth/limiter.ts'
 import { createGateway } from '../src/app.ts'
 import { SuggestionGrpcClient } from '../src/clients/suggestion/index.ts'
 import { createAppRegistry, OpenApiRegistry } from '../src/openapi/index.ts'
@@ -46,6 +51,11 @@ describe('Общий API платформы', () => {
       testFlags: {},
       validateResponses: true,
       providers: [
+        { provide: AuthGrpcClient, useValue: {} },
+        { provide: EmailRateLimiter, useValue: {} },
+        { provide: VisitorCookies, useValue: {} },
+        { provide: ClientIdentityResolver, useValue: new ClientIdentityResolver([]) },
+        { provide: AUTH_ORIGINS, useValue: [] },
         {
           provide: SuggestionGrpcClient,
           useValue: { suggestParties: () => Promise.resolve({ items: [] }) },

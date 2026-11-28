@@ -1,3 +1,7 @@
+import { AuthGrpcClient } from '../../../../server/apps/api-gateway/src/auth/client.ts'
+import { AUTH_ORIGINS } from '../../../../server/apps/api-gateway/src/auth/controller.ts'
+import { VisitorCookies } from '../../../../server/apps/api-gateway/src/auth/cookies.ts'
+import { EmailRateLimiter } from '../../../../server/apps/api-gateway/src/auth/limiter.ts'
 // Проверка HTTP-поставщика по OpenAPI. Это не frontend consumer Pact.
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:net'
@@ -123,7 +127,14 @@ async function createTestGateway(
     ),
     testFlags: {},
     validateResponses: true,
-    providers: [{ provide: SuggestionGrpcClient, useValue: grpcClient }],
+    providers: [
+      { provide: SuggestionGrpcClient, useValue: grpcClient },
+      { provide: AuthGrpcClient, useValue: {} },
+      { provide: EmailRateLimiter, useValue: {} },
+      { provide: VisitorCookies, useValue: {} },
+      { provide: ClientIdentityResolver, useValue: new ClientIdentityResolver([]) },
+      { provide: AUTH_ORIGINS, useValue: [] },
+    ],
     beforeRequest: createRateLimitHook(rateLimiter),
   })
 }
@@ -289,7 +300,14 @@ it('R8.1–R8.8: общий HTTP-лимит 5 RPS действует между 
         ),
         testFlags: {},
         validateResponses: true,
-        providers: [{ provide: SuggestionGrpcClient, useValue: transport }],
+        providers: [
+          { provide: SuggestionGrpcClient, useValue: transport },
+          { provide: AuthGrpcClient, useValue: {} },
+          { provide: EmailRateLimiter, useValue: {} },
+          { provide: VisitorCookies, useValue: {} },
+          { provide: ClientIdentityResolver, useValue: new ClientIdentityResolver([]) },
+          { provide: AUTH_ORIGINS, useValue: [] },
+        ],
         beforeRequest: createRateLimitHook(rate),
       })
       await item.app.listen(0, '127.0.0.1')

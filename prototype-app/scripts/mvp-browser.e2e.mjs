@@ -71,7 +71,12 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   page.on('console',message => { if(message.text().startsWith('[metrika] ')) events.push(JSON.parse(message.text().slice(10))) })
   page.on('pageerror',error=>errors.push(error.message))
   page.setDefaultTimeout(9000)
-  await page.goto(base+'/')
+  for (const route of ['/v4','/v5','/']) {
+    await page.goto(base+route)
+    await page.locator(route==='/v4'?'.v4-audience-map':'#audience.v5-audience').waitFor({state:'attached'})
+    assert.equal(await page.locator('#audience.v5-audience').count(),route==='/v4'?0:1,route)
+    assert.equal(new URL(page.url()).pathname,route)
+  }
   await page.getByRole('link',{name:'запустить сейчас',exact:true}).first().click()
   await page.waitForURL(base+'/app/?start=campaign')
   async function signIn() {

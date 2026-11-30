@@ -132,7 +132,7 @@ createRoot(document.getElementById('root')!).render(
           <Failsafe>
             <Suspense fallback={<div className="bl-page wrap" aria-busy="true" />}>
               <Routes>
-                <Route path="/" element={<LandingV4 />} />
+                <Route path="/" element={<LandingV5 />} />
                 <Route path="/v1" element={<Landing />} />
                 <Route path="/v2" element={<LandingV2 />} />
                 <Route path="/v3" element={<LandingV3 />} />

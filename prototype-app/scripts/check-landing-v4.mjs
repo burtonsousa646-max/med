@@ -1,7 +1,7 @@
-// Run with a browser's page.evaluate(assertLandingV4Layout) after loading / or /v4.
+// Run with a browser's page.evaluate(assertLandingV4Layout) after loading /v4.
 export function assertLandingV4Layout() {
   const assert = (condition, message) => { if (!condition) throw new Error(message) }
-  assert(['/', '/v4'].includes(location.pathname), 'Expected a V4 landing route')
+  assert(/^\/v4\/?$/.test(location.pathname), 'Expected a V4 landing route')
   assert(document.querySelectorAll('main > section').length === 6 && document.querySelector('#v2-hero + #promo'), 'The promotion follows the hero')
   assert(document.documentElement.scrollWidth <= innerWidth, 'Horizontal overflow')
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches

@@ -10,7 +10,7 @@ import { requiredContractFields, type ContractAttachment, type ContractRecord } 
 import { CompanyInnForm, savePartnerCompany, errorMessage, mvpRequest, useMvpSession } from './MvpSession'
 import { base as staffBase, staffRequest } from './staff-request'
 import { partnerDemo } from './mvp-demo'
-import { RequisitesFile } from './RequisitesFile'
+import { RequisitesFile, type PendingPhoto } from './RequisitesFile'
 
 const apiBase=(import.meta.env.VITE_API_URL??'/api').replace(/\/$/,'')+'/mvp'
 export const contractKey=(email:string,id:string)=>['mvp-contract',email,id]
@@ -143,13 +143,14 @@ function ContractField({field,inn,value,required,onChange,autoFocus=false,showOp
   </label>
 }
 
-function Requisites({id,initial,record,onSave,file,fileSource,setFile,editing,setEditing,overrides,setDraft,onReading,fileBusy,beforeGenerate,changeInn,openDocument,manualInn,allowAttachment=false}:{
-  allowAttachment?:boolean;manualInn?:{value:string;change:(inn:string)=>void};id:string;initial:PartnerDetails;record:ContractRecord|null;onSave:(r:ContractRecord)=>void;file?:ContractAttachment;fileSource?:ContractInput['fileSource'];setFile:(file?:ContractAttachment,source?:ContractInput['fileSource'])=>void;overrides?:PartnerDetails;setDraft:(value:PartnerDetails|undefined)=>void;
+function Requisites({id,initial,record,onSave,file,fileSource,fileFields,setFile,editing,setEditing,overrides,setDraft,onReading,fileBusy,beforeGenerate,changeInn,openDocument,manualInn,pendingPhoto,allowAttachment=false}:{
+  pendingPhoto:PendingPhoto;
+  allowAttachment?:boolean;manualInn?:{value:string;change:(inn:string)=>void};id:string;initial:PartnerDetails;record:ContractRecord|null;onSave:(r:ContractRecord)=>void;file?:ContractAttachment;fileSource?:ContractInput['fileSource'];fileFields?:PartnerDetails;setFile:(file?:ContractAttachment,source?:ContractInput['fileSource'],fields?:PartnerDetails)=>void;overrides?:PartnerDetails;setDraft:(value:PartnerDetails|undefined)=>void;
   onReading:(busy:boolean)=>void;fileBusy:boolean;beforeGenerate:()=>Promise<number>;editing:boolean;setEditing:(value:boolean)=>void;changeInn?:()=>void;openDocument:(r:ContractRecord,action:DocumentAction)=>Promise<void>
 }){
   const session=useMvpSession(), inn=manualInn?.value??record?.inn??session.profile!.inn
   const [busy,setBusy]=useState(false),[error,setError]=useState('')
-  const originalFile=useRef({file,fileSource})
+  const originalFile=useRef({file,fileSource,fileFields})
   const originalFields=useRef(overrides)
   const fields=overrides??initial
   const required=requiredContractFields(inn)
@@ -159,7 +160,7 @@ function Requisites({id,initial,record,onSave,file,fileSource,setFile,editing,se
       showOptional={!!manualInn} autoFocus={!manualInn&&key==='legalName'} onChange={value=>setDraft({...fields,[key]:value})}/>
   }
   function startEditing() {
-    originalFile.current={file,fileSource}
+    originalFile.current={file,fileSource,fileFields}
     originalFields.current=overrides
     setDraft(fields)
     setError('')
@@ -167,7 +168,7 @@ function Requisites({id,initial,record,onSave,file,fileSource,setFile,editing,se
   }
   function cancelEditing() {
     setDraft(originalFields.current)
-    setFile(originalFile.current.file,originalFile.current.fileSource)
+    setFile(originalFile.current.file,originalFile.current.fileSource,originalFile.current.fileFields)
     setError('')
     setEditing(false)
   }
@@ -202,7 +203,7 @@ function Requisites({id,initial,record,onSave,file,fileSource,setFile,editing,se
       </fieldset>}
       <div className="mvp-requisites-actions">
         {!editing&&<button type="button" className="mvp-requisite-link" disabled={busy||fileBusy} onClick={startEditing}><Pencil size={15} aria-hidden="true"/>Изменить реквизиты</button>}
-        {allowAttachment&&<RequisitesFile onReading={onReading} name={fileSource?.name ?? file?.name} disabled={busy}
+        {allowAttachment&&<RequisitesFile pendingPhoto={pendingPhoto} onReading={onReading} name={fileSource?.name ?? file?.name} disabled={busy}
           onRemove={()=>setFile(undefined)} onAttach={image=>setFile(image,fileSource)}
           onImport={(result,source,annex)=>{
             if(result.inn && result.inn!==inn)throw new Error('ИНН в файле отличается от ИНН договора. Проверьте файл.')
@@ -211,7 +212,7 @@ function Requisites({id,initial,record,onSave,file,fileSource,setFile,editing,se
               throw new Error('Не удалось подтвердить ИНН этой компании по файлу. Уточните реквизиты вручную.')
             }
             const edited=Object.fromEntries(Object.entries(overrides??{}).filter(([key,value])=>value!==initial[key as DetailKey]))
-            setFile(annex,source)
+            setFile(annex,source,{...fileFields,...result.details})
             setDraft({...fields,...result.details,...edited})
           }}/>}
         {!record&&changeInn&&<button type="button" className="mvp-requisite-link" disabled={busy||fileBusy} onClick={changeInn}><ArrowLeftRight size={15} aria-hidden="true"/>Указать другой ИНН</button>}
@@ -236,6 +237,8 @@ const contractMethods=[
 
 export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,beforeGenerate}:{onReading:(busy:boolean)=>void;fileBusy:boolean;beforeGenerate:()=>Promise<number>;id:string;record:ContractRecord|null;onSave:(r:ContractRecord)=>void;input:ContractInput;update:(patch:Partial<ContractInput>)=>void}){
   const session=useMvpSession(),{method='inn',editing=false,attachment:file}=input
+  const [photo,setPhoto]=useState<ContractAttachment>()
+  const pendingPhoto={photo,setPhoto}
   const tabsId=useId()
   const [preview,setPreview]=useState<ContractRecord|null>(null),[delivery,setDelivery]=useState<{text:string;error?:boolean}|null>(null)
   async function openDocument(r:ContractRecord,action:DocumentAction){
@@ -247,7 +250,8 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
     }else if(partnerDemo){await (await import('./demo-contract')).downloadDemoContract(r)}
     else {const link=document.createElement('a');link.href=pdfPath(r);link.download='';link.click()}
   }
-  const setFile=(attachment?:ContractAttachment,fileSource?:ContractInput['fileSource'])=>update({attachment,fileSource})
+  const setFile=(attachment?:ContractAttachment,fileSource?:ContractInput['fileSource'],...replacement: [PartnerDetails?])=>
+    update({attachment,fileSource,...(replacement.length ? {fileFields:replacement[0]} : {})})
   const setEditing=(editing:boolean)=>update({editing})
   const confirmed=!!session.profile && input.confirmedInn===session.profile.inn
   const useRegistry=confirmed && !record && method==='inn'
@@ -293,13 +297,22 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
     {contractMethods.map(({value})=><div key={value} role="tabpanel" id={tabsId+'-panel-'+value} aria-labelledby={tabsId+'-tab-'+value} hidden={method!==value}>
       {method===value&&<>
         {method==='file'&&<>
-          <RequisitesFile onReading={onReading} disabled={fileBusy} name={input.fileSource?.name ?? file?.name}
+          <RequisitesFile pendingPhoto={pendingPhoto} onReading={onReading} disabled={fileBusy} name={input.fileSource?.name ?? file?.name}
             onRemove={()=>update({attachment:undefined,fileSource:undefined,fileFields:undefined,inn:'',companyName:''})}
             onAttach={attachment=>update({attachment})}
-            onImport={(info,fileSource,attachment)=>update({attachment,fileSource,fileFields:info.details,
-              inn:info.inn,companyName:info.details.legalName?.slice(0,80)??''})}/>
+            onImport={async (info,fileSource,attachment,signal)=>{
+              const company=info.details.legalName?.trim().slice(0,80)??''
+              const inn=info.inn
+              flushSync(()=>update({attachment,fileSource,fileFields:info.details,inn,companyName:company,confirmedInn:undefined,fields:undefined}))
+              if(innError(inn)||company.length<2)return
+              const draftVersion=await beforeGenerate()
+              signal?.throwIfAborted()
+              await savePartnerCompany(session,{inn,company,addr:info.details.legalAddress?.slice(0,200)??''},{draftId:id,draftVersion},signal)
+              signal?.throwIfAborted()
+              update({confirmedInn:inn,editing:false})
+            }}/>
         </>}
-        {method==='manual'&&<Requisites id={id} record={null} initial={manual.fields}
+        {method==='manual'&&<Requisites pendingPhoto={pendingPhoto} id={id} record={null} initial={manual.fields}
           manualInn={{value:manual.inn,change:inn=>{
             const fields={...manual.fields}
             if(inn.length===12)delete fields.kpp
@@ -326,7 +339,7 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
   return <>{record&&<p>Реквизиты из сохранённого договора · версия {record.version} от {day(record.createdAt)} · ИНН {record.inn}.
       {' '}<Link to="/app/campaigns/formats">Создать кампанию для другой компании</Link></p>}
     {useRegistry&&defaults.isError&&<p role="status">Данные реестра недоступны. Вы можете заполнить поля вручную.</p>}
-    <Requisites allowAttachment={method==='file'||!!record?.attachmentName||!!file} openDocument={openDocument} onReading={onReading} fileBusy={fileBusy} beforeGenerate={beforeGenerate} key={(record?.inn??input.confirmedInn)+'/'+(record?.version??0)} id={id} editing={editing} setEditing={setEditing} file={file} fileSource={input.fileSource} setFile={setFile} overrides={input.fields} setDraft={fields=>update({fields})} initial={initial} record={record}
+    <Requisites pendingPhoto={pendingPhoto} allowAttachment={method==='file'||!!record?.attachmentName||!!file} openDocument={openDocument} onReading={onReading} fileBusy={fileBusy} beforeGenerate={beforeGenerate} key={(record?.inn??input.confirmedInn)+'/'+(record?.version??0)} id={id} editing={editing} setEditing={setEditing} file={file} fileSource={input.fileSource} fileFields={input.fileFields} setFile={setFile} overrides={input.fields} setDraft={fields=>update({fields})} initial={initial} record={record}
       changeInn={()=>update({confirmedInn:undefined,inn:'',companyName:'',fields:undefined,fileFields:undefined,fileSource:undefined,attachment:undefined,editing:false,method:'inn'})}
       onSave={savePrepared}/></>
 }

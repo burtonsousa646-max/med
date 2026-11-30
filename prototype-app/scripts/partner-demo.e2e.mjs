@@ -59,19 +59,21 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
     const panel=page.getByRole('tabpanel',{name:'Из файла'})
     const scan=await page.evaluate(()=>{
       const canvas=document.createElement('canvas')
-      canvas.width=1050;canvas.height=240
+      canvas.width=1400;canvas.height=240
       const ctx=canvas.getContext('2d')
       ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
       ctx.fillStyle='black';ctx.font='42px Arial'
-      ctx.fillText('ООО Тестовая компания',42,86)
+      ctx.fillText('Полное наименование: ООО Тестовая компания',42,86)
       ctx.fillText('ИНН: 7707083893',42,170)
       return canvas.toDataURL('image/png').split(',')[1]
     })
     await panel.getByLabel('Выбрать файл').setInputFiles({name:'карточка.png',mimeType:'image/png',buffer:Buffer.from(scan,'base64')})
-    await panel.getByText('7707083893',{exact:true}).waitFor({timeout:45_000})
-    assert.equal(await panel.getByLabel('ИНН компании или ИП').count(),0)
-    await panel.getByRole('button',{name:'Убрать файл'}).click()
-    await page.getByRole('tab',{name:'По ИНН'}).click()
+    const summary=page.getByRole('region',{name:'Реквизиты компании'})
+    await summary.getByRole('heading',{name:'ООО Тестовая компания',exact:true}).waitFor({timeout:45_000})
+    await summary.getByText('7707083893',{exact:true}).waitFor()
+    assert.equal(await panel.count(),0)
+    await page.getByRole('button',{name:'Приложить изображение к договору'}).waitFor()
+    await page.getByRole('button',{name:'Указать другой ИНН'}).click()
   }
   const companyInn=page.getByRole('tabpanel',{name:'По ИНН'}).getByLabel('ИНН компании или ИП')
   const demoInn='0000000018'

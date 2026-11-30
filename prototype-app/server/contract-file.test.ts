@@ -85,3 +85,13 @@ test('labels printed in the offer and mixed-script OCR keep their values intact'
     inn: '7707083893', details: {legalAddress:'Москва', signerAuthority:'Устав'},
   })
 })
+
+test('Word card places holder identifiers before the servicing bank in banking details', () => {
+  const text = ['Полное наименование организации', 'ООО Тест', 'Банковские реквизиты',
+    'Идентификационный номер (ИНН)', '0000000018', 'КПП', '770101001', 'Номер расчетного счета',
+    '40702810000000000001', 'Полное наименование банка', 'АО Тестовый банк', 'ИНН', '7707083893',
+    'Банковский идентификационный (БИК)', '044525225', 'Коды по ОКВЭД', '12.34',
+    'Код по ОКПО', '12345678', 'Код ОКТМО', '87654321', 'ОГРН', '1027700132195'].join('\n\n')
+  assert.deepEqual(extractRequisites(text), {inn:'0000000018',details:{legalName:'ООО Тест', kpp:'770101001',
+    ogrn:'1027700132195', account:'40702810000000000001', bank:'АО Тестовый банк', bik:'044525225'}})
+})

@@ -4,22 +4,23 @@ import { partnerFields, type PartnerDetails } from './partner-details.ts'
 const labels = {
   bankSection: 'банковские реквизиты|реквизиты банка',
   companySection: 'реквизиты (?:организации|компании|юридического лица|получателя)',
+  classificationCodes: 'код(?:ы)?(?: по)? (?:ОКВЭД|ОКПО|ОКТМО)',
   bankInn: 'ИНН(?:\\s*/\\s*КПП)? банка',
   bankKpp: 'КПП банка',
   bankAddress: '(?:юридический )?адрес банка',
   innKpp: 'ИНН\\s*/\\s*КПП',
-  inn: 'ИНН(?: организации| компании| получателя)?',
+  inn: 'идентификационный номер(?: налогоплательщика)? \\(ИНН\\)|ИНН(?: организации| компании| получателя)?',
   kpp: 'КПП(?: организации| компании| получателя)?',
   ogrn: 'ОГРН\\s*/\\s*ОГРНИП|ОГРНИП|ОГРН',
-  bank: 'наименование банка|название банка|банк(?: получателя)?',
+  bank: '(?:полное )?наименование банка|название банка|банк(?: получателя)?',
   legalName: 'полное (?:фирменное )?наименование(?: организации| компании| юридического лица)?|наименование (?:организации|компании|юридического лица|получателя)|наименование',
   legalAddress: 'юридический адрес(?:\\s*/\\s*адрес регистрации)?|юр\\.? адрес|адрес регистрации|место нахождения',
   signer: 'Ф\\.?И\\.?О\\.? (?:подписанта|руководителя)|руководитель|генеральный директор|директор',
   signerRole: 'должность (?:подписанта|руководителя)',
   signerAuthority: 'основание полномочий(?:\\s*\\(устав, доверенность\\))?|действует на основании',
-  bik: 'БИК(?: банка)?',
-  account: '(?:расч[её]тный|расч\\.) сч[её]т|р[ \\t]*[/.][ \\t]*с\\.?',
-  correspondentAccount: 'корреспондентский сч[её]т|корр\\.? сч[её]т|к[ \\t]*[/.][ \\t]*с\\.?',
+  bik: 'банковский идентификационный(?: код)? \\(БИК\\)|БИК(?: банка)?',
+  account: 'номер расч[её]тного сч[её]та|(?:расч[её]тный|расч\\.) сч[её]т|р[ \\t]*[/.][ \\t]*с\\.?',
+  correspondentAccount: 'номер корреспондентского сч[её]та|корреспондентский сч[её]т|корр\\.? сч[её]т|к[ \\t]*[/.][ \\t]*с\\.?',
   taxSystem: 'система налогообложения|налоговый режим|налогообложение',
 } as const
 
@@ -49,6 +50,7 @@ export function extractRequisites(text: string) {
   const matches = [...normalized.matchAll(labelPattern)]
   const values = new Map<Field, Set<string>>()
   const bankSections: [start: number, end: number][] = []
+  let bankHolderSection = false
   let bankStart: number | undefined
 
   function add(field: Field, value: string) {
@@ -58,11 +60,17 @@ export function extractRequisites(text: string) {
 
   for (const [index, match] of matches.entries()) {
     const key = Object.keys(match.groups!).find(key => match.groups![key] !== undefined) as Label
-    if (key === 'bankSection' || key === 'companySection') {
+    if (key === 'classificationCodes' && !bankHolderSection) continue
+    if (key === 'bankSection' || key === 'companySection' || key === 'classificationCodes') {
       if (bankStart !== undefined) bankSections.push([bankStart, match.index])
-      bankStart = key === 'bankSection' ? match.index : undefined
+      // A partner card can place the account holder before its servicing bank in one section.
+      bankHolderSection = /^банковские\s+реквизиты$/iu.test(match[0].trim()) && values.has('legalName') &&
+        !!matches[index + 1]?.groups?.inn && !!matches[index + 2]?.groups?.kpp &&
+        !!matches[index + 3]?.groups?.account && !!matches[index + 4]?.groups?.bank
+      bankStart = key === 'bankSection' && !bankHolderSection ? match.index : undefined
       continue
     }
+    if (key === 'bank' && bankStart === undefined && bankHolderSection) bankStart = match.index
     if (key === 'bankInn' || key === 'bankKpp' || key === 'bankAddress') continue
     if (bankStart !== undefined && ['inn', 'kpp', 'innKpp', 'legalName', 'legalAddress', 'ogrn'].includes(key) && !/(?:организации|компании|получателя|юридического лица)$/iu.test(match[0])) continue
     const raw = normalized.slice(match.index + match[0].length, matches[index + 1]?.index)

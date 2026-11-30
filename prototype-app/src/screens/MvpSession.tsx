@@ -280,7 +280,7 @@ export function CompanyInnForm({session,onClose,manualEntry=false,detectedInn,dr
     {contractDraft&&session.profile&&validInn&&session.profile.inn!==inn&&<p className="bl-caption">После подтверждения эта компания станет текущей в кабинете.</p>}
     {error && <p role="alert" className="bl-caption bl-error">{error}</p>}
     <div className={onClose ? "bl-row" : "bl-stack"}>
-      <button className="bl-btn bl-btn--primary bl-btn--l" disabled={!allowed || busy}>{busy ? 'Подождите…' : searchOnSubmit ? 'Далее' : 'Это моя компания'}</button>
+      <button className="bl-btn bl-btn--primary bl-btn--l" disabled={!allowed || busy}>{busy ? 'Подождите…' : searchOnSubmit ? 'Далее' : manualEntry && contractDraft ? 'Продолжить' : 'Это моя компания'}</button>
       {onClose && <button type="button" className="bl-btn" disabled={busy} onClick={onClose}>Отмена</button>}
     </div>
     {searchOnSubmit&&<p id={hintId+'-lookup'} className="bl-caption">По ИНН мы автоматически заполним реквизиты для договора.</p>}

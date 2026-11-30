@@ -8,11 +8,13 @@ import { partnerDemo } from './mvp-demo'
 
 type Source = NonNullable<ContractInput['fileSource']>
 type Details = ReturnType<typeof extractRequisites>
+export type PendingPhoto = { photo?: ContractAttachment; setPhoto: (photo?: ContractAttachment) => void }
 type Props = {
+  pendingPhoto: PendingPhoto
   name?: string
   disabled?: boolean
   onReading: (busy: boolean) => void
-  onImport: (details: Details, source: Source, annex?: ContractAttachment) => void
+  onImport: (details: Details, source: Source, annex?: ContractAttachment, signal?: AbortSignal) => void | Promise<void>
   onRemove: () => void
   onAttach: (annex: ContractAttachment) => void
 }
@@ -28,12 +30,12 @@ function asAttachment(file: File, type: ContractAttachment['type']): Promise<Con
   })
 }
 
-export function RequisitesFile({name, disabled, onReading, onImport, onRemove, onAttach}: Props) {
+export function RequisitesFile({name, disabled, onReading, onImport, onRemove, onAttach, pendingPhoto}: Props) {
   const session = useMvpSession()
   const feedbackId = useId()
   const [error, setError] = useState(''), [message, setMessage] = useState('')
   const [reading, setReading] = useState(false)
-  const [photo, setPhoto] = useState<ContractAttachment>()
+  const {photo, setPhoto} = pendingPhoto
   const active = useRef<AbortController | null>(null)
   useEffect(() => () => {
     if (active.current) { active.current.abort(); onReading(false) }
@@ -74,7 +76,7 @@ export function RequisitesFile({name, disabled, onReading, onImport, onRemove, o
         details = extractRequisites(await readContractOffice(file, ctrl.signal))
       }
       ctrl.signal.throwIfAborted()
-      onImport(details, {name:file.name, inn:details.inn}, annex)
+      await onImport(details, {name:file.name, inn:details.inn}, annex, ctrl.signal)
       setPhoto(image)
       if (pdfNotice) setMessage(pdfNotice)
       else if (!details.inn) setMessage('Не удалось определить ИНН однозначно. Проверьте распознанные поля и укажите ИНН компании.')

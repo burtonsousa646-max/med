@@ -275,6 +275,9 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const uploadPanel=page.getByRole('tabpanel',{name:'Из файла'})
   const fileInput=uploadPanel.locator('input[type=file]')
   const innInput=uploadPanel.getByLabel('ИНН компании или ИП')
+  const fileSummary=page.getByRole('region',{name:'Реквизиты компании'})
+  const changeInn=page.getByRole('button',{name:'Указать другой ИНН'})
+  const contractFileTab=page.getByRole('tab',{name:'Из файла'})
   const readFileRequests=[], draftFileRequests=[]
   const collectFileRequests=request=>{
     const path=new URL(request.url()).pathname
@@ -313,22 +316,36 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   ])
   assert.deepEqual(readFileRequests,[])
   assert.ok(draftFileRequests.every(body=>!body.data?.contractInput?.attachment && !JSON.stringify(body).includes(scan)))
+  await page.reload()
+  await assertExtractedInn(scanName)
+  await uploadPanel.getByRole('button',{name:'Исправить ИНН',exact:true}).click()
+  assert.equal(await innInput.inputValue(),inn)
+  const fileNext=uploadPanel.getByRole('button',{name:'Продолжить',exact:true})
+  assert.ok(await fileNext.isDisabled())
+  await uploadPanel.getByRole('textbox',{name:'Название компании'}).fill('ООО Тестовый скан')
+  await fileNext.click()
+  await fileSummary.getByRole('heading',{name:'ООО Тестовый скан',exact:true}).waitFor()
+  await changeInn.click()
+  await contractFileTab.click()
 
   const officeName='ООО Тестовая таблица'
   const officeFile=contractSpreadsheet('table-card.xlsx',[
-    ['Полное наименование',officeName],['ИНН',inn],['КПП','770101001'],['БИК','044525225'],
+    ['Полное наименование',officeName],['ИНН',inn],['КПП','770101001'],['ОГРН','1027700132195'],['БИК','044525225'],
   ])
   await Promise.all([
     waitForFileSaved(officeFile.name,fields=>fields?.legalName===officeName),
-    uploadPanel.getByLabel('Заменить файл',{exact:true}).setInputFiles(officeFile).then(()=>assertExtractedInn(officeFile.name)),
+    uploadPanel.getByLabel('Выбрать файл',{exact:true}).setInputFiles(officeFile),
   ])
+  await fileSummary.getByRole('heading',{name:officeName,exact:true}).waitFor()
+  assert.equal(await uploadPanel.count(),0)
   await page.getByText('Сохранено',{exact:true}).waitFor()
   await page.reload()
-  await assertExtractedInn(officeFile.name)
-  assert.equal(await uploadPanel.getByRole('textbox',{name:'Название компании'}).inputValue(),officeName)
+  await fileSummary.getByRole('heading',{name:officeName,exact:true}).waitFor()
   assert.deepEqual(readFileRequests,[])
   const officeBase64=officeFile.buffer.toString('base64')
   assert.ok(draftFileRequests.every(body=>!body.data?.contractInput?.attachment && !JSON.stringify(body).includes(officeBase64)))
+  await changeInn.click()
+  await contractFileTab.click()
 
   const initialAnnex=await PDFDocument.create()
   const fontkit=(await import('@pdf-lib/fontkit')).default
@@ -340,30 +357,26 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const pdfFile={name:'initial-card.pdf',type:'application/pdf',base64:Buffer.from(await initialAnnex.save()).toString('base64')}
   await Promise.all([
     waitForFileSaved(pdfFile.name,fields=>fields?.legalName==='ООО Тестовая карта'),
-    uploadPanel.getByLabel('Заменить файл',{exact:true})
-      .setInputFiles({name:pdfFile.name,mimeType:pdfFile.type,buffer:Buffer.from(pdfFile.base64,'base64')})
-      .then(()=>assertExtractedInn(pdfFile.name)),
+    uploadPanel.getByLabel('Выбрать файл',{exact:true})
+      .setInputFiles({name:pdfFile.name,mimeType:pdfFile.type,buffer:Buffer.from(pdfFile.base64,'base64')}),
   ])
   assert.deepEqual(readFileRequests,[pdfFile])
   assert.ok(draftFileRequests.some(body=>body.data?.contractInput?.attachment?.base64===pdfFile.base64))
-  await uploadPanel.getByRole('button',{name:'Исправить ИНН',exact:true}).click()
-  assert.equal(await innInput.inputValue(),inn)
-  await uploadPanel.getByText(pdfFile.name,{exact:true}).waitFor()
+  await fileSummary.getByRole('heading',{name:'ООО Тестовая карта',exact:true}).waitFor()
   await page.getByText('Сохранено',{exact:true}).waitFor()
   await page.reload()
-  await assertExtractedInn(pdfFile.name)
   page.off('request',collectFileRequests)
-  await page.getByRole('button',{name:'Это моя компания'}).click()
-  const fileSummary=page.getByRole('region',{name:'Реквизиты компании'})
-  await fileSummary.getByRole('heading',{name:'ООО Тестовая карта'}).waitFor()
+  await fileSummary.getByRole('heading',{name:'ООО Тестовая карта',exact:true}).waitFor()
   await fileSummary.getByText('Все реквизиты').click()
   await fileSummary.getByText('40702810000000000001').waitFor()
   await fileSummary.getByText('УСН',{exact:true}).waitFor()
   assert.equal(await page.getByRole('combobox',{name:'Система налогообложения'}).count(),0)
   await page.getByLabel('Заменить файл',{exact:true}).setInputFiles(officeFile)
   await fileSummary.getByRole('heading',{name:officeName,exact:true}).waitFor()
+  await fileSummary.getByText('1027700132195',{exact:true}).waitFor()
+  assert.equal(await page.getByRole('textbox',{name:'ОГРН / ОГРНИП'}).count(),0)
   await fileSummary.getByText('40702810000000000001').waitFor()
-  await page.getByRole('button',{name:'Указать другой ИНН'}).click()
+  await changeInn.click()
   const innTab=page.getByRole('tab',{name:'По ИНН',exact:true})
   const innPanel=page.getByRole('tabpanel',{name:'По ИНН',exact:true})
   const innNext=innPanel.getByRole('button',{name:'Далее',exact:true})
@@ -1267,9 +1280,7 @@ async function checkManualContract(browser,base,inbox) {
     await page.getByRole('tab',{name:'Из файла'}).click()
     const uploadPanel=page.getByRole('tabpanel',{name:'Из файла'})
     await uploadPanel.getByLabel('Выбрать файл',{exact:true}).setInputFiles(officeFile)
-    await uploadPanel.getByText(importedInn,{exact:true}).waitFor()
-    await uploadPanel.getByRole('button',{name:'Это моя компания'}).click()
-    await page.getByRole('heading',{name:importedDetails.legalName,exact:true}).waitFor()
+    await page.getByRole('region',{name:'Реквизиты компании'}).getByRole('heading',{name:importedDetails.legalName,exact:true}).waitFor()
     await fillMissingContractFields(page)
     await page.getByRole('button',{name:'Показать договор'}).click()
     const preview=page.getByRole('dialog',{name:'Договор для подписи'})

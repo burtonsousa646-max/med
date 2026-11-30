@@ -3,6 +3,8 @@ const interests = ['кофе', 'кино', 'книги', 'спорт', 'теат
 const places = ['рядом', 'в центре', 'за городом', 'в пути']
 const times = ['утром', 'днём', 'вечером', 'в выходные']
 const focusWords = [interests[0], places[0], times[0]]
+// The accent identifies the one attribute that differs from the coffee campaign.
+const similarInks = ['#9b95b6', '#7ca7ad', '#ad9184']
 const categories = ['интерес', 'место', 'время']
 
 type Point = { x: number; y: number }
@@ -31,9 +33,10 @@ function clientAt(row: number, col: number): Client {
   const y = row * .92 + .19 * Math.sin(.56 * x + row * .31) + (random() - .5) * .17
   const words = [interests, places, times].map(values => values[Math.floor(random() * values.length)])
   if (main) return { x: 0, y: 0, seed, bend, main, words: focusWords }
-  // Neighbouring examples share a signal; the complete combination belongs to the central chain.
-  if (row === -1 && col === 0) words.splice(0, 3, 'кофе', 'в пути', 'вечером')
-  if (row === 1 && col === 0) words.splice(0, 3, 'кино', 'рядом', 'днём')
+  // Nearby examples share two signals with the campaign and differ on the third.
+  if (row === -1 && col === 0) words.splice(0, 3, 'кофе', 'в пути', 'утром')
+  if (row === 1 && col === 0) words.splice(0, 3, 'кино', 'рядом', 'утром')
+  if (row === -2 && col === 0) words.splice(0, 3, 'кофе', 'рядом', 'днём')
   return { x, y, seed, bend, main, words }
 }
 
@@ -156,12 +159,20 @@ export function createAudienceNetwork(ctx: CanvasRenderingContext2D, gold: strin
     function drawChain({ client, nodes }: Chain) {
       const main = client.main
       const match = client.words.every((word, i) => word === focusWords[i])
+      const nearby = Math.abs(client.x) < 3 && Math.abs(client.y) < 2.5
+      const similar = nearby && !match && client.words.filter((word, i) => word === focusWords[i]).length === 2
+      const accent = similar ? similarInks[client.words.findIndex((word, i) => word !== focusWords[i])] : undefined
       const strength = main ? 1 : 1 - focus * .44
       ctx.beginPath()
       for (let i = 0; i < 3; i++) link(ctx, nodes[i], nodes[i + 1], vertical)
       ctx.strokeStyle = 'rgba(187,200,200,' + open * strength * (main ? .69 : .34) + ')'
-      ctx.lineWidth = main ? 1.6 : 1
+      if (main || accent !== undefined) {
+        ctx.strokeStyle = accent ?? gold
+        ctx.globalAlpha = detail * (main ? .78 - focus * .49 : .65 - focus * .22)
+      }
+      ctx.lineWidth = main ? 1.8 : accent ? 1.35 : 1
       ctx.stroke()
+      ctx.globalAlpha = 1
 
       if (main || client.seed > .72) {
         const alt = project(client.x + 1.33 * open, client.y + .47 * open)
@@ -186,12 +197,13 @@ export function createAudienceNetwork(ctx: CanvasRenderingContext2D, gold: strin
       nodes.forEach((p, i) => {
         const selected = match && signal > 0 && signal >= i
         const radius = Math.max(1, open * (i === 0 ? 4.3 + second * 2 : 2.4 + second * (main ? 2.2 : 1)))
-        ctx.fillStyle = selected ? gold : (main ? '#d1d4cf' : '#969f9c')
+        const sharedInk = accent && (i === 0 || client.words[i - 1] === focusWords[i - 1]) ? accent : undefined
+        ctx.fillStyle = selected ? gold : main ? '#e6d5aa' : sharedInk ?? '#969f9c'
         ctx.beginPath(); disk(ctx, p, radius); ctx.fill()
         if (i === 0 || (selected && main)) {
           ctx.fillStyle = paper
           ctx.beginPath(); disk(ctx, p, radius * .70); ctx.fill()
-          ctx.fillStyle = selected ? gold : '#b8bfba'
+          ctx.fillStyle = selected ? gold : main ? '#e6d5aa' : sharedInk ?? '#b8bfba'
           ctx.beginPath(); disk(ctx, p, radius * .33); ctx.fill()
         }
         if (detail === 0 || (!i && (!main || focus < .25))) return
@@ -200,7 +212,7 @@ export function createAudienceNetwork(ctx: CanvasRenderingContext2D, gold: strin
         const x = p.x + (vertical ? (main ? 17 : 6) : 0)
         const y = p.y - (vertical ? 0 : size * .68 + 7)
         labels.push({ x, y, value, size, main, align: vertical ? 'left' : 'center',
-          ink: selected ? gold : main ? '#f3f2ec' : '#a3aaa7' })
+          ink: selected ? gold : main ? '#f3f2ec' : sharedInk ?? '#a3aaa7' })
         if (i && main && focus > .65) labels.push({
           x: vertical ? p.x - 12 : p.x, y: vertical ? p.y : p.y + 17,
           value: categories[i - 1], size: vertical ? 12 : 14, align: vertical ? 'right' : 'center', main, ink: '#bcc1bc',

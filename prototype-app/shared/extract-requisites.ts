@@ -1,4 +1,4 @@
-import { innError } from './campaign-business.ts'
+import { innError, phoneError } from './campaign-business.ts'
 import { partnerFields, type PartnerDetails } from './partner-details.ts'
 
 const labels = {
@@ -15,6 +15,7 @@ const labels = {
   bank: '(?:полное )?наименование банка|название банка|банк(?: получателя)?',
   legalName: 'полное (?:фирменное )?наименование(?: организации| компании| юридического лица)?|наименование (?:организации|компании|юридического лица|получателя)|наименование',
   legalAddress: 'юридический адрес(?:\\s*/\\s*адрес регистрации)?|юр\\.? адрес|адрес регистрации|место нахождения',
+  contactPhone: 'контактный телефон(?: организации| компании)?|телефон (?:организации|компании)',
   signer: 'Ф\\.?И\\.?О\\.? (?:подписанта|руководителя)|руководитель|генеральный директор|директор',
   signerRole: 'должность (?:подписанта|руководителя)',
   signerAuthority: 'основание полномочий(?:\\s*\\(устав, доверенность\\))?|действует на основании',
@@ -102,6 +103,7 @@ export function extractRequisites(text: string) {
       if (digits && lengths.includes(value.length) && (key !== 'inn' || !innError(value))) add(key as Field, value)
     } else {
       const value = line.replace(/[ \t|;,]+$/, '').replace(/[ \t]+/g, ' ').trim()
+      if (key === 'contactPhone' && (bankStart !== undefined || phoneError(value))) continue
       if (value.length >= 2) add(key as Field, value.slice(0, partnerFields[key as keyof PartnerDetails].length))
     }
   }

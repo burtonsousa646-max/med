@@ -1600,6 +1600,8 @@ export interface components {
         ContractPreparation: {
             inn: string;
             version: number;
+            /** @description Партнёр является правообладателем зарегистрированного товарного знака */
+            partnerIsRightsHolder?: boolean;
             details: components["schemas"]["ContractDetails"];
             attachment?: {
                 name: string;
@@ -1615,6 +1617,7 @@ export interface components {
             email: string;
             inn: string;
             company: string;
+            partnerIsRightsHolder?: boolean;
             details: components["schemas"]["ContractDetails"];
             createdAt: number;
             version: number;

@@ -447,6 +447,9 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
     if(checkMail){
       await editDetails.click()
       await page.getByText(new RegExp('Реквизиты из сохранённого договора · версия 1 .*ИНН '+inn)).waitFor()
+      const rights=page.getByRole('checkbox',{name:/является правообладателем/i})
+      assert.equal(await rights.isChecked(),false)
+      await rights.check()
       await page.getByRole('textbox',{name:'ФИО подписанта'}).fill('Иванова Анна')
       assert.equal(await page.locator('input[type=file]').count(),0)
       await fillMissingContractFields(page)
@@ -472,6 +475,11 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
       assert.deepEqual(await readFile(await download.path()),pdf)
       const record=await (await page.request.get(new URL('.',new URL(href,base)).href.replace(/\/$/,''))).json()
       assert.equal(record.details.signer,'Иванова Анна')
+      assert.equal(record.partnerIsRightsHolder,true)
+      const letterText=(await contractPageText(pdf)).join(' ')
+      assert.ok(letterText.includes('Партнер является Правообладателем.'))
+      assert.ok(!letterText.includes('От: [полное наименование / ФИО правообладателя'))
+      assert.match(letterText,/Правообладатель: [^[]+?Подписант: [^[]*?Иванова Анна/u)
       assert.equal(record.attachmentName,null)
       await page.getByText('Договор отправлен на '+email).waitFor()
       const [mail]=deliveredContracts
@@ -1256,7 +1264,7 @@ async function checkManualContract(browser,base,inbox) {
       assert.equal(await panel.getByLabel('КПП',{exact:true}).count(),organization?1:0)
       const legalName=organization?'Общество с ограниченной ответственностью «Тестовый партнёр с полным наименованием для формирования договора»':'ИП Тестов Иван'
       await panel.getByLabel('Полное наименование').fill(legalName)
-      const authority='Доверенность от 10 ноября'
+      const authority=organization?'Доверенность от 10 ноября':''
       await panel.getByLabel('Основание полномочий').fill(authority)
       await panel.getByLabel('ОГРН / ОГРНИП').fill(ogrn)
       if(!organization)assert.equal(await panel.getByLabel('Должность подписанта').evaluate(el=>el.required),false)
@@ -1269,10 +1277,17 @@ async function checkManualContract(browser,base,inbox) {
         await panel.getByLabel('Укажите режим или сочетание режимов').fill(selectedTax)
       }
       await fillMissingContractFields(panel)
+      const rights=panel.getByRole('checkbox',{name:/является правообладателем/i})
+      assert.equal(await rights.isChecked(),false)
+      if(organization){
+        await rights.check()
+        await panel.getByRole('textbox',{name:/телефон/i}).fill('+7 (900) 000-00-01')
+      }else await panel.getByLabel('Должность подписанта').fill('')
       await page.getByRole('tab',{name:'Из файла'}).click()
       await page.getByText('Сохранено',{exact:true}).waitFor()
       await page.reload()
       await manualTab.click()
+      assert.equal(await rights.isChecked(),organization)
       assert.equal(await panel.getByLabel('ИНН компании или ИП').inputValue(),inn)
       assert.equal(await panel.getByLabel('Полное наименование').inputValue(),legalName)
       assert.equal(await panel.getByLabel('Основание полномочий').inputValue(),authority)
@@ -1287,7 +1302,9 @@ async function checkManualContract(browser,base,inbox) {
       assert.equal(record.email,email)
       assert.equal(record.company,legalName)
       assert.equal(record.details.ogrn,ogrn)
-      assert.equal(record.details.signerAuthority,authority)
+      assert.equal(record.details.signerAuthority,authority||undefined)
+      assert.equal(record.partnerIsRightsHolder,organization)
+      if(organization)assert.equal(record.details.contactPhone,'+7 (900) 000-00-01')
       assert.equal(record.details.kpp,organization?'770101001':undefined)
       assert.equal(record.version,1)
       const pages=await contractPageText(await (await page.request.get(new URL(href,base).href)).body())
@@ -1306,8 +1323,47 @@ async function checkManualContract(browser,base,inbox) {
         assert.ok(body.includes(value),'Main contract: '+value)
         assert.ok(clause.includes(value),'Partner in clause 2: '+value)
       }
-      const holder=pages.find(text=>text.includes('От: [полное наименование / ФИО правообладателя'))
-      assert.ok(holder && !holder.includes(inn),'The partner is not automatically named as the rights holder')
+      const appendix=pages.slice(pages.findIndex(text=>text.includes('Тема сообщения:'))).join(' ')
+      const exampleSubject=appendix.split('Тема сообщения:')[1]?.split('В сообщении')[0]
+      assert.ok(exampleSubject?.includes(record.company),'The sample email subject contains the partner name')
+      assert.ok(exampleSubject.includes(inn),'The sample email subject contains the partner INN')
+      assert.doesNotMatch(exampleSubject,/\[наименование Партн[её]ра\]|ИНН \[номер\]/iu)
+      assert.ok(exampleSubject.includes('[номер регистрации знака]'))
+
+      const sender=appendix.split('От:')[1].split('Исх.')[0]
+      const opening=appendix.split('Настоящим ')[1].split('подтверждает следующее')[0]
+      const contact=appendix.split('Контакт Правообладателя для проверки письма:')[1].split('9.')[0]
+      const [rightsHolderSignature,confirmation]=appendix.split('Правообладатель:').at(-1)
+        .split(/Подтверждение Партн[её]ра\s*[—–-]/u)
+      if(organization){
+        for(const value of [record.company,ogrn,inn,record.details.legalAddress])assert.ok(sender.includes(value),value)
+        for(const value of [record.company,record.details.signerRole,record.details.signer,authority]){
+          assert.ok(opening.includes(value),'Authorized representative: '+value)
+          assert.ok(rightsHolderSignature.includes(value),'Rights holder signature: '+value)
+        }
+        assert.ok(letter.includes('Партнер является Правообладателем.'))
+        assert.ok(!letter.includes('Партнер использует знак на основании'))
+        assert.ok(contact.includes(record.email))
+        assert.ok(contact.includes(record.details.contactPhone))
+        assert.match(rightsHolderSignature,/Подпись:\s*_+/u)
+        assert.match(rightsHolderSignature,/Дата:\s*_+/u)
+        assert.equal(confirmation,undefined,'One signature when the partner is the rights holder')
+      }else{
+        assert.ok(!sender.includes(inn))
+        assert.ok(sender.includes('[полное наименование / ФИО правообладателя'))
+        assert.ok(!opening.includes(record.company))
+        assert.ok(!contact.includes(record.email))
+        assert.ok(letter.includes('Партнер использует знак на основании'))
+        assert.match(rightsHolderSignature,/Подписант: \[должность, ФИО\]/u)
+        assert.ok(!rightsHolderSignature.includes(record.details.signer))
+        assert.match(confirmation,/если Партн[её]р и Правообладатель являются разными лицами/u)
+        const block=confirmation.split(/Партн[её]р:\s*/u)[1]
+        for(const value of [record.company,inn,ogrn,record.details.signer])assert.ok(block.includes(value),value)
+        assert.ok(!block.includes('Директор'))
+        assert.ok(!block.includes('Устав'))
+        assert.match(block,/Подпись:\s*_+/u)
+        assert.match(block,/Дата:\s*_+/u)
+      }
     }
     const importedInn='0000000032'
     const importedDetails={legalName:'ООО Тестовый договор из Excel',kpp:'770102002',account:'40702810000000003002'}

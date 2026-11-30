@@ -93,7 +93,7 @@ function RequisitesSummary({inn,fields}:{inn:string;fields:PartnerDetails}) {
 
 type DetailKey=keyof PartnerDetails
 const manualGroups=[
-  {title:'Регистрационные данные',keys:['legalName','kpp','ogrn','legalAddress','taxSystem']},
+  {title:'Регистрационные данные',keys:['legalName','kpp','ogrn','legalAddress','contactPhone','taxSystem']},
   {title:'Подписант',keys:['signer','signerRole','signerAuthority']},
   {title:'Банковские реквизиты',keys:['bank','bik','account','correspondentAccount']},
 ] as const
@@ -136,15 +136,16 @@ function ContractField({field,inn,value,required,onChange,autoFocus=false,showOp
   return <label className="bl-field">
     <span className="bl-field__label">{definition.label}{showOptional&&!required&&<small> · необязательно</small>}</span>
     <input className="bl-input" required={required} maxLength={length} pattern={numeric?'[0-9]{'+length+'}':undefined}
-      autoFocus={autoFocus} inputMode={numeric?'numeric':'text'} value={value} onChange={e=>onChange(e.target.value)}
+      autoFocus={autoFocus} inputMode={numeric?'numeric':field==='contactPhone'?'tel':'text'} value={value} onChange={e=>onChange(e.target.value)}
       ref={el=>{el?.setCustomValidity(
         required&&!value.trim()?'Заполните поле.':el.validity.patternMismatch?'Введите '+length+' цифр.':''
       )}}/>
   </label>
 }
 
-function Requisites({id,initial,record,onSave,file,fileSource,fileFields,setFile,editing,setEditing,overrides,setDraft,onReading,fileBusy,beforeGenerate,changeInn,openDocument,manualInn,pendingPhoto,allowAttachment=false}:{
+function Requisites({id,initial,record,onSave,file,fileSource,fileFields,setFile,editing,setEditing,overrides,setDraft,onReading,fileBusy,beforeGenerate,changeInn,openDocument,manualInn,pendingPhoto,rightsHolder,setRightsHolder,allowAttachment=false}:{
   pendingPhoto:PendingPhoto;
+  rightsHolder?:ContractInput['rightsHolder'];setRightsHolder:(value:ContractInput['rightsHolder'])=>void;
   allowAttachment?:boolean;manualInn?:{value:string;change:(inn:string)=>void};id:string;initial:PartnerDetails;record:ContractRecord|null;onSave:(r:ContractRecord)=>void;file?:ContractAttachment;fileSource?:ContractInput['fileSource'];fileFields?:PartnerDetails;setFile:(file?:ContractAttachment,source?:ContractInput['fileSource'],fields?:PartnerDetails)=>void;overrides?:PartnerDetails;setDraft:(value:PartnerDetails|undefined)=>void;
   onReading:(busy:boolean)=>void;fileBusy:boolean;beforeGenerate:()=>Promise<number>;editing:boolean;setEditing:(value:boolean)=>void;changeInn?:()=>void;openDocument:(r:ContractRecord,action:DocumentAction)=>Promise<void>
 }){
@@ -152,7 +153,9 @@ function Requisites({id,initial,record,onSave,file,fileSource,fileFields,setFile
   const [busy,setBusy]=useState(false),[error,setError]=useState('')
   const originalFile=useRef({file,fileSource,fileFields})
   const originalFields=useRef(overrides)
+  const originalRightsHolder=useRef(rightsHolder)
   const fields=overrides??initial
+  const partnerIsRightsHolder=rightsHolder?.inn===inn ? rightsHolder.partnerIsRightsHolder : record?.partnerIsRightsHolder===true
   const required=requiredContractFields(inn)
   const visibleKeys=editing?partnerFieldKeys.filter(k=>k!=='kpp'||inn.length===10):required.filter(k=>!initial[k]?.trim())
   function field(key:DetailKey) {
@@ -162,12 +165,14 @@ function Requisites({id,initial,record,onSave,file,fileSource,fileFields,setFile
   function startEditing() {
     originalFile.current={file,fileSource,fileFields}
     originalFields.current=overrides
+    originalRightsHolder.current=rightsHolder
     setDraft(fields)
     setError('')
     setEditing(true)
   }
   function cancelEditing() {
     setDraft(originalFields.current)
+    setRightsHolder(record ? undefined : originalRightsHolder.current)
     setFile(originalFile.current.file,originalFile.current.fileSource,originalFile.current.fileFields)
     setError('')
     setEditing(false)
@@ -177,7 +182,7 @@ function Requisites({id,initial,record,onSave,file,fileSource,fileFields,setFile
     try {
       const action=((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement|null)?.value as DocumentAction || 'preview'
       const draftVersion=await beforeGenerate()
-      const prepared=await mvpRequest<ContractRecord>('/contracts/'+id,{draftVersion,inn,details:fields,attachment:file,version:record?.version??0},session.email)
+      const prepared=await mvpRequest<ContractRecord>('/contracts/'+id,{draftVersion,inn,details:fields,attachment:file,version:record?.version??0,partnerIsRightsHolder},session.email)
       onSave(prepared)
       await openDocument(prepared,action)
     }catch(err){setError(errorMessage(err))}finally{setBusy(false);onReading(false)}
@@ -219,6 +224,12 @@ function Requisites({id,initial,record,onSave,file,fileSource,fileFields,setFile
       </div>
       {record?.attachmentName&&!file&&<small>Чтобы включить прежнее приложение в новую версию, выберите файл снова.</small>}
     </>}
+    <label className="bl-check">
+      <input type="checkbox" checked={partnerIsRightsHolder} disabled={busy||fileBusy||!!innError(inn)}
+        onChange={e=>setRightsHolder({inn,partnerIsRightsHolder:e.target.checked})}/>
+      <span className="bl-check__box" aria-hidden="true"/>
+      <span>Партнёр является правообладателем зарегистрированного товарного знака</span>
+    </label>
     {error&&<p role="alert" className="bl-error">{error}</p>}
     <div className="mvp-requisites-actions">
       <button type="submit" value="preview" className="bl-btn bl-btn--primary" disabled={busy||fileBusy}>{busy?'Подготавливаем…':'Показать договор'}</button>
@@ -253,6 +264,8 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
   const setFile=(attachment?:ContractAttachment,fileSource?:ContractInput['fileSource'],...replacement: [PartnerDetails?])=>
     update({attachment,fileSource,...(replacement.length ? {fileFields:replacement[0]} : {})})
   const setEditing=(editing:boolean)=>update({editing})
+  const setRightsHolder=(rightsHolder:ContractInput['rightsHolder'])=>update({rightsHolder,...(record&&rightsHolder&&{inn:record.inn})})
+  const resetRightsHolderFor=(inn:string)=>input.rightsHolder?.inn===inn ? {} : {rightsHolder:undefined}
   const confirmed=!!session.profile && input.confirmedInn===session.profile.inn
   const useRegistry=confirmed && !record && method==='inn'
   const defaults=useQuery({queryKey:['contract-defaults',session.email,id,input.confirmedInn],queryFn:()=>mvpRequest<PartnerDetails>('/contracts/defaults',undefined,session.email),enabled:useRegistry,retry:false})
@@ -274,7 +287,7 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
     flushSync(()=>update({confirmedInn:inn}))
     return beforeGenerate()
   }
-  const savePrepared=(r:ContractRecord)=>{onSave(r);update({editing:false,fields:undefined,manual:undefined})}
+  const savePrepared=(r:ContractRecord)=>{onSave(r);update({editing:false,fields:undefined,manual:undefined,rightsHolder:undefined})}
   if(record&&(!editing||record.signedAt||record.submissionId))return <>{preview&&<ContractPreview record={preview} onClose={()=>setPreview(null)}/>}<ContractDocument record={record}/>{delivery&&<p role={delivery.error?'alert':'status'} className={delivery.error?'bl-error':undefined}>{delivery.text}</p>}{!record.signedAt&&!record.submissionId&&<button className="mvp-requisite-link" type="button" onClick={()=>setEditing(true)}><Pencil size={15} aria-hidden="true"/>Изменить реквизиты</button>}</>
   if(!record&&(!confirmed||method==='manual'))return <div className="mvp-contract-entry" data-method={method}>
     <div className="mvp-method-tabs" role="tablist" aria-label="Способ заполнения реквизитов">
@@ -298,12 +311,12 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
       {method===value&&<>
         {method==='file'&&<>
           <RequisitesFile pendingPhoto={pendingPhoto} onReading={onReading} disabled={fileBusy} name={input.fileSource?.name ?? file?.name}
-            onRemove={()=>update({attachment:undefined,fileSource:undefined,fileFields:undefined,inn:'',companyName:''})}
+            onRemove={()=>update({attachment:undefined,fileSource:undefined,fileFields:undefined,inn:'',companyName:'',rightsHolder:undefined})}
             onAttach={attachment=>update({attachment})}
             onImport={async (info,fileSource,attachment,signal)=>{
               const company=info.details.legalName?.trim().slice(0,80)??''
               const inn=info.inn
-              flushSync(()=>update({attachment,fileSource,fileFields:info.details,inn,companyName:company,confirmedInn:undefined,fields:undefined}))
+              flushSync(()=>update({attachment,fileSource,fileFields:info.details,inn,companyName:company,confirmedInn:undefined,fields:undefined,...resetRightsHolderFor(inn)}))
               if(innError(inn)||company.length<2)return
               const draftVersion=await beforeGenerate()
               signal?.throwIfAborted()
@@ -317,18 +330,18 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
             const fields={...manual.fields}
             if(inn.length===12)delete fields.kpp
             if(inn.length===10 && entrepreneurRegimes.some(([code])=>code===fields.taxSystem))delete fields.taxSystem
-            update({manual:{inn,fields}})
+            update({manual:{inn,fields},...resetRightsHolderFor(inn)})
           }}}
           setDraft={fields=>update({manual:{...manual,fields:fields??{}}})} beforeGenerate={prepareManual}
           fileBusy={fileBusy} onReading={onReading} openDocument={openDocument} onSave={savePrepared}
-          editing={false} setEditing={setEditing} setFile={setFile}/>}
+          editing={false} setEditing={setEditing} setFile={setFile} rightsHolder={input.rightsHolder} setRightsHolder={setRightsHolder}/>}
         {(method==='inn'||(method==='file'&&(input.fileSource||file)))&&<CompanyInnForm
           key={method==='file'?[input.fileSource?.name,input.fileSource?.inn].join('/'):method}
           disabled={fileBusy} onBusy={onReading} session={session} manualEntry={method==='file'} draft={input}
           detectedInn={method==='file'?input.fileSource?.inn:undefined}
-          onDraftChange={values=>update({...values,confirmedInn:undefined})}
+          onDraftChange={values=>update({...values,confirmedInn:undefined,...resetRightsHolderFor(values.inn??'')})}
           contractDraft={{id,flush:beforeGenerate}} onConfirm={(company,fromLookup)=>update({inn:company.inn,confirmedInn:company.inn,fields:undefined,
-            ...(method!=='file' && {attachment:undefined,fileSource:undefined,fileFields:undefined}),method:method==='file'?'file':fromLookup?'inn':'manual',editing:false})}/>}
+            ...(method!=='file' && {attachment:undefined,fileSource:undefined,fileFields:undefined}),method:method==='file'?'file':fromLookup?'inn':'manual',editing:false,...resetRightsHolderFor(company.inn)})}/>}
       </>}
     </div>)}
   </div>
@@ -340,6 +353,7 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
       {' '}<Link to="/app/campaigns/formats">Создать кампанию для другой компании</Link></p>}
     {useRegistry&&defaults.isError&&<p role="status">Данные реестра недоступны. Вы можете заполнить поля вручную.</p>}
     <Requisites pendingPhoto={pendingPhoto} allowAttachment={method==='file'||!!record?.attachmentName||!!file} openDocument={openDocument} onReading={onReading} fileBusy={fileBusy} beforeGenerate={beforeGenerate} key={(record?.inn??input.confirmedInn)+'/'+(record?.version??0)} id={id} editing={editing} setEditing={setEditing} file={file} fileSource={input.fileSource} fileFields={input.fileFields} setFile={setFile} overrides={input.fields} setDraft={fields=>update({fields})} initial={initial} record={record}
-      changeInn={()=>update({confirmedInn:undefined,inn:'',companyName:'',fields:undefined,fileFields:undefined,fileSource:undefined,attachment:undefined,editing:false,method:'inn'})}
+      changeInn={()=>update({confirmedInn:undefined,inn:'',companyName:'',fields:undefined,fileFields:undefined,fileSource:undefined,attachment:undefined,editing:false,method:'inn',rightsHolder:undefined})}
+      rightsHolder={input.rightsHolder} setRightsHolder={setRightsHolder}
       onSave={savePrepared}/></>
 }

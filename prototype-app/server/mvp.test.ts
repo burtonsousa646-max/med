@@ -523,13 +523,17 @@ test('contract versions, PDF, owner email and manual signature govern handoff to
   db.prepare('insert into v4_staff_members values (?,?,?)').run(employee,Date.now(),'fixture')
   const manager=await login(employee), id=randomUUID(), path='/contracts/'+id
   await api.request('/company',post(profile,owner))
+  const legacy=await api.request('/contracts/'+signedContract(email),{headers:{cookie:owner}})
+  assert.equal((await legacy.json()).partnerIsRightsHolder,false)
   const details={...contractDetails,legalName:'ООО «Партнёр»'}
   const {PDFDocument}=await import('pdf-lib')
   const annex=await PDFDocument.create();annex.addPage()
   const attachment={name:'карточка.pdf',type:'application/pdf',base64:Buffer.from(await annex.save()).toString('base64')}
   const prepared=await api.request(path,post({inn:profile.inn,details,attachment,version:0},owner))
   assert.equal(prepared.status,200)
-  assert.equal((await prepared.json()).signedAt,null)
+  const first=await prepared.json()
+  assert.equal(first.signedAt,null)
+  assert.equal(first.partnerIsRightsHolder,false)
   assert.equal((await api.request(path+'/pdf',{headers:{cookie:other}})).status,404)
   assert.equal((await api.request(path+'/email',post({},other))).status,404)
   const firstPdf=await (await api.request(path+'/pdf',{headers:{cookie:owner}})).arrayBuffer()

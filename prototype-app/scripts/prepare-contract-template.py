@@ -10,7 +10,7 @@ original = docs / "oferta_0.1.pdf"
 if sha256(original.read_bytes()).hexdigest() != "8a32af0e2a5addc6214fc620cd31b978dfaa88e5ea8427b0d8d62888c0f9f44d":
     raise ValueError("Review the new offer layout before converting its trademark letter")
 writer = PdfWriter(clone_from=PdfReader(original))
-first, second = writer.pages[16:18]
+instructions, first, second = writer.pages[15:18]
 
 
 def text_runs(page):
@@ -53,16 +53,16 @@ font_resources = DictionaryObject({NameObject("/Font"): resources["/Font"]})
 blocks = DictionaryObject()
 
 
-def block(entries):
+def block(entries, name=None, resources=font_resources):
     entries = list(entries)
     stream = stream_for([run for _, run in entries])
     stream.update({NameObject("/Type"): NameObject("/XObject"),
                    NameObject("/Subtype"): NameObject("/Form"),
                    NameObject("/BBox"): ArrayObject([FloatObject(v) for v in first.mediabox]),
-                   NameObject("/Resources"): font_resources,
+                   NameObject("/Resources"): resources,
                    NameObject("/FirstBaseline"): FloatObject(max(y for y, _ in entries)),
                    NameObject("/LastBaseline"): FloatObject(min(y for y, _ in entries))})
-    blocks[NameObject(f"/OfferBlock{len(blocks) + 1:02}")] = writer._add_object(stream)
+    blocks[NameObject(name or f"/OfferBlock{len(blocks) + 1:02}")] = writer._add_object(stream)
 
 
 runs = list(text_runs(first))
@@ -71,15 +71,32 @@ first.replace_contents(stream_for(run for y, run in runs if y < 45 or y > 700))
 # Store clauses 3–9 and the attachments paragraph as separate original fragments.
 upper = 640
 for lower in (595, 495, 420, 348, 247, 186, 125, 70):
-    block((y, run) for y, run in runs if lower < y < upper)
+    block(((y, run) for y, run in runs if lower < y < upper),
+          "/OfferBlock06HolderContact" if lower == 186 else None)
     upper = lower
 
 last = list(text_runs(second))
 second.replace_contents(stream_for(run for y, run in last if y < 45))
 # Keep the rights holder's heading and its signature on the same page.
 heading = [(y, shifted(run, 740)) for y, run in runs if 45 < y < 70]
-block([(y + 740, run) for y, run in heading] + [(y, run) for y, run in last if y > 750])
-block((y, run) for y, run in last if 45 < y < 750)
-for page in (first, second):
+block([(y + 740, run) for y, run in heading] + [(y, run) for y, run in last if y > 750],
+      "/OfferBlock09HolderSignature")
+# Keep the conditional paragraph. Replace only its partner and signer lines;
+# the original unexecuted signature, date and seal line is printed below them.
+block(((y, run) for y, run in last if 640 < y < 750), "/PartnerConfirmation")
+block(((y, run) for y, run in last if 45 < y < 600), "/PartnerSignature")
+intro = list(text_runs(instructions))
+instructions.replace_contents(stream_for(run for y, run in intro if y > 675 or y < 45))
+# Clause 1.1 contains the subject of the email. Preserve everything after it as
+# an original typeset block which moves to accommodate the personalised subject.
+block(((y, run) for y, run in intro if 45 < y < 600), "/InstructionsAfterSubject",
+      DictionaryObject({NameObject("/Font"): instructions["/Resources"]["/Font"]}))
+# For a confirmed partner/rightsholder, preserve the instructions and letter
+# heading but replace the sender and representation paragraph with known data.
+intro_fonts = DictionaryObject({NameObject("/Font"): instructions["/Resources"]["/Font"]})
+for name, low, high in (("PreparationRules", 290, 600), ("LetterAddressee", 200, 290),
+                        ("LetterHeading", 125, 180)):
+    block(((y, run) for y, run in intro if low < y < high), "/" + name, intro_fonts)
+for page in (instructions, first, second):
     page["/Resources"][NameObject("/XObject")] = blocks
 writer.write(docs / "oferta_0.1-partner.pdf")

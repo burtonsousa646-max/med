@@ -47,7 +47,8 @@ db.exec(`
     id text primary key, email text not null references mvp_accounts(email), inn text not null, company text not null,
     created_at integer not null, signed_at integer, submission_id text unique references v4_submissions(id),
     details text not null default '{}', document blob, attachment_name text, version integer not null default 1,
-    signed_by text, sent_at integer, mailing_at integer
+    signed_by text, sent_at integer, mailing_at integer,
+    partner_is_rights_holder integer not null default 0 check (partner_is_rights_holder in (0,1))
   );
   create index if not exists campaign_contract_owner on campaign_contracts(email,inn,created_at desc);
   create table if not exists campaign_workflow (
@@ -96,6 +97,20 @@ db.exec(`
     dispute_until text, created text not null, unique (company_id, order_id)
   );
 `)
+
+const contractTableColumns = db.prepare('pragma table_info(campaign_contracts)')
+if (!contractTableColumns.all().some(column => column.name === 'partner_is_rights_holder')) {
+  db.exec('begin immediate')
+  try {
+    if (!contractTableColumns.all().some(column => column.name === 'partner_is_rights_holder')) {
+      db.exec('alter table campaign_contracts add column partner_is_rights_holder integer not null default 0 check (partner_is_rights_holder in (0,1))')
+    }
+    db.exec('commit')
+  } catch (error) {
+    db.exec('rollback')
+    throw error
+  }
+}
 
 const json = <T>(v: unknown) => JSON.parse(String(v)) as T
 const now = () => new Date().toISOString()

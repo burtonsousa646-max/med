@@ -9,10 +9,10 @@ import { readPartnerRegistry } from './partner-registry.ts'
 import { readContractFile } from './contract-file.ts'
 import type { MvpSession } from '../shared/mvp-promo.ts'
 
-const fields='id,email,inn,company,details,created_at createdAt,signed_at signedAt,signed_by signedBy,sent_at sentAt,version,attachment_name attachmentName,submission_id submissionId'
+const fields='id,email,inn,company,details,created_at createdAt,signed_at signedAt,signed_by signedBy,sent_at sentAt,version,attachment_name attachmentName,submission_id submissionId,partner_is_rights_holder partnerIsRightsHolder'
 export function contractRecord(id:string,owner?:string):ContractRecord|null {
   const row=db.prepare('select '+fields+' from campaign_contracts where id=?'+(owner?' and email=?':'')).get(id,...(owner?[owner]:[]))
-  return row?{...row,...(owner&&{signedBy:null}),details:JSON.parse(String(row.details))} as ContractRecord:null
+  return row?{...row,...(owner&&{signedBy:null}),details:JSON.parse(String(row.details)),partnerIsRightsHolder:row.partnerIsRightsHolder===1} as ContractRecord:null
 }
 export function contractForSubmission(id:string,owner?:string) {
   const row=db.prepare('select id from campaign_contracts where submission_id=?').get(id)
@@ -67,23 +67,25 @@ export function partnerContracts(send:ContractSender) {
     if(!old && draft && draft.confirmedInn!==profile.inn)return c.json({message:'Подтвердите ИНН компании в этом черновике.'},422)
     if(old && (old.email!==email||old.inn!==profile.inn))return c.json({message:'Договор недоступен.'},404)
     if(old?.signedAt || old?.submissionId || body.version!==(old?.version??0))return c.json({message:'Договор изменился. Обновите страницу.'},409)
+    if(body.partnerIsRightsHolder!==undefined && typeof body.partnerIsRightsHolder!=='boolean')return c.json({message:'Проверьте сведения о правообладателе.'},422)
     const attachment:ContractAttachment|undefined=body.attachment
     let details
     try {details=parsePartnerDetails(body.details,profile.inn)} catch {return c.json({message:'Проверьте формат реквизитов.'},422)}
     if(!details?.legalName || (attachment&&!validAttachment(attachment)))return c.json({message:'Укажите наименование и проверьте файл реквизитов.'},422)
     if(requiredContractFields(profile.inn).some(k=>!details[k]))return c.json({message:'Дополните обязательные реквизиты для договора.'},422)
     const next:ContractRecord={id,email,inn:profile.inn,company:details.legalName,details,createdAt:Date.now(),signedAt:null,signedBy:null,
-      version:(old?.version??0)+1,sentAt:null,submissionId:null,attachmentName:attachment?.name??null}
+      version:(old?.version??0)+1,sentAt:null,submissionId:null,attachmentName:attachment?.name??null,
+      partnerIsRightsHolder:body.partnerIsRightsHolder??old?.partnerIsRightsHolder??false}
     const [template,font]=await Promise.all([readFile(new URL('../public/docs/'+contractTemplate+'.pdf',import.meta.url)),readFile(new URL('../../design-system/fonts/beelinesans-regular.ttf',import.meta.url))])
     let document
     try {document=await buildContractPdf(template,font,next,attachment)} catch {return c.json({message:'Не удалось сформировать PDF. Проверьте реквизиты и приложение.'},422)}
     if(draft && !db.prepare('select 1 from partner_campaign_drafts where id=? and email=? and inn is ? and version=?').get(id,email,draft.inn,draft.version))
       return c.json({message:'Черновик изменился во время формирования договора. Повторите после проверки.'},409)
-    const saved=db.prepare(`insert into campaign_contracts(id,email,inn,company,details,created_at,document,attachment_name,version) values (?,?,?,?,?,?,?,?,?)
+    const saved=db.prepare(`insert into campaign_contracts(id,email,inn,company,details,created_at,document,attachment_name,version,partner_is_rights_holder) values (?,?,?,?,?,?,?,?,?,?)
       on conflict(id) do update set company=excluded.company,details=excluded.details,created_at=excluded.created_at,document=excluded.document,
-      attachment_name=excluded.attachment_name,version=excluded.version,sent_at=null
+      attachment_name=excluded.attachment_name,version=excluded.version,partner_is_rights_holder=excluded.partner_is_rights_holder,sent_at=null
       where email=excluded.email and inn=excluded.inn and signed_at is null and submission_id is null and version=excluded.version-1`)
-      .run(id,email,profile.inn,next.company,JSON.stringify(details),next.createdAt,document,next.attachmentName,next.version)
+      .run(id,email,profile.inn,next.company,JSON.stringify(details),next.createdAt,document,next.attachmentName,next.version,Number(next.partnerIsRightsHolder))
     return saved.changes?c.json(next):c.json({message:'Договор изменился. Обновите страницу.'},409)
   })
   router.post('/:id/email',c=>emailContract(c,c.req.param('id'),send,c.var.session.email))

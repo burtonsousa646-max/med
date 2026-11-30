@@ -19,6 +19,7 @@ export const partnerFields = {
   kpp: { label: 'КПП', length: 9, digits: true },
   ogrn: { label: 'ОГРН / ОГРНИП', length: 15, digits: true },
   legalAddress: { label: 'Юридический адрес / адрес регистрации', length: 500 },
+  contactPhone: { label: 'Контактный телефон организации', length: 40 },
   signer: { label: 'ФИО подписанта', length: 150 },
   signerRole: { label: 'Должность подписанта', length: 150 },
   signerAuthority: { label: 'Основание полномочий (устав, доверенность)', length: 200 },

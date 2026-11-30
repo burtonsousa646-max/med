@@ -1536,6 +1536,7 @@ components:
       properties:
         inn: { type: string }
         version: { type: integer, minimum: 0 }
+        partnerIsRightsHolder: { type: boolean, description: Партнёр является правообладателем зарегистрированного товарного знака }
         details: { $ref: '#/components/schemas/ContractDetails' }
         attachment:
           type: object
@@ -1552,6 +1553,7 @@ components:
         email: { type: string, format: email }
         inn: { type: string }
         company: { type: string }
+        partnerIsRightsHolder: { type: boolean }
         details: { $ref: '#/components/schemas/ContractDetails' }
         createdAt: { type: integer }
         version: { type: integer }

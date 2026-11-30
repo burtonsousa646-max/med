@@ -9,6 +9,7 @@ export type ContractInput = {
   editing?:boolean
   inn?:string
   confirmedInn?:string
+  rightsHolder?:{inn:string;partnerIsRightsHolder:boolean}
   companyName?:string
   manual?:{inn:string;fields:PartnerDetails}
   fields?:PartnerDetails
@@ -35,6 +36,9 @@ export function validPartnerDraft(data:Partial<PartnerDraft> | null):data is Par
     if(typeof contract!=='object' || (contract.method!==undefined && !['inn','file','manual'].includes(contract.method)))return false
     if(contract.inn!==undefined && (typeof contract.inn!=='string' || !/^\d{0,12}$/.test(contract.inn)))return false
     if(contract.confirmedInn!==undefined && (typeof contract.confirmedInn!=='string' || contract.confirmedInn!==contract.inn || !/^(?:\d{10}|\d{12})$/.test(contract.confirmedInn)))return false
+    const rightsHolder=contract.rightsHolder
+    if(rightsHolder!==undefined && (!rightsHolder || typeof rightsHolder.inn!=='string' || !/^(?:\d{10}|\d{12})$/.test(rightsHolder.inn)
+      || (rightsHolder.inn!==contract.inn && rightsHolder.inn!==contract.manual?.inn) || typeof rightsHolder.partnerIsRightsHolder!=='boolean'))return false
     if(contract.companyName!==undefined && (typeof contract.companyName!=='string' || contract.companyName.length>80))return false
     if(contract.manual!==undefined){
       const m=contract.manual

@@ -15,6 +15,8 @@ import {
   type PartnersDatabase,
 } from './infrastructure/prisma'
 import { InvitationController, ProfileController } from './presentation'
+import { GrpcNotifications } from './infrastructure/grpc/notifications.ts'
+import { InvitationDeliveryWorker } from './application/invitation-delivery.ts'
 
 export const SERVICE_NAME = 'partners-service'
 
@@ -30,7 +32,15 @@ export class PartnersModule {
         {
           provide: Invitations,
           inject: [PARTNERS_DATABASE],
-          useFactory: (db: PartnersDatabase) => new Invitations(new PrismaInvitations(db)),
+          useFactory: (db: PartnersDatabase) =>
+            new Invitations(new PrismaInvitations(db, undefined, config.invitationOrigin)),
+        },
+        { provide: GrpcNotifications, useFactory: () => new GrpcNotifications(config) },
+        {
+          provide: InvitationDeliveryWorker,
+          inject: [PARTNERS_DATABASE, GrpcNotifications],
+          useFactory: (db: PartnersDatabase, notifications: GrpcNotifications) =>
+            new InvitationDeliveryWorker(db, notifications, config),
         },
         { provide: PARTNERS_DATABASE, useFactory: () => createDatabase(config) },
         {

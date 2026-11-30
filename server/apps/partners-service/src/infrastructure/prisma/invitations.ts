@@ -35,6 +35,7 @@ export class PrismaInvitations implements InvitationRepository {
   constructor(
     private readonly db: PartnersDatabase,
     private readonly clock = () => new Date(),
+    private readonly origin = 'http://localhost',
   ) {}
 
   /** Сериализует команды представителя и возвращает прежнюю квитанцию при повторе. */
@@ -58,12 +59,24 @@ export class PrismaInvitations implements InvitationRepository {
       })
       const createdAt = this.clock()
       const expiresAt = new Date(createdAt.getTime() + VALIDITY_MS)
+      const link = new URL(`/app/invitations/${id}`, this.origin).toString()
       const created = await tx.invitation.createMany({
         data: { id, organizationId, creatorId: actor, recipientEmail: email, createdAt, expiresAt },
         skipDuplicates: true,
       })
       // Другой создатель мог одновременно занять тот же UUID. Исключение откатывает и замену.
       if (!created.count) throw new ProfileError('invitation_conflict')
+      await tx.invitationDelivery.create({
+        data: {
+          invitationId: id,
+          recipientEmail: email,
+          expiresAt,
+          link,
+          templateVersion: 1,
+          nextAttemptAt: createdAt,
+          updatedAt: createdAt,
+        },
+      })
       return { id, expiresAt }
     })
   }

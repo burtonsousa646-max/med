@@ -71,7 +71,10 @@ function common(r: Reader) {
 }
 
 /** Проверяет и возвращает неизменяемую конфигурацию Gateway; настройки подсказок включаются опцией. */
-export function readGatewayConfig(env: Env, options: { suggestions?: boolean } = {}) {
+export function readGatewayConfig(
+  env: Env,
+  options: { suggestions?: boolean; auth?: boolean; partners?: boolean } = {},
+) {
   const r = new Reader(env)
   const base = common(r)
   const http = Object.freeze({
@@ -99,8 +102,76 @@ export function readGatewayConfig(env: Env, options: { suggestions?: boolean } =
   const suggestions = options.suggestions
     ? readGatewaySuggestions(r, base.env, http.requestTimeoutMs)
     : undefined
+  const auth = options.auth ? readGatewayAuth(r, base.env, http.requestTimeoutMs) : undefined
+  const partners = options.partners ? r.text('GATEWAY_PARTNERS_GRPC_TARGET') : undefined
+  if (
+    partners !== undefined &&
+    (!/^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+):[0-9]+$/i.test(partners) ||
+      !Number(partners.split(':').pop()) ||
+      Number(partners.split(':').pop()) > 65535)
+  )
+    r.issues.push('GATEWAY_PARTNERS_GRPC_TARGET')
+  if (auth && suggestions) {
+    try {
+      const authRedis = new URL(auth.redisUrl)
+      const suggestionRedis = new URL(suggestions.rateRedisUrl)
+      if (
+        authRedis.hostname === suggestionRedis.hostname &&
+        (authRedis.port || '6379') === (suggestionRedis.port || '6379')
+      )
+        r.issues.push('AUTH_RATE_REDIS_URL')
+    } catch {
+      /* Ошибки URL уже зарегистрированы. */
+    }
+  }
   r.check()
-  return Object.freeze({ ...base, http, grpc, suggestions })
+  return Object.freeze({ ...base, http, grpc, suggestions, auth, partners })
+}
+
+/** Настройки Auth и общих для экземпляров Gateway защит входа. */
+function readGatewayAuth(r: Reader, environment: string, requestBudget: number) {
+  const target = r.text('AUTH_GRPC_TARGET')
+  if (
+    !/^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+):[0-9]+$/i.test(target) ||
+    !Number(target.split(':').pop()) ||
+    Number(target.split(':').pop()) > 65535
+  )
+    r.issues.push('AUTH_GRPC_TARGET')
+  const redisUrl = r.url('AUTH_RATE_REDIS_URL', ['redis:', 'rediss:'])
+  const redisTimeoutMs = r.int('AUTH_RATE_REDIS_TIMEOUT_MS', 1000, requestBudget)
+  const cookieSecret = secret(r, 'AUTH_VISITOR_COOKIE_SECRET')
+  const rateSecret = secret(r, 'AUTH_RATE_HMAC_SECRET')
+  const rateScope = r.text('AUTH_RATE_SCOPE', environment === 'production' ? undefined : 'local')
+  if (!/^[a-z0-9-]{1,32}$/.test(rateScope)) r.issues.push('AUTH_RATE_SCOPE')
+  const networkLimit = r.int('AUTH_NETWORK_LIMIT', 120)
+  const origins = r
+    .text('AUTH_TRUSTED_ORIGINS')
+    .split(',')
+    .map((origin) => origin.trim())
+  for (const origin of origins) {
+    try {
+      const url = new URL(origin)
+      if (
+        !['https:', 'http:'].includes(url.protocol) ||
+        url.origin !== origin ||
+        url.username ||
+        url.password
+      )
+        r.issues.push('AUTH_TRUSTED_ORIGINS')
+    } catch {
+      r.issues.push('AUTH_TRUSTED_ORIGINS')
+    }
+  }
+  return Object.freeze({
+    target,
+    redisUrl,
+    redisTimeoutMs,
+    cookieSecret,
+    rateSecret,
+    origins,
+    rateScope,
+    networkLimit,
+  })
 }
 
 /** Регистрирует проверенную конфигурацию как глобальную зависимость NestJS. */
@@ -474,12 +545,28 @@ export function readAuthConfig(env: Env) {
   )
     r.issues.push('AUTH_PARTNERS_GRPC_TARGET')
   const partnersTimeoutMs = r.int('AUTH_PARTNERS_TIMEOUT_MS', 3000)
+  const notificationsTarget = r.text('AUTH_NOTIFICATIONS_GRPC_TARGET', '127.0.0.1:50055')
+  if (
+    !/^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+):[0-9]+$/i.test(notificationsTarget) ||
+    !Number(notificationsTarget.split(':').pop()) ||
+    Number(notificationsTarget.split(':').pop()) > 65535
+  )
+    r.issues.push('AUTH_NOTIFICATIONS_GRPC_TARGET')
+  const notificationsTimeoutMs = r.int('AUTH_NOTIFICATIONS_TIMEOUT_MS', 3000, 10000)
+  const notificationsTls = {
+    ca: r.text('AUTH_NOTIFICATIONS_TLS_CA_FILE'),
+    cert: r.text('AUTH_NOTIFICATIONS_TLS_CERT_FILE'),
+    key: r.text('AUTH_NOTIFICATIONS_TLS_KEY_FILE'),
+  }
   r.check()
   return Object.freeze({
     ...base,
     codeKey,
     partnersTarget,
     partnersTimeoutMs,
+    notificationsTarget,
+    notificationsTimeoutMs,
+    notificationsTls,
     databaseUrl,
     databaseTimeoutMs,
     http,
@@ -498,6 +585,64 @@ export function readPartnersConfig(env: Env) {
     host: r.ip('PARTNERS_GRPC_HOST', '127.0.0.1'),
     port: r.int('PARTNERS_GRPC_PORT', 50054, 65535),
   }
+  const notificationsTarget = r.text(
+    'PARTNERS_NOTIFICATIONS_GRPC_TARGET',
+    base.env === 'test' ? '127.0.0.1:50055' : undefined,
+  )
+  if (
+    !/^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+):[0-9]+$/i.test(notificationsTarget) ||
+    !Number(notificationsTarget.split(':').pop()) ||
+    Number(notificationsTarget.split(':').pop()) > 65535
+  )
+    r.issues.push('PARTNERS_NOTIFICATIONS_GRPC_TARGET')
+  const notificationsTimeoutMs = r.int('PARTNERS_NOTIFICATIONS_TIMEOUT_MS', 3000, 10000)
+  const deliveryPollIntervalMs = r.int('PARTNERS_DELIVERY_POLL_INTERVAL_MS', 1000, 60_000)
+  const deliveryRetryIntervalMs = r.int('PARTNERS_DELIVERY_RETRY_INTERVAL_MS', 5000, 300_000)
+  const deliveryUnconfirmedIntervalMs = r.int(
+    'PARTNERS_DELIVERY_UNCONFIRMED_INTERVAL_MS',
+    10_000,
+    300_000,
+  )
+  const invitationOrigin = r.text(
+    'PARTNERS_INVITATION_ORIGIN',
+    base.env === 'test' ? 'http://localhost' : undefined,
+  )
+  try {
+    const url = new URL(invitationOrigin)
+    if (
+      !['https:', ...(base.env === 'production' ? [] : ['http:'])].includes(url.protocol) ||
+      url.origin !== invitationOrigin ||
+      url.username ||
+      url.password
+    )
+      r.issues.push('PARTNERS_INVITATION_ORIGIN')
+  } catch {
+    r.issues.push('PARTNERS_INVITATION_ORIGIN')
+  }
+  const notificationsTls = {
+    ca: r.text('PARTNERS_NOTIFICATIONS_TLS_CA_FILE', base.env === 'test' ? 'test-ca' : undefined),
+    cert: r.text(
+      'PARTNERS_NOTIFICATIONS_TLS_CERT_FILE',
+      base.env === 'test' ? 'test-cert' : undefined,
+    ),
+    key: r.text(
+      'PARTNERS_NOTIFICATIONS_TLS_KEY_FILE',
+      base.env === 'test' ? 'test-key' : undefined,
+    ),
+  }
   r.check()
-  return Object.freeze({ ...base, databaseUrl, databaseTimeoutMs, http, grpc })
+  return Object.freeze({
+    ...base,
+    databaseUrl,
+    databaseTimeoutMs,
+    http,
+    grpc,
+    notificationsTarget,
+    notificationsTimeoutMs,
+    deliveryPollIntervalMs,
+    deliveryRetryIntervalMs,
+    deliveryUnconfirmedIntervalMs,
+    invitationOrigin,
+    notificationsTls,
+  })
 }

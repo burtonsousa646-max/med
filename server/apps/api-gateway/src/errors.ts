@@ -48,6 +48,8 @@ export function normalizeError(error: unknown) {
         )[e.code] ?? 500
   }
   const [code, message] = errors[status] ?? ['internal_error', 'Внутренняя ошибка сервера']
+  if (error instanceof GatewayError && error.name === 'AccessExpiredError')
+    return { status: 401, body: { code: 'access_expired', message } }
   return { status: errors[status] ? status : 500, body: { code, message } }
 }
 

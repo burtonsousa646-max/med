@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url'
-import { createFeatureFlagsController } from '../feature-flags.ts'
+import { AuthController } from '../auth/controller.ts'
+import { PlatformFeatureFlagsController } from '../feature-flags.ts'
+import { PartnersController } from '../partners/controller.ts'
 import { createSuggestionsController } from '../suggestions'
 import type { AppDefinition } from './registry.types.ts'
 
@@ -7,37 +9,73 @@ import type { AppDefinition } from './registry.types.ts'
 export function createAppRegistry(
   folder: URL = new URL('./', import.meta.url),
 ): readonly AppDefinition[] {
-  return ['landing', 'cabinet', 'backoffice'].map((id) => {
-    const suggestions = createSuggestionsController(id)
-    const flags = createFeatureFlagsController(id)
-    const operations = [
-      ['parties', 'suggestParties'],
-      ['addresses', 'suggestAddresses'],
-      ['banks', 'suggestBanks'],
-      ['emails', 'suggestEmails'],
-    ].map(([kind, handler]) => ({
-      operationId: handler ?? '',
-      method: 'POST',
-      rateLimit: true,
-      path: `/v1/suggestions/${kind ?? ''}`,
-      controller: suggestions,
-      handler: handler ?? '',
-    }))
-    return {
-      id,
-      documentFile: fileURLToPath(new URL(`${id}.json`, folder)),
+  const suggestions = createSuggestionsController('platform')
+  const operations = [
+    ['parties', 'suggestParties'],
+    ['addresses', 'suggestAddresses'],
+    ['banks', 'suggestBanks'],
+    ['emails', 'suggestEmails'],
+  ].map(([kind, handler]) => ({
+    operationId: handler ?? '',
+    method: 'POST',
+    rateLimit: true,
+    path: `/v1/suggestions/${kind ?? ''}`,
+    controller: suggestions,
+    handler: handler ?? '',
+  }))
+  return [
+    {
+      id: 'platform',
+      prefix: '/api',
+      documentFile: fileURLToPath(new URL('platform.json', folder)),
       operations: [
         ...operations,
+        ...(
+          [
+            ['getOwnPartnerProfile', 'GET', '/v1/partners/profile', false],
+            ['createPartnerInvitation', 'POST', '/v1/partners/invitations/{invitationId}', true],
+            ['acceptPartnerInvitation', 'PATCH', '/v1/partners/invitations/{invitationId}', true],
+            ['revokePartnerInvitation', 'DELETE', '/v1/partners/invitations/{invitationId}', true],
+          ] as const
+        ).map(([operationId, method, path, userActivity]) => ({
+          operationId,
+          method,
+          path,
+          userActivity,
+          controller: PartnersController,
+          handler: operationId,
+        })),
+        {
+          operationId: 'authenticateByEmail',
+          method: 'POST',
+          path: '/v1/auth/email',
+          controller: AuthController,
+          handler: 'authenticateByEmail',
+        },
+        {
+          operationId: 'refreshSession',
+          method: 'POST',
+          path: '/v1/auth/sessions/refresh',
+          controller: AuthController,
+          handler: 'refreshSession',
+        },
+        {
+          operationId: 'endSession',
+          method: 'DELETE',
+          path: '/v1/auth/sessions',
+          controller: AuthController,
+          handler: 'endSession',
+        },
         {
           operationId: 'getFeatureFlags',
           method: 'GET',
-          path: '/v1/feature-flags',
-          controller: flags,
+          path: '/v1/feature-flags/{web-app}',
+          controller: PlatformFeatureFlagsController,
           handler: 'getFeatureFlags',
         },
       ],
-    }
-  })
+    },
+  ]
 }
 
 // Базовая фабрика остаётся пригодной для проверки пустого реестра; приложения подключает main.

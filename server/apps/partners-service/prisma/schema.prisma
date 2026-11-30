@@ -1,0 +1,81 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/infrastructure/prisma/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model UserProfile {
+  id                String  @id @db.Uuid
+  registrationId    String  @unique @map("registration_id") @db.Uuid
+  registrationEmail String  @map("registration_email")
+  contactEmail      String? @map("contact_email")
+  phone             String?
+
+  organizationId       String?        @map("organization_id") @db.Uuid
+  organization         Organization?  @relation("Membership", fields: [organizationId], references: [id], onDelete: Restrict)
+  invitationsCreated   Invitation[]   @relation("InvitationCreator")
+  invitationsAccepted  Invitation[]   @relation("InvitationRecipient")
+  foundedOrganizations Organization[] @relation("Founder")
+
+  @@index([organizationId])
+  @@map("user_profiles")
+}
+
+model Organization {
+  id                    String        @id @db.Uuid
+  inn                   String        @unique
+  customerName          String?       @map("customer_name")
+  firstRepresentativeId String        @map("first_representative_id") @db.Uuid
+  firstRepresentative   UserProfile   @relation("Founder", fields: [firstRepresentativeId], references: [id], onDelete: Restrict)
+  invitations           Invitation[]
+  members               UserProfile[] @relation("Membership")
+
+  @@map("organizations")
+}
+
+enum InvitationState {
+  pending
+  replaced
+  accepted
+  revoked
+
+  @@map("invitation_state")
+}
+
+model Invitation {
+  id             String              @id @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  creatorId      String              @map("creator_id") @db.Uuid
+  creator        UserProfile         @relation("InvitationCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  recipientEmail String              @map("recipient_email")
+  createdAt      DateTime            @map("created_at") @db.Timestamptz(3)
+  expiresAt      DateTime            @map("expires_at") @db.Timestamptz(3)
+  state          InvitationState     @default(pending)
+  acceptedById   String?             @map("accepted_by_id") @db.Uuid
+  acceptedBy     UserProfile?        @relation("InvitationRecipient", fields: [acceptedById], references: [id], onDelete: Restrict)
+  delivery       InvitationDelivery?
+
+  @@map("invitations")
+}
+
+model InvitationDelivery {
+  invitationId    String     @id @map("invitation_id") @db.Uuid
+  invitation      Invitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  recipientEmail  String     @map("recipient_email")
+  expiresAt       DateTime   @map("expires_at") @db.Timestamptz(3)
+  link            String
+  templateVersion Int        @map("template_version")
+  state           String     @default("pending")
+  nextAttemptAt   DateTime   @map("next_attempt_at") @db.Timestamptz(3)
+  retryAttemptId  String?    @map("retry_attempt_id") @db.Uuid
+  lockOwner       String?    @map("lock_owner") @db.Uuid
+  lockUntil       DateTime?  @map("lock_until") @db.Timestamptz(3)
+  updatedAt       DateTime   @map("updated_at") @db.Timestamptz(3)
+
+  @@index([state, nextAttemptAt, lockUntil])
+  @@map("invitation_deliveries")
+}

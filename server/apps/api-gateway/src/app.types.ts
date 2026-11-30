@@ -1,4 +1,5 @@
 import type { Provider, Type } from '@nestjs/common'
+import type { AuthPolicy } from './auth/policy.ts'
 import type { GatewayConfig } from '@platform/config'
 import type { Request, Response } from 'express'
 import type { RequestScope } from './grpc'
@@ -9,6 +10,7 @@ export interface GatewayOptions {
   config: GatewayConfig
   apps?: readonly AppDefinition[]
   testFlags?: Record<string, boolean>
+  authPolicy?: AuthPolicy
   validateResponses?: boolean
   extraControllers?: Type[]
   beforeRequest?: (

@@ -14,6 +14,7 @@ import type { OpenAPIFrameworkArgs } from 'express-openapi-validator/dist/framew
 import type { OpenApiValidatorOpts } from 'express-openapi-validator/dist/openapi.validator.js'
 import 'reflect-metadata'
 import type { GatewayOptions } from './app.types.ts'
+import { AuthPolicy } from './auth/policy.ts'
 import { RequestContexts } from './context.ts'
 import { GatewayError, PublicOnlyAccessPolicy, SafeExceptionFilter, sendError } from './errors.ts'
 import { FeatureFlagsService } from './feature-flags.ts'
@@ -33,11 +34,21 @@ export async function createGateway(options: GatewayOptions) {
     throw new Error('Ограничитель обязателен для подсказок')
   const validators = new Map<string, Router>()
   for (const definition of definitions) {
+    // Имена параметров в express не допускают дефис; внешний URL при этом не меняется.
+    const document = structuredClone(registry.getDocument(definition.id))
+    const flagPath = document.paths['/v1/feature-flags/{web-app}']
+    if (flagPath) {
+      delete document.paths['/v1/feature-flags/{web-app}']
+      document.paths['/v1/feature-flags/{web_app}'] = flagPath
+      const operation = flagPath['get']
+      if (Array.isArray(operation?.['parameters'])) {
+        for (const parameter of operation['parameters'] as { name?: string }[]) {
+          if (parameter.name === 'web-app') parameter.name = 'web_app'
+        }
+      }
+    }
     const settings: OpenApiValidatorOpts = {
-      apiSpec: registry.getDocument(definition.id) as unknown as Exclude<
-        OpenApiValidatorOpts['apiSpec'],
-        string
-      >,
+      apiSpec: document as unknown as Exclude<OpenApiValidatorOpts['apiSpec'], string>,
       validateApiSpec: true,
       validateRequests: {
         allowUnknownQueryParameters: false,
@@ -86,6 +97,7 @@ export async function createGateway(options: GatewayOptions) {
       { provide: OpenApiRegistry, useValue: registry },
       { provide: RequestContexts, useValue: contexts },
       FeatureFlagsService,
+      ...(options.authPolicy ? [{ provide: AuthPolicy, useValue: options.authPolicy }] : []),
       ...(options.providers ?? []),
     ],
   })
@@ -100,6 +112,7 @@ export async function createGateway(options: GatewayOptions) {
     bodyParser: false,
     logger: createPlatformLogger(loggerOptions),
     abortOnError: false,
+    routeResolutionStrategy: 'specificity',
   })
   const logger = app.get(PlatformLogger)
   app.useLogger(logger)
@@ -120,6 +133,14 @@ export async function createGateway(options: GatewayOptions) {
     res.setHeader('X-Request-Id', scope.requestId)
     const route = registry.resolve(req.method, req.path)
     if (!route) {
+      res.once('finish', () => {
+        logger.event('request', {
+          requestId: scope.requestId,
+          method: req.method,
+          status: res.statusCode,
+          durationMs: performance.now() - scope.startedAt,
+        })
+      })
       sendError(res, new GatewayError(404))
       return
     }
@@ -182,7 +203,7 @@ export async function createGateway(options: GatewayOptions) {
       next()
       return
     }
-    if (route.binding.method.toUpperCase() !== 'GET' && !req.is('application/json')) {
+    if (route.operation['requestBody'] && !req.is('application/json')) {
       sendError(res, new GatewayError(415))
       return
     }
@@ -200,12 +221,19 @@ export async function createGateway(options: GatewayOptions) {
         sendError(res, error)
         return
       }
-      try {
-        access.assertAllowed(route.operation)
+      void (async () => {
+        if (options.authPolicy)
+          await options.authPolicy.authorize(
+            req,
+            route.operation,
+            contexts.get(req),
+            route.binding.userActivity,
+          )
+        else access.assertAllowed(route.operation)
         next()
-      } catch (cause) {
+      })().catch((cause: unknown) => {
         sendError(res, cause)
-      }
+      })
     })
   })
   const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _next) => {

@@ -210,8 +210,8 @@ export async function savePartnerCompany(session:MvpSession,company:Profile,bind
   queryClient.setQueryData(sessionKey,updated)
 }
 
-export function CompanyInnForm({session,onClose,manualEntry=false,draft,onDraftChange,contractDraft,onConfirm,disabled=false,onBusy}:{
-  session:MvpSession;onClose?:()=>void;manualEntry?:boolean;draft?:CompanyDraft;onDraftChange?:(values:CompanyDraft)=>void
+export function CompanyInnForm({session,onClose,manualEntry=false,detectedInn,draft,onDraftChange,contractDraft,onConfirm,disabled=false,onBusy}:{
+  session:MvpSession;onClose?:()=>void;manualEntry?:boolean;detectedInn?:string;draft?:CompanyDraft;onDraftChange?:(values:CompanyDraft)=>void
   contractDraft?:{id:string;flush:()=>Promise<number>};onConfirm?:(profile:Profile,fromLookup:boolean)=>void;disabled?:boolean;onBusy?:(busy:boolean)=>void
 }) {
   const [local,setLocal]=useState<CompanyDraft>({})
@@ -256,14 +256,23 @@ export function CompanyInnForm({session,onClose,manualEntry=false,draft,onDraftC
     finally { pending.current=null;setBusy(false);onBusy?.(false) }
   }
   const [innTouched,setInnTouched]=useState(false)
+  const [editingInn,setEditingInn]=useState(false)
+  const showDetected=!!detectedInn && detectedInn===inn && validInn && !editingInn
   const invalid=!!inn && !validInn && (inn.length===12 || innTouched)
   return <form className="bl-stack" onSubmit={e=>{e.preventDefault(); void save()}}>
-    <label className="bl-field"><span className="bl-field__label">ИНН компании или ИП</span><input className="bl-input" inputMode="numeric" maxLength={12} autoFocus={!contractDraft} disabled={disabled||busy} value={inn}
+    {showDetected ? <div className="mvp-requisites-actions">
+      <div><span className="bl-field__label">ИНН из файла</span> <strong>{inn}</strong></div>
+      <button className="mvp-requisite-link" type="button" disabled={disabled||busy} onClick={()=>setEditingInn(true)}>Исправить ИНН</button>
+    </div> : <><label className="bl-field"><span className="bl-field__label">ИНН компании или ИП</span><input className="bl-input" inputMode="numeric" maxLength={12} autoFocus={!contractDraft} disabled={disabled||busy} value={inn}
       aria-invalid={invalid||undefined} aria-describedby={[invalid?errorId:hintId,searchOnSubmit&&hintId+'-lookup'].filter(Boolean).join(' ')} onBlur={()=>setInnTouched(true)}
       onChange={e => {
-        update({inn:e.target.value.replace(/\D/g,''),companyName:''});setFound(null);setAllowManual(false);setLookupError('');setError('')
+        update({inn:e.target.value.replace(/\D/g,''),companyName:manualEntry?manual:''});setFound(null);setAllowManual(false);setLookupError('');setError('')
       }}/></label>
-    {invalid ? <small id={errorId} className="bl-error">{innError(inn)}</small> : <small id={hintId} className="bl-caption bl-secondary">10 цифр для организации или 12 для ИП.</small>}
+    {invalid ? <small id={errorId} className="bl-error">{innError(inn)}</small> : <small id={hintId} className="bl-caption bl-secondary">{manualEntry && detectedInn==='' && !inn
+      ? 'ИНН не найден в файле. Укажите 10 цифр для организации или 12 для ИП.'
+      : manualEntry && detectedInn && validInn && detectedInn!==inn
+        ? 'ИНН отличается от прочитанного. Проверьте, что остальные реквизиты относятся к этой компании.'
+        : '10 цифр для организации или 12 для ИП.'}</small>}</>}
     {partnerDemo&&!manualEntry&&!inn&&<small>ИНН для примера в демо · {demoCompany.inn}</small>}
     {validInn && !manualEntry && !searchOnSubmit && !found && <p className="bl-caption" role="status">{lookupError || 'Ищем компанию…'}</p>}
     {found && <div className="mvp-found"><Building2/><span><b>{found.company}</b><br/>{found.addr}</span></div>}

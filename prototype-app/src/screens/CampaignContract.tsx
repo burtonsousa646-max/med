@@ -4,19 +4,19 @@ import { flushSync } from 'react-dom'
 import { innError } from '../../shared/campaign-business'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftRight, ChevronDown, Download, FileUp, Mail, Paperclip, Pencil, Search } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, Download, FileUp, Mail, Pencil, Search } from 'lucide-react'
 import { partnerFields, partnerFieldKeys, type PartnerDetails } from '../../shared/partner-details'
-import { contractFileLimit, requiredContractFields, type ContractAttachment, type ContractRecord } from '../../shared/campaign-contract'
+import { requiredContractFields, type ContractAttachment, type ContractRecord } from '../../shared/campaign-contract'
 import { CompanyInnForm, savePartnerCompany, errorMessage, mvpRequest, useMvpSession } from './MvpSession'
 import { base as staffBase, staffRequest } from './staff-request'
 import { partnerDemo } from './mvp-demo'
+import { RequisitesFile } from './RequisitesFile'
 
 const apiBase=(import.meta.env.VITE_API_URL??'/api').replace(/\/$/,'')+'/mvp'
 export const contractKey=(email:string,id:string)=>['mvp-contract',email,id]
 const day=(value:number)=>new Date(value).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'})
 
 type DocumentAction='preview'|'download'|'email'
-type FileDetails={inn:string;details:PartnerDetails}
 function pdfPath(record:ContractRecord,staff=false){return (staff?staffBase:apiBase)+'/contracts/'+record.id+'/pdf'}
 function ContractPreview({record,staff=false,onClose}:{record:ContractRecord;staff?:boolean;onClose:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null)
@@ -75,47 +75,6 @@ export function ContractDocument({record,staff=false,onChange}:{record:ContractR
   </div>
 }
 
-function fileError(file:File|null) {
-  return file && (file.size>contractFileLimit || !['application/pdf','image/png','image/jpeg'].includes(file.type))?'Выберите PDF, PNG или JPG до 3 МБ.':''
-}
-
-function RequisitesFile({file,setFile,onReading,disabled=false,onExtract}:{file?:ContractAttachment;onReading:(busy:boolean)=>void;setFile:(file?:ContractAttachment)=>void;disabled?:boolean;onExtract?:(info:FileDetails)=>void}) {
-  const session=useMvpSession()
-  const feedbackId=useId()
-  const [error,setError]=useState(''),[reading,setReading]=useState(false)
-  const [message,setMessage]=useState('')
-  async function select(selected:File){
-    setMessage('')
-    const problem=fileError(selected)
-    if(problem){setError(problem);return}
-    setError('');setReading(true);onReading(true)
-    try {
-      const base64=await new Promise<string>((resolve,reject)=>{
-        const reader=new FileReader()
-        reader.onload=()=>resolve(String(reader.result).split(',')[1])
-        reader.onerror=()=>reject(new Error('Не удалось прочитать файл. Выберите его ещё раз.'))
-        reader.readAsDataURL(selected)
-      })
-      const attachment={name:selected.name,type:selected.type as ContractAttachment['type'],base64}
-      setFile(attachment)
-      if(onExtract){
-        if(partnerDemo){setMessage('Файл приложен. В демо введите реквизиты вручную.');return}
-        const result=await mvpRequest<FileDetails>('/contracts/read-file',attachment,session.email)
-        if(!result.inn&&!Object.keys(result.details).length)setError('Реквизиты не распознаны. Заполните поля вручную.')
-        else {onExtract(result);setMessage('Перенесли реквизиты из файла. Проверьте заполненные поля.')}
-      }
-    }catch(e){setError(errorMessage(e))}finally{setReading(false);onReading(false)}
-  }
-  return <div className="mvp-requisites-file">
-    <label className="bl-btn bl-btn--s mvp-file" title="PDF, PNG или JPG до 3 МБ">
-      <Paperclip size={15} aria-hidden="true"/>{file?'Заменить файл':'Приложить файл'}
-      <input type="file" accept=".pdf,.png,.jpg,.jpeg" aria-invalid={!!error} aria-describedby={feedbackId} disabled={disabled||reading} onChange={e=>{const selected=e.target.files?.[0];e.target.value='';if(selected)void select(selected)}}/>
-    </label>
-    {reading&&<span role="status">Читаем файл…</span>}
-    {file&&<><span>{file.name}</span><button type="button" className="bl-btn bl-btn--ghost" disabled={disabled||reading} onClick={()=>{setFile(undefined);setError('');setMessage('Файл удалён.')}}>Убрать файл</button></>}
-    <span id={feedbackId} role={error?'alert':'status'} className={error?'bl-error':undefined}>{error||message}</span>
-  </div>
-}
 function RequisitesSummary({inn,fields}:{inn:string;fields:PartnerDetails}) {
   const otherKeys=partnerFieldKeys.filter(key=>key!=='legalName'&&key!=='kpp'&&key!=='ogrn'&&fields[key]?.trim())
   return <section className="mvp-requisites-summary" aria-label="Реквизиты компании">
@@ -184,13 +143,13 @@ function ContractField({field,inn,value,required,onChange,autoFocus=false,showOp
   </label>
 }
 
-function Requisites({id,initial,record,onSave,file,setFile,editing,setEditing,overrides,setDraft,onReading,fileBusy,beforeGenerate,changeInn,openDocument,manualInn,allowAttachment=false}:{
-  allowAttachment?:boolean;manualInn?:{value:string;change:(inn:string)=>void};id:string;initial:PartnerDetails;record:ContractRecord|null;onSave:(r:ContractRecord)=>void;file?:ContractAttachment;setFile:(file?:ContractAttachment)=>void;overrides?:PartnerDetails;setDraft:(value:PartnerDetails|undefined)=>void;
+function Requisites({id,initial,record,onSave,file,fileSource,setFile,editing,setEditing,overrides,setDraft,onReading,fileBusy,beforeGenerate,changeInn,openDocument,manualInn,allowAttachment=false}:{
+  allowAttachment?:boolean;manualInn?:{value:string;change:(inn:string)=>void};id:string;initial:PartnerDetails;record:ContractRecord|null;onSave:(r:ContractRecord)=>void;file?:ContractAttachment;fileSource?:ContractInput['fileSource'];setFile:(file?:ContractAttachment,source?:ContractInput['fileSource'])=>void;overrides?:PartnerDetails;setDraft:(value:PartnerDetails|undefined)=>void;
   onReading:(busy:boolean)=>void;fileBusy:boolean;beforeGenerate:()=>Promise<number>;editing:boolean;setEditing:(value:boolean)=>void;changeInn?:()=>void;openDocument:(r:ContractRecord,action:DocumentAction)=>Promise<void>
 }){
   const session=useMvpSession(), inn=manualInn?.value??record?.inn??session.profile!.inn
   const [busy,setBusy]=useState(false),[error,setError]=useState('')
-  const originalFile=useRef(file)
+  const originalFile=useRef({file,fileSource})
   const originalFields=useRef(overrides)
   const fields=overrides??initial
   const required=requiredContractFields(inn)
@@ -200,7 +159,7 @@ function Requisites({id,initial,record,onSave,file,setFile,editing,setEditing,ov
       showOptional={!!manualInn} autoFocus={!manualInn&&key==='legalName'} onChange={value=>setDraft({...fields,[key]:value})}/>
   }
   function startEditing() {
-    originalFile.current=file
+    originalFile.current={file,fileSource}
     originalFields.current=overrides
     setDraft(fields)
     setError('')
@@ -208,7 +167,7 @@ function Requisites({id,initial,record,onSave,file,setFile,editing,setEditing,ov
   }
   function cancelEditing() {
     setDraft(originalFields.current)
-    setFile(originalFile.current)
+    setFile(originalFile.current.file,originalFile.current.fileSource)
     setError('')
     setEditing(false)
   }
@@ -236,19 +195,24 @@ function Requisites({id,initial,record,onSave,file,setFile,editing,setEditing,ov
       {session.profile && !innError(inn) && session.profile.inn!==inn && <p className="bl-caption">После формирования договора эта компания станет текущей в кабинете.</p>}
     </> : <>
       {editing && !record && <p>ИНН {inn}</p>}
-      {!editing&&<RequisitesSummary inn={inn} fields={initial}/>}
+      {!editing&&<RequisitesSummary inn={inn} fields={fields}/>}
       {visibleKeys.length>0&&<fieldset className="mvp-contract-fields" aria-label="Редактирование реквизитов" disabled={busy||fileBusy}>
         <legend>{editing?'Реквизиты компании':'Дополните реквизиты'}</legend>
         {visibleKeys.map(field)}
       </fieldset>}
       <div className="mvp-requisites-actions">
         {!editing&&<button type="button" className="mvp-requisite-link" disabled={busy||fileBusy} onClick={startEditing}><Pencil size={15} aria-hidden="true"/>Изменить реквизиты</button>}
-        {allowAttachment&&<RequisitesFile onReading={onReading} file={file} setFile={setFile} disabled={busy}
-          onExtract={result=>{
-            if(result.inn && result.inn!==inn){setFile(undefined);throw new Error('ИНН в файле отличается от ИНН договора. Проверьте файл.')}
-            if(!result.inn)throw new Error('Файл приложен. ИНН не распознан, проверьте реквизиты вручную.')
-            const populated=Object.fromEntries(Object.entries(fields).filter(([,value])=>value?.trim()))
-            setDraft({...result.details,...populated})
+        {allowAttachment&&<RequisitesFile onReading={onReading} name={fileSource?.name ?? file?.name} disabled={busy}
+          onRemove={()=>setFile(undefined)} onAttach={image=>setFile(image,fileSource)}
+          onImport={(result,source,annex)=>{
+            if(result.inn && result.inn!==inn)throw new Error('ИНН в файле отличается от ИНН договора. Проверьте файл.')
+            if(!result.inn){
+              if(annex){setFile(annex,source);throw new Error('PDF приложен. Проверьте реквизиты компании вручную.')}
+              throw new Error('Не удалось подтвердить ИНН этой компании по файлу. Уточните реквизиты вручную.')
+            }
+            const edited=Object.fromEntries(Object.entries(overrides??{}).filter(([key,value])=>value!==initial[key as DetailKey]))
+            setFile(annex,source)
+            setDraft({...fields,...result.details,...edited})
           }}/>}
         {!record&&changeInn&&<button type="button" className="mvp-requisite-link" disabled={busy||fileBusy} onClick={changeInn}><ArrowLeftRight size={15} aria-hidden="true"/>Указать другой ИНН</button>}
       </div>
@@ -283,7 +247,7 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
     }else if(partnerDemo){await (await import('./demo-contract')).downloadDemoContract(r)}
     else {const link=document.createElement('a');link.href=pdfPath(r);link.download='';link.click()}
   }
-  const setFile=(attachment?:ContractAttachment)=>update({attachment})
+  const setFile=(attachment?:ContractAttachment,fileSource?:ContractInput['fileSource'])=>update({attachment,fileSource})
   const setEditing=(editing:boolean)=>update({editing})
   const confirmed=!!session.profile && input.confirmedInn===session.profile.inn
   const useRegistry=confirmed && !record && method==='inn'
@@ -300,7 +264,7 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
     const company=fields.legalName!.trim().slice(0,80),addr=fields.legalAddress!.trim().slice(0,200)
     if(company.length<2)throw new Error('Укажите полное наименование компании или ИП.')
     // Persist the same INN the binding endpoint will verify against the draft version.
-    flushSync(()=>update({inn,manual,companyName:company,confirmedInn:undefined,fields:undefined,attachment:undefined,fileFields:undefined}))
+    flushSync(()=>update({inn,manual,companyName:company,confirmedInn:undefined,fields:undefined,attachment:undefined,fileSource:undefined,fileFields:undefined}))
     const version=await beforeGenerate()
     await savePartnerCompany(session,{...((session.profile?.inn===inn)&&session.profile),inn,company,addr},{draftId:id,draftVersion:version})
     flushSync(()=>update({confirmedInn:inn}))
@@ -329,9 +293,11 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
     {contractMethods.map(({value})=><div key={value} role="tabpanel" id={tabsId+'-panel-'+value} aria-labelledby={tabsId+'-tab-'+value} hidden={method!==value}>
       {method===value&&<>
         {method==='file'&&<>
-          <RequisitesFile onReading={onReading} disabled={fileBusy} file={file} setFile={attachment=>update({attachment,fileFields:undefined,inn:'',companyName:''})}
-            onExtract={info=>update({fileFields:info.details,inn:info.inn,companyName:info.details.legalName?.slice(0,80)??''})}/>
-          <p className="bl-caption">Загрузите карточку компании в PDF, PNG или JPG до 3 МБ. Возьмём реквизиты с первых пяти страниц.</p>
+          <RequisitesFile onReading={onReading} disabled={fileBusy} name={input.fileSource?.name ?? file?.name}
+            onRemove={()=>update({attachment:undefined,fileSource:undefined,fileFields:undefined,inn:'',companyName:''})}
+            onAttach={attachment=>update({attachment})}
+            onImport={(info,fileSource,attachment)=>update({attachment,fileSource,fileFields:info.details,
+              inn:info.inn,companyName:info.details.legalName?.slice(0,80)??''})}/>
         </>}
         {method==='manual'&&<Requisites id={id} record={null} initial={manual.fields}
           manualInn={{value:manual.inn,change:inn=>{
@@ -343,10 +309,13 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
           setDraft={fields=>update({manual:{...manual,fields:fields??{}}})} beforeGenerate={prepareManual}
           fileBusy={fileBusy} onReading={onReading} openDocument={openDocument} onSave={savePrepared}
           editing={false} setEditing={setEditing} setFile={setFile}/>}
-        {(method==='inn'||(method==='file'&&file))&&<CompanyInnForm disabled={fileBusy} onBusy={onReading} session={session} manualEntry={method!=='inn'} draft={input} onDraftChange={values=>update({...values,confirmedInn:undefined,
-          ...(input.fileFields && input.inn && input.inn!==values.inn && {fileFields:undefined,attachment:undefined})})}
+        {(method==='inn'||(method==='file'&&(input.fileSource||file)))&&<CompanyInnForm
+          key={method==='file'?[input.fileSource?.name,input.fileSource?.inn].join('/'):method}
+          disabled={fileBusy} onBusy={onReading} session={session} manualEntry={method==='file'} draft={input}
+          detectedInn={method==='file'?input.fileSource?.inn:undefined}
+          onDraftChange={values=>update({...values,confirmedInn:undefined})}
           contractDraft={{id,flush:beforeGenerate}} onConfirm={(company,fromLookup)=>update({inn:company.inn,confirmedInn:company.inn,fields:undefined,
-            ...(method!=='file' && {attachment:undefined,fileFields:undefined}),method:method==='file'?'file':fromLookup?'inn':'manual',editing:false})}/>}
+            ...(method!=='file' && {attachment:undefined,fileSource:undefined,fileFields:undefined}),method:method==='file'?'file':fromLookup?'inn':'manual',editing:false})}/>}
       </>}
     </div>)}
   </div>
@@ -357,7 +326,7 @@ export function ContractStep({id,record,onSave,input,update,onReading,fileBusy,b
   return <>{record&&<p>Реквизиты из сохранённого договора · версия {record.version} от {day(record.createdAt)} · ИНН {record.inn}.
       {' '}<Link to="/app/campaigns/formats">Создать кампанию для другой компании</Link></p>}
     {useRegistry&&defaults.isError&&<p role="status">Данные реестра недоступны. Вы можете заполнить поля вручную.</p>}
-    <Requisites allowAttachment={method==='file'||!!record?.attachmentName||!!file} openDocument={openDocument} onReading={onReading} fileBusy={fileBusy} beforeGenerate={beforeGenerate} key={(record?.inn??input.confirmedInn)+'/'+(record?.version??0)} id={id} editing={editing} setEditing={setEditing} file={file} setFile={setFile} overrides={input.fields} setDraft={fields=>update({fields})} initial={initial} record={record}
-      changeInn={()=>update({confirmedInn:undefined,inn:'',companyName:'',fields:undefined,fileFields:undefined,attachment:undefined,editing:false,method:'inn'})}
+    <Requisites allowAttachment={method==='file'||!!record?.attachmentName||!!file} openDocument={openDocument} onReading={onReading} fileBusy={fileBusy} beforeGenerate={beforeGenerate} key={(record?.inn??input.confirmedInn)+'/'+(record?.version??0)} id={id} editing={editing} setEditing={setEditing} file={file} fileSource={input.fileSource} setFile={setFile} overrides={input.fields} setDraft={fields=>update({fields})} initial={initial} record={record}
+      changeInn={()=>update({confirmedInn:undefined,inn:'',companyName:'',fields:undefined,fileFields:undefined,fileSource:undefined,attachment:undefined,editing:false,method:'inn'})}
       onSave={savePrepared}/></>
 }

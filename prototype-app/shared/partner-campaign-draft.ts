@@ -12,6 +12,7 @@ export type ContractInput = {
   companyName?:string
   manual?:{inn:string;fields:PartnerDetails}
   fields?:PartnerDetails
+  fileSource?:{name:string;inn:string}
   fileFields?:PartnerDetails
   attachment?:import('./campaign-contract.ts').ContractAttachment
 }
@@ -41,6 +42,9 @@ export function validPartnerDraft(data:Partial<PartnerDraft> | null):data is Par
         !Object.entries(m.fields).every(([key,v])=>Object.hasOwn(partnerFields,key) && typeof v==='string' && v.length<=partnerFields[key as keyof PartnerDetails].length))return false
     }
     for(const fields of [contract.fields,contract.fileFields])if(fields && (typeof fields!=='object' || !Object.values(fields).every(v=>typeof v==='string' && v.length<=2000)))return false
+    const source=contract.fileSource
+    if(source!==undefined && (!source || typeof source.name!=='string' || !source.name.trim() || source.name.length>200 ||
+      typeof source.inn!=='string' || !/^(?:\d{10}|\d{12})?$/.test(source.inn)))return false
     const f=contract.attachment
     if(f && (typeof f.name!=='string' || f.name.length>200 || !['application/pdf','image/png','image/jpeg'].includes(f.type) || typeof f.base64!=='string' || f.base64.length>4194304))return false
   }

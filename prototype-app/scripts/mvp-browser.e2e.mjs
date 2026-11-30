@@ -11,6 +11,7 @@ import { Hono } from 'hono'
 import { serve } from '@hono/node-server'
 import { createServer } from 'vite'
 import { chromium } from 'playwright'
+import { utils as spreadsheet, write as writeSpreadsheet } from 'xlsx'
 import { assertMvpPromo } from './check-mvp-promo.mjs'
 import { registerPosterDownloads } from './preview-poster-downloads.mjs'
 
@@ -271,19 +272,64 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await second.close()
   await contractStep.click()
   await page.getByRole('tab',{name:'Из файла'}).click()
+  const uploadPanel=page.getByRole('tabpanel',{name:'Из файла'})
+  const fileInput=uploadPanel.locator('input[type=file]')
+  const innInput=uploadPanel.getByLabel('ИНН компании или ИП')
+  const readFileRequests=[], draftFileRequests=[]
+  const collectFileRequests=request=>{
+    const path=new URL(request.url()).pathname
+    if(request.method()!=='POST')return
+    if(path==='/api/mvp/contracts/read-file')readFileRequests.push(request.postDataJSON())
+    if(path.startsWith('/api/mvp/drafts/'))draftFileRequests.push(request.postDataJSON())
+  }
+  page.on('request',collectFileRequests)
+  const waitForFileSaved=(name, matches)=>page.waitForResponse(response=>{
+    const request=response.request()
+    if(!response.ok() || request.method()!=='POST' || !new URL(request.url()).pathname.startsWith('/api/mvp/drafts/'))return false
+    const input=request.postDataJSON()?.data?.contractInput
+    return input?.fileSource?.name===name && input.inn===inn && matches(input.fileFields)
+  },{timeout:60_000})
+  async function assertExtractedInn(name){
+    const alerts=uploadPanel.getByRole('alert')
+    await uploadPanel.getByText(name,{exact:true}).or(alerts).first().waitFor({timeout:60_000})
+    assert.deepEqual(await alerts.allTextContents(),[],name)
+    assert.ok(await uploadPanel.getByText('ИНН из файла',{exact:true}).isVisible(),name)
+    assert.ok(await uploadPanel.getByText(inn,{exact:true}).isVisible(),name)
+    assert.equal(await innInput.count(),0)
+  }
   const scan=await page.evaluate(()=>{
-    const canvas=document.createElement('canvas');canvas.width=1400;canvas.height=420
+    const canvas=document.createElement('canvas');canvas.width=1400;canvas.height=480
     const ctx=canvas.getContext('2d')
-    ctx.fillStyle='#fff';ctx.fillRect(0,0,1400,420);ctx.fillStyle='#111';ctx.font='40px Arial'
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,1400,480);ctx.fillStyle='#111';ctx.font='44px Arial'
     const lines=['Карточка предприятия','ИНН: 7707083893','БИК: 044525225','Система налогообложения: УСН']
-    lines.forEach((line,i)=>ctx.fillText(line,40,70+i*88))
+    lines.forEach((line,i)=>ctx.fillText(line,40,80+i*100))
     return canvas.toDataURL('image/png').split(',')[1]
   })
-  const scanned=await page.request.post(base+'/api/mvp/contracts/read-file',{data:{name:'test-card.png',type:'image/png',base64:scan}})
-  assert.equal(scanned.status(),200)
-  const scanResult=await scanned.json()
-  assert.equal(scanResult.inn,inn)
-  assert.equal(scanResult.details.bik,'044525225')
+  const scanName='test-card.png'
+  await uploadPanel.getByLabel('Выбрать файл',{exact:true}).waitFor()
+  await Promise.all([
+    waitForFileSaved(scanName,fields=>fields?.bik==='044525225'),
+    fileInput.setInputFiles({name:scanName,mimeType:'image/png',buffer:Buffer.from(scan,'base64')}).then(()=>assertExtractedInn(scanName)),
+  ])
+  assert.deepEqual(readFileRequests,[])
+  assert.ok(draftFileRequests.every(body=>!body.data?.contractInput?.attachment && !JSON.stringify(body).includes(scan)))
+
+  const officeName='ООО Тестовая таблица'
+  const officeFile=contractSpreadsheet('table-card.xlsx',[
+    ['Полное наименование',officeName],['ИНН',inn],['КПП','770101001'],['БИК','044525225'],
+  ])
+  await Promise.all([
+    waitForFileSaved(officeFile.name,fields=>fields?.legalName===officeName),
+    uploadPanel.getByLabel('Заменить файл',{exact:true}).setInputFiles(officeFile).then(()=>assertExtractedInn(officeFile.name)),
+  ])
+  await page.getByText('Сохранено',{exact:true}).waitFor()
+  await page.reload()
+  await assertExtractedInn(officeFile.name)
+  assert.equal(await uploadPanel.getByRole('textbox',{name:'Название компании'}).inputValue(),officeName)
+  assert.deepEqual(readFileRequests,[])
+  const officeBase64=officeFile.buffer.toString('base64')
+  assert.ok(draftFileRequests.every(body=>!body.data?.contractInput?.attachment && !JSON.stringify(body).includes(officeBase64)))
+
   const initialAnnex=await PDFDocument.create()
   const fontkit=(await import('@pdf-lib/fontkit')).default
   initialAnnex.registerFontkit(fontkit)
@@ -291,13 +337,22 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const cardPage=initialAnnex.addPage()
   const cardLines=['Полное наименование: ООО Тестовая карта','ИНН: '+inn,'БИК: 044525225','Расчётный счёт: 40702810000000000001','Система налогообложения: УСН']
   cardLines.forEach((text,i)=>cardPage.drawText(text,{font:cardFont,x:40,y:700-i*32,size:18}))
-  await page.getByLabel('Приложить файл',{exact:true}).setInputFiles({name:'initial-card.pdf',mimeType:'application/pdf',buffer:Buffer.from(await initialAnnex.save())})
-  await page.getByRole('textbox',{name:'Название компании'}).and(page.locator('[value="ООО Тестовая карта"]')).waitFor({timeout:60_000})
-  assert.equal(await page.getByLabel('ИНН компании или ИП').inputValue(),inn)
-  await page.getByText('initial-card.pdf',{exact:true}).waitFor()
+  const pdfFile={name:'initial-card.pdf',type:'application/pdf',base64:Buffer.from(await initialAnnex.save()).toString('base64')}
+  await Promise.all([
+    waitForFileSaved(pdfFile.name,fields=>fields?.legalName==='ООО Тестовая карта'),
+    uploadPanel.getByLabel('Заменить файл',{exact:true})
+      .setInputFiles({name:pdfFile.name,mimeType:pdfFile.type,buffer:Buffer.from(pdfFile.base64,'base64')})
+      .then(()=>assertExtractedInn(pdfFile.name)),
+  ])
+  assert.deepEqual(readFileRequests,[pdfFile])
+  assert.ok(draftFileRequests.some(body=>body.data?.contractInput?.attachment?.base64===pdfFile.base64))
+  await uploadPanel.getByRole('button',{name:'Исправить ИНН',exact:true}).click()
+  assert.equal(await innInput.inputValue(),inn)
+  await uploadPanel.getByText(pdfFile.name,{exact:true}).waitFor()
   await page.getByText('Сохранено',{exact:true}).waitFor()
   await page.reload()
-  await page.getByText('initial-card.pdf',{exact:true}).waitFor()
+  await assertExtractedInn(pdfFile.name)
+  page.off('request',collectFileRequests)
   await page.getByRole('button',{name:'Это моя компания'}).click()
   const fileSummary=page.getByRole('region',{name:'Реквизиты компании'})
   await fileSummary.getByRole('heading',{name:'ООО Тестовая карта'}).waitFor()
@@ -305,6 +360,9 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await fileSummary.getByText('40702810000000000001').waitFor()
   await fileSummary.getByText('УСН',{exact:true}).waitFor()
   assert.equal(await page.getByRole('combobox',{name:'Система налогообложения'}).count(),0)
+  await page.getByLabel('Заменить файл',{exact:true}).setInputFiles(officeFile)
+  await fileSummary.getByRole('heading',{name:officeName,exact:true}).waitFor()
+  await fileSummary.getByText('40702810000000000001').waitFor()
   await page.getByRole('button',{name:'Указать другой ИНН'}).click()
   const innTab=page.getByRole('tab',{name:'По ИНН',exact:true})
   const innPanel=page.getByRole('tabpanel',{name:'По ИНН',exact:true})
@@ -662,7 +720,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const fileTab=page.getByRole('tab',{name:'Из файла'})
   assert.equal(await fileTab.getAttribute('aria-selected'),'true')
   await fileTab.and(page.locator(':focus')).waitFor()
-  await page.getByRole('tabpanel',{name:'Из файла'}).getByLabel('Приложить файл').waitFor()
+  await page.getByRole('tabpanel',{name:'Из файла'}).getByLabel('Выбрать файл',{exact:true}).waitFor()
   await page.keyboard.press('End')
   await page.getByRole('tabpanel',{name:'Вручную'}).getByLabel('Полное наименование').waitFor()
   await page.keyboard.press('Home')
@@ -1118,6 +1176,13 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   assert.deepEqual(errors,[])
 })
 
+function contractSpreadsheet(name,rows) {
+  const workbook=spreadsheet.book_new()
+  spreadsheet.book_append_sheet(workbook,spreadsheet.aoa_to_sheet(rows),'Реквизиты')
+  return {name,mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer:writeSpreadsheet(workbook,{type:'buffer',bookType:'xlsx'})}
+}
+
 async function checkManualContract(browser,base,inbox) {
   const context=await browser.newContext({viewport:{width:320,height:800}})
   try {
@@ -1190,6 +1255,37 @@ async function checkManualContract(browser,base,inbox) {
       assert.equal(printed.details.account,'40702810000000000001')
       assert.equal(printed.details.taxSystem,selectedTax)
     }
+    const importedInn='0000000032'
+    const importedDetails={legalName:'ООО Тестовый договор из Excel',kpp:'770102002',account:'40702810000000003002'}
+    const officeFile=contractSpreadsheet('contract-card.xlsx',[
+      ['Полное наименование',importedDetails.legalName],['ИНН',importedInn],
+      ['КПП',importedDetails.kpp],['Расчётный счёт',importedDetails.account],
+    ])
+    await page.goto(base+'/app/campaigns/formats')
+    await page.getByRole('button',{name:/промокод на покупку/}).click()
+    await page.getByRole('button',{name:'3. Договор'}).click()
+    await page.getByRole('tab',{name:'Из файла'}).click()
+    const uploadPanel=page.getByRole('tabpanel',{name:'Из файла'})
+    await uploadPanel.getByLabel('Выбрать файл',{exact:true}).setInputFiles(officeFile)
+    await uploadPanel.getByText(importedInn,{exact:true}).waitFor()
+    await uploadPanel.getByRole('button',{name:'Это моя компания'}).click()
+    await page.getByRole('heading',{name:importedDetails.legalName,exact:true}).waitFor()
+    await fillMissingContractFields(page)
+    await page.getByRole('button',{name:'Показать договор'}).click()
+    const preview=page.getByRole('dialog',{name:'Договор для подписи'})
+    await preview.or(page.getByRole('alert')).first().waitFor()
+    assert.deepEqual(await page.getByRole('alert').allTextContents(),[])
+    await preview.getByRole('button',{name:'Закрыть'}).click()
+    const pdfUrl=new URL(await page.getByRole('link',{name:'Скачать договор'}).getAttribute('href'),base)
+    const record=await (await page.request.get(pdfUrl.href.replace(/\/pdf$/,''))).json()
+    assert.equal(record.inn,importedInn)
+    for(const [key,value] of Object.entries(importedDetails))assert.equal(record.details[key],value,key)
+    assert.equal(record.details.signer,'Тестов Иван')
+    assert.equal(record.attachmentName,null)
+    const pdf=await page.request.get(pdfUrl.href)
+    assert.equal(pdf.ok(),true)
+    assert.ok((await PDFDocument.load(await pdf.body())).getPageCount()>=19)
+    assert.ok(!requests.includes('/api/mvp/contracts/read-file'))
     assert.ok(!requests.includes('/api/autocomplete/inn') && !requests.includes('/api/mvp/contracts/defaults'))
   }finally{await context.close()}
 }

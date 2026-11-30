@@ -54,6 +54,25 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   await signIn(true)
   await page.getByRole('button',{name:/промокод на покупку/}).click()
   await page.getByRole('button',{name:'3. Договор'}).click()
+  if (!live) {
+    await page.getByRole('tab',{name:'Из файла'}).click()
+    const panel=page.getByRole('tabpanel',{name:'Из файла'})
+    const scan=await page.evaluate(()=>{
+      const canvas=document.createElement('canvas')
+      canvas.width=1050;canvas.height=240
+      const ctx=canvas.getContext('2d')
+      ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height)
+      ctx.fillStyle='black';ctx.font='42px Arial'
+      ctx.fillText('ООО Тестовая компания',42,86)
+      ctx.fillText('ИНН: 7707083893',42,170)
+      return canvas.toDataURL('image/png').split(',')[1]
+    })
+    await panel.getByLabel('Выбрать файл').setInputFiles({name:'карточка.png',mimeType:'image/png',buffer:Buffer.from(scan,'base64')})
+    await panel.getByText('7707083893',{exact:true}).waitFor({timeout:45_000})
+    assert.equal(await panel.getByLabel('ИНН компании или ИП').count(),0)
+    await panel.getByRole('button',{name:'Убрать файл'}).click()
+    await page.getByRole('tab',{name:'По ИНН'}).click()
+  }
   const companyInn=page.getByRole('tabpanel',{name:'По ИНН'}).getByLabel('ИНН компании или ИП')
   const demoInn='0000000018'
   assert.equal(await companyInn.inputValue(),'')

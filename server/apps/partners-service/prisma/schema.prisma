@@ -46,17 +46,36 @@ enum InvitationState {
 }
 
 model Invitation {
-  id             String          @id @db.Uuid
-  organizationId String          @map("organization_id") @db.Uuid
-  organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  creatorId      String          @map("creator_id") @db.Uuid
-  creator        UserProfile     @relation("InvitationCreator", fields: [creatorId], references: [id], onDelete: Restrict)
-  recipientEmail String          @map("recipient_email")
-  createdAt      DateTime        @map("created_at") @db.Timestamptz(3)
-  expiresAt      DateTime        @map("expires_at") @db.Timestamptz(3)
-  state          InvitationState @default(pending)
-  acceptedById   String?         @map("accepted_by_id") @db.Uuid
-  acceptedBy     UserProfile?    @relation("InvitationRecipient", fields: [acceptedById], references: [id], onDelete: Restrict)
+  id             String              @id @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  creatorId      String              @map("creator_id") @db.Uuid
+  creator        UserProfile         @relation("InvitationCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  recipientEmail String              @map("recipient_email")
+  createdAt      DateTime            @map("created_at") @db.Timestamptz(3)
+  expiresAt      DateTime            @map("expires_at") @db.Timestamptz(3)
+  state          InvitationState     @default(pending)
+  acceptedById   String?             @map("accepted_by_id") @db.Uuid
+  acceptedBy     UserProfile?        @relation("InvitationRecipient", fields: [acceptedById], references: [id], onDelete: Restrict)
+  delivery       InvitationDelivery?
 
   @@map("invitations")
+}
+
+model InvitationDelivery {
+  invitationId    String     @id @map("invitation_id") @db.Uuid
+  invitation      Invitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  recipientEmail  String     @map("recipient_email")
+  expiresAt       DateTime   @map("expires_at") @db.Timestamptz(3)
+  link            String
+  templateVersion Int        @map("template_version")
+  state           String     @default("pending")
+  nextAttemptAt   DateTime   @map("next_attempt_at") @db.Timestamptz(3)
+  retryAttemptId  String?    @map("retry_attempt_id") @db.Uuid
+  lockOwner       String?    @map("lock_owner") @db.Uuid
+  lockUntil       DateTime?  @map("lock_until") @db.Timestamptz(3)
+  updatedAt       DateTime   @map("updated_at") @db.Timestamptz(3)
+
+  @@index([state, nextAttemptAt, lockUntil])
+  @@map("invitation_deliveries")
 }

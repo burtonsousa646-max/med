@@ -8,6 +8,8 @@ import { HealthState } from '@platform/health'
 import { createPlatformLogger } from '@platform/logger'
 import { PartnersModule, SERVICE_NAME } from './partners.module.ts'
 import { PARTNERS_DATABASE, probeDatabase, type PartnersDatabase } from './infrastructure/prisma'
+import { GrpcNotifications } from './infrastructure/grpc/notifications.ts'
+import { InvitationDeliveryWorker } from './application/invitation-delivery.ts'
 
 /** Создаёт приложение и стандартные HTTP и gRPC проверки готовности. */
 export async function createPartnersApp(config: PartnersConfig) {
@@ -36,6 +38,8 @@ export async function createPartnersApp(config: PartnersConfig) {
   })
 
   const database = app.get<PartnersDatabase>(PARTNERS_DATABASE)
+  const delivery = app.get(InvitationDeliveryWorker)
+  const notifications = app.get(GrpcNotifications)
   const health = app.get(HealthState)
   let timer: ReturnType<typeof setTimeout> | undefined
   let probe: Promise<void> | undefined
@@ -67,6 +71,8 @@ export async function createPartnersApp(config: PartnersConfig) {
     closing ??= Promise.resolve().then(async () => {
       health.beginShutdown()
       clearTimeout(timer)
+      await delivery.stop()
+      notifications.close()
       try {
         await app.close()
       } finally {
@@ -82,6 +88,7 @@ export async function createPartnersApp(config: PartnersConfig) {
     try {
       await app.startAllMicroservices()
       await app.listen(config.http.port, config.http.host)
+      if (config.env !== 'test') delivery.start()
       checkReadiness()
     } catch (error) {
       await close()

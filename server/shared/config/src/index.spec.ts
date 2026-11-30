@@ -4,6 +4,7 @@ import {
   ConfigurationError,
   readGatewayConfig,
   readNotificationsConfig,
+  readPartnersConfig,
   readSuggestionConfig,
 } from './config.ts'
 
@@ -11,6 +12,59 @@ const valid = {
   UNLEASH_URL: 'http://127.0.0.1:4242/api',
   UNLEASH_API_TOKEN: 'synthetic-test-token',
 }
+
+describe('конфигурация доставки приглашений Partners', () => {
+  const base = {
+    NODE_ENV: 'test',
+    PARTNERS_DATABASE_URL: 'postgresql://localhost/partners_service_test',
+  }
+
+  it('использует интервалы по умолчанию и безопасный тестовый транспорт', () => {
+    expect(readPartnersConfig(base)).toMatchObject({
+      notificationsTarget: '127.0.0.1:50055',
+      notificationsTimeoutMs: 3000,
+      deliveryPollIntervalMs: 1000,
+      deliveryRetryIntervalMs: 5000,
+      deliveryUnconfirmedIntervalMs: 10_000,
+      invitationOrigin: 'http://localhost',
+    })
+  })
+
+  it('проверяет target, интервалы и доверенный HTTPS-origin', () => {
+    expect(
+      readPartnersConfig({
+        ...base,
+        NODE_ENV: 'production',
+        PARTNERS_NOTIFICATIONS_GRPC_TARGET: 'notifications:50055',
+        PARTNERS_NOTIFICATIONS_TLS_CA_FILE: '/run/secrets/ca.pem',
+        PARTNERS_NOTIFICATIONS_TLS_CERT_FILE: '/run/secrets/partners.pem',
+        PARTNERS_NOTIFICATIONS_TLS_KEY_FILE: '/run/secrets/partners.key',
+        PARTNERS_INVITATION_ORIGIN: 'https://partners.example.test',
+        PARTNERS_DELIVERY_POLL_INTERVAL_MS: '250',
+        PARTNERS_DELIVERY_RETRY_INTERVAL_MS: '2000',
+        PARTNERS_DELIVERY_UNCONFIRMED_INTERVAL_MS: '10000',
+      }),
+    ).toMatchObject({
+      invitationOrigin: 'https://partners.example.test',
+      deliveryPollIntervalMs: 250,
+      deliveryRetryIntervalMs: 2000,
+      deliveryUnconfirmedIntervalMs: 10_000,
+    })
+
+    for (const [key, value] of [
+      ['PARTNERS_NOTIFICATIONS_GRPC_TARGET', 'https://notifications:50055'],
+      ['PARTNERS_DELIVERY_POLL_INTERVAL_MS', '0'],
+      ['PARTNERS_INVITATION_ORIGIN', 'http://partners.example.test'],
+    ]) {
+      expect(() => readPartnersConfig({ ...base, NODE_ENV: 'production', [key]: value })).toThrow(
+        key,
+      )
+      expect(() =>
+        readPartnersConfig({ ...base, NODE_ENV: 'production', [key]: value }),
+      ).not.toThrow(value)
+    }
+  })
+})
 
 describe('Настройки транспорта нотификаций', () => {
   const notifications = {

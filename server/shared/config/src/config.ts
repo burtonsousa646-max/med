@@ -585,6 +585,64 @@ export function readPartnersConfig(env: Env) {
     host: r.ip('PARTNERS_GRPC_HOST', '127.0.0.1'),
     port: r.int('PARTNERS_GRPC_PORT', 50054, 65535),
   }
+  const notificationsTarget = r.text(
+    'PARTNERS_NOTIFICATIONS_GRPC_TARGET',
+    base.env === 'test' ? '127.0.0.1:50055' : undefined,
+  )
+  if (
+    !/^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+):[0-9]+$/i.test(notificationsTarget) ||
+    !Number(notificationsTarget.split(':').pop()) ||
+    Number(notificationsTarget.split(':').pop()) > 65535
+  )
+    r.issues.push('PARTNERS_NOTIFICATIONS_GRPC_TARGET')
+  const notificationsTimeoutMs = r.int('PARTNERS_NOTIFICATIONS_TIMEOUT_MS', 3000, 10000)
+  const deliveryPollIntervalMs = r.int('PARTNERS_DELIVERY_POLL_INTERVAL_MS', 1000, 60_000)
+  const deliveryRetryIntervalMs = r.int('PARTNERS_DELIVERY_RETRY_INTERVAL_MS', 5000, 300_000)
+  const deliveryUnconfirmedIntervalMs = r.int(
+    'PARTNERS_DELIVERY_UNCONFIRMED_INTERVAL_MS',
+    10_000,
+    300_000,
+  )
+  const invitationOrigin = r.text(
+    'PARTNERS_INVITATION_ORIGIN',
+    base.env === 'test' ? 'http://localhost' : undefined,
+  )
+  try {
+    const url = new URL(invitationOrigin)
+    if (
+      !['https:', ...(base.env === 'production' ? [] : ['http:'])].includes(url.protocol) ||
+      url.origin !== invitationOrigin ||
+      url.username ||
+      url.password
+    )
+      r.issues.push('PARTNERS_INVITATION_ORIGIN')
+  } catch {
+    r.issues.push('PARTNERS_INVITATION_ORIGIN')
+  }
+  const notificationsTls = {
+    ca: r.text('PARTNERS_NOTIFICATIONS_TLS_CA_FILE', base.env === 'test' ? 'test-ca' : undefined),
+    cert: r.text(
+      'PARTNERS_NOTIFICATIONS_TLS_CERT_FILE',
+      base.env === 'test' ? 'test-cert' : undefined,
+    ),
+    key: r.text(
+      'PARTNERS_NOTIFICATIONS_TLS_KEY_FILE',
+      base.env === 'test' ? 'test-key' : undefined,
+    ),
+  }
   r.check()
-  return Object.freeze({ ...base, databaseUrl, databaseTimeoutMs, http, grpc })
+  return Object.freeze({
+    ...base,
+    databaseUrl,
+    databaseTimeoutMs,
+    http,
+    grpc,
+    notificationsTarget,
+    notificationsTimeoutMs,
+    deliveryPollIntervalMs,
+    deliveryRetryIntervalMs,
+    deliveryUnconfirmedIntervalMs,
+    invitationOrigin,
+    notificationsTls,
+  })
 }

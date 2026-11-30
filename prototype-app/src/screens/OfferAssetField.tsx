@@ -5,7 +5,7 @@ import { offerAssetError, offerAssetRules, offerCropRect, type OfferAssetKind } 
 import './offer-editor.css'
 
 export function OfferAssetField({ kind, file, preview, onChange, track = false }: {
-  kind: OfferAssetKind; file: File | null; preview?: string; onChange: (file: File | null) => void; track?: boolean
+  kind: OfferAssetKind; file: File | null; preview?: string; onChange: (file: File | null, croppedFrom?: File) => void; track?: boolean
 }) {
   const rule = offerAssetRules[kind]
   const id = useId()
@@ -14,7 +14,7 @@ export function OfferAssetField({ kind, file, preview, onChange, track = false }
   const cropButton = useRef<HTMLButtonElement>(null)
   const version = useRef(0)
   const original = useRef<{ file: File; output: File } | null>(null)
-  const [source, setSource] = useState<{ file: File; image: HTMLImageElement } | null>(null)
+  const [source, setSource] = useState<{ file: File; image: HTMLImageElement; croppedFrom?: File } | null>(null)
   const [error, setError] = useState('')
   const [working, setWorking] = useState(false)
   const [ratio, setRatio] = useState(1)
@@ -38,7 +38,7 @@ export function OfferAssetField({ kind, file, preview, onChange, track = false }
     target.getContext('2d')?.drawImage(source.image, rect.x, rect.y, rect.width, rect.height, 0, 0, target.width, target.height)
   }, [source, ratio, zoom, x, y])
 
-  async function select(selected: File) {
+  async function select(selected: File, croppedFrom?: File) {
     const token = ++version.current
     setSource(null)
     const invalid = offerAssetError(kind, selected.type, selected.size)
@@ -56,7 +56,7 @@ export function OfferAssetField({ kind, file, preview, onChange, track = false }
       feedback('')
       setRatio(kind === 'artwork' ? 2 : image.naturalWidth / image.naturalHeight)
       setZoom(1); setX(50); setY(50)
-      setSource({ file: selected, image })
+      setSource({ file: selected, image, croppedFrom })
       input.current?.setCustomValidity('Примените кадрирование или отмените загрузку')
       requestAnimationFrame(() => document.getElementById(id + '-crop')?.focus())
     } catch { if (version.current === token) feedback('Не удалось открыть изображение. Выберите другой файл', 'decode') }
@@ -85,7 +85,7 @@ export function OfferAssetField({ kind, file, preview, onChange, track = false }
       if (blob.size > 5 * 1024 * 1024) { feedback('Результат больше 5 МБ. Выберите другой файл', 'size'); return }
       const result = new File([blob], source.file.name.replace(/\.[^.]+$/, '') + '-кадр.' + (type === 'image/png' ? 'png' : 'jpg'), { type })
       original.current = { file: source.file, output: result }
-      feedback(''); onChange(result); setSource(null)
+      feedback(''); onChange(result, source.croppedFrom); setSource(null)
       if (track && kind !== 'artwork') analytics.event('v4_upload_result', { field: kind === 'photo' ? 'image' : 'logo', result: 'success' })
       if (input.current) input.current.value = ''
       requestAnimationFrame(() => cropButton.current?.focus())
@@ -103,7 +103,7 @@ export function OfferAssetField({ kind, file, preview, onChange, track = false }
       </span>
     </label>
     <span id={id + '-help'} className="v3-upload-feedback" role="status">{error || `PNG, JPG, WebP, AVIF · до 5 МБ. ${rule.hint}`}</span>
-    {!source && <div className="offer-asset-actions">{file && <button ref={cropButton} type="button" className="v3-text-button" onClick={() => void select(original.current?.output === file ? original.current.file : file)}><Crop size={16}/>Кадрировать</button>}
+    {!source && <div className="offer-asset-actions">{file && <button ref={cropButton} type="button" className="v3-text-button" onClick={() => void select(original.current?.output === file ? original.current.file : file, file)}><Crop size={16}/>Кадрировать</button>}
       {(file || preview || error) && <button type="button" className="v3-text-button" onClick={() => { cancel(); original.current = null; onChange(null) }}>Удалить {kind === 'photo' ? 'фото' : kind === 'logo' ? 'логотип' : 'макет'}</button>}
     </div>}
     {source && <section id={id + '-crop'} tabIndex={-1} className="offer-crop" aria-label={'Кадрирование: ' + rule.label}>

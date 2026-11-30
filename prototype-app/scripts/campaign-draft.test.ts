@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { campaignAllowedStage, campaignDraftForServer, campaignStage, emptyCampaignDraft, isCampaignDraft, restoreCampaignDraft } from '../src/screens/campaign-draft.ts'
+import { campaignAllowedStage, campaignDraftForServer, campaignStage, emptyCampaignDraft, isCampaignDraft, restoreCampaignDraft, restoreEditorImage } from '../src/screens/campaign-draft.ts'
 
 test('a custom offer background survives draft transport and rejects malformed colors', () => {
   const draft = emptyCampaignDraft()
@@ -138,4 +138,21 @@ test('ready artwork is required before continuing and reaches the server without
   assert.equal(payload.offer.layout, 'artwork')
   for (const key of ['artworkImage', 'editorImage', 'offerCutout']) assert.equal(key in payload, false)
   assert.equal(stored.editorImage, photo)
+})
+
+test('editor image provenance survives draft restoration and stays local', () => {
+  const draft = completedDraft()
+  const generated = new File(['generated'], 'креатив-1.png', { type: 'image/png' })
+  const library = new File(['library'], 'coffee-ivory.png', { type: 'image/png' })
+  const photo = new File(['photo'], 'coffee-ivory-кадр.png', { type: 'image/png' })
+  assert.deepEqual(restoreEditorImage({ ...draft, offerImage: generated, creativeVariant: 2 }), { file: generated, source: 'generated' })
+  assert.deepEqual(restoreEditorImage({ ...draft, offerImage: library, creativeVariant: 2 }), { file: library, source: 'library' })
+  assert.deepEqual(restoreEditorImage({ ...draft, offerImage: library }), { file: library, source: 'partner' })
+  assert.deepEqual(restoreEditorImage({ ...draft, offerImage: photo, creativeVariant: 2 }), { file: photo, source: 'partner' })
+  const upload = { ...draft, offerImage: generated, creativeVariant: 2, editorImageSource: 'partner' as const }
+  assert.deepEqual(restoreEditorImage(upload), { file: generated, source: 'partner' })
+  assert.equal('editorImageSource' in campaignDraftForServer(upload), false)
+  const artwork = { ...draft, offer: { ...draft.offer, layout: 'artwork' as const }, offerImage: photo, editorImage: library, editorImageSource: 'library' as const }
+  assert.deepEqual(restoreEditorImage(artwork), { file: library, source: 'library' })
+  assert.equal(restoreEditorImage({ ...artwork, editorImage: null }), null)
 })

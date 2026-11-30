@@ -157,7 +157,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await page.setViewportSize({width:1157,height:900})
   await adStep.click()
   let imports=0
-  await page.route('**/api/v4/site-assets',route=>{
+  await page.route('**/api/mvp/site-assets',route=>{
     imports++
     if(route.request().postDataJSON().website==='https://www.vseinstrumenti.ru/') {
       return route.fulfill({status:422,json:{message:'Сайт отклонил запрос на чтение. Вставьте текст предложения или укажите другую ссылку.'}})

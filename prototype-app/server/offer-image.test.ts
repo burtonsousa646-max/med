@@ -6,6 +6,7 @@ import { createOfferImage } from './offer-image.ts'
 import { isOfferImageInput } from '../shared/offer-image.ts'
 
 const input = { category: 'Кофе и завтраки', title: 'На первый заказ кофе', variant: 0 }
+process.env.BEEPARTNERS_BASE_URL = 'https://gateway.example.test/textkit/api/v3'
 const png = readFileSync(new URL('../public/img/offer-variants/coffee-ivory.png', import.meta.url))
 function call(app: ReturnType<typeof createOfferImage>, value: unknown = input, reference?: File) {
   const form = new FormData()
@@ -41,54 +42,96 @@ test('local catalog contains distinct, usable PNGs and cycles only through relev
 })
 
 test('image generation validates input and references before spending a request', async () => {
-  const app = createOfferImage({ provider: 'openai', key: 'test-key', model: 'gpt-image-2.5-flare' })
+  const app = createOfferImage({ provider: 'beepartners', key: 'test-key' })
   for (const value of [null, {}, { ...input, variant: -1 }, { ...input, variant: 1.5 }, { ...input, title: 'x'.repeat(91) }, { ...input, category: '' }]) {
     assert.equal(isOfferImageInput(value), false)
     assert.equal((await call(app, value)).status, 400)
   }
   assert.equal((await call(app, input, new File(['invalid'], 'image.png', { type: 'image/png' }))).status, 400)
-  assert.equal((await call(createOfferImage({ provider: 'openai' }))).status, 503)
+  assert.equal((await call(createOfferImage({ provider: 'beepartners' }))).status, 503)
   assert.equal((await app.request('/offer-image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 415)
 })
 
-test('live generation and reference editing use the real provider contract without leaking credentials or terms', async t => {
-  const requests: { url: string; body: unknown }[] = []
-  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    assert.equal((init.headers as Record<string, string>).Authorization, 'Bearer test-key')
-    const body = init.body instanceof FormData ? Object.fromEntries(init.body) : JSON.parse(String(init.body))
-    requests.push({ url, body })
-    return Response.json({ data: [{ b64_json: png.toString('base64') }] })
+test('BeePartners receives only the documented image-generation fields and preserves existing references', async () => {
+  const requests: unknown[] = []
+  const app = createOfferImage({
+    provider: 'beepartners', key: 'test-key', production: true,
+    request: async (path, body, key) => {
+      assert.equal(path, 'images/generations')
+      assert.equal(key, 'test-key')
+      requests.push(body)
+      return Response.json({ data: [{ b64_json: png.toString('base64') }] })
+    },
   })
-  const app = createOfferImage({ provider: 'openai', key: 'test-key', model: 'gpt-image-2.5-flare', production: true })
-  const response = await call(app)
+  const response = await call(app, { ...input, promo: 'PRIVATE_PROMO', inn: 'PRIVATE_INN' })
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('x-offer-image-source'), 'api')
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), png)
-  assert.equal(requests[0].url, 'https://api.openai.com/v1/images/generations')
-  const body = requests[0].body as Record<string, string>
-  assert.equal(body.background, 'transparent')
-  assert.equal(body.model, 'gpt-image-2.5-flare')
-  assert.equal(body.output_format, 'png')
+  const body = requests[0] as Record<string, string>
+  assert.deepEqual(Object.keys(body).sort(), ['model', 'prompt', 'size'])
+  assert.equal(body.model, 'qwen-image')
+  assert.equal(body.size, '1328x1328')
   assert.ok(body.prompt.includes(input.title))
-  assert.equal((await call(app, input, new File([new Uint8Array(png)], 'original.png', { type: 'image/png' }))).status, 200)
-  assert.equal(requests[1].url, 'https://api.openai.com/v1/images/edits')
-  assert.ok((requests[1].body as Record<string, unknown>)['image[]'] instanceof File)
+  assert.doesNotMatch(body.prompt, /PRIVATE_/)
+  const reference = new File([new Uint8Array(png)], 'original.png', { type: 'image/png' })
+  const unsupported = await call(app, input, reference)
+  assert.equal(unsupported.status, 409)
+  assert.match(await unsupported.text(), /Текущий креатив сохранён/)
+  assert.equal(requests.length, 1)
 })
 
-test('provider errors and invalid images leave an actionable error; concurrency is bounded', async t => {
-  const app = createOfferImage({ provider: 'openai', key: 'test-key', model: 'gpt-image-2.5-flare' })
-  t.mock.method(globalThis, 'fetch', async () => { throw new Error('sensitive upstream error') })
+test('URL results use a distinct download transport without the provider key', async () => {
+  const signedUrl = 'https://storage.example/image.png?signature=example'
+  let url = signedUrl
+  let status = 200
+  const downloads: [URL, AbortSignal][] = []
+  const app = createOfferImage({
+    provider: 'beepartners', key: 'test-key',
+    request: async () => Response.json({ data: [{ url }] }),
+    download: async (...args) => {
+      downloads.push(args)
+      return new Response(new Uint8Array(png), { status })
+    },
+  })
+  const response = await call(app)
+  assert.equal(response.status, 200)
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()), png)
+  assert.equal(downloads[0].length, 2)
+  assert.equal(downloads[0][0].href, signedUrl)
+  assert.ok(downloads[0][1] instanceof AbortSignal)
+  url = '/textkit/assets/image.png'
+  assert.equal((await call(app)).status, 200)
+  assert.equal(downloads[1][0].href, 'https://gateway.example.test/textkit/assets/image.png')
+  status = 302
+  assert.equal((await call(app)).status, 502)
+  for (url of ['http://storage.example/image.png', 'https://user:password@storage.example/image.png', 'https://storage.example:8765/image.png']) {
+    assert.equal((await call(app)).status, 502)
+  }
+  assert.equal(downloads.length, 3)
+})
+
+test('URL results cannot access private network addresses', async () => {
+  const app = createOfferImage({
+    provider: 'beepartners', key: 'test-key',
+    request: async () => Response.json({ data: [{ url: 'https://127.0.0.1/private.png' }] }),
+  })
+  assert.equal((await call(app)).status, 502)
+})
+
+test('provider errors and invalid images leave an actionable error; concurrency is bounded', async () => {
+  let request = async (): Promise<Response> => { throw new Error('sensitive upstream error') }
+  const app = createOfferImage({ provider: 'beepartners', key: 'test-key', request: () => request() })
   const failed = await call(app)
   assert.equal(failed.status, 502)
   assert.equal((await failed.text()).includes('sensitive'), false)
-  t.mock.restoreAll()
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ data: [{ b64_json: 'bm90IGFuIGltYWdl' }] }))
+  request = async () => new Response(null, {status:429})
+  assert.equal((await call(app)).status, 429)
+  request = async () => Response.json({ data: [{ b64_json: 'bm90IGFuIGltYWdl' }] })
   assert.equal((await call(app)).status, 502)
-  t.mock.restoreAll()
   let release!: () => void
   const gate = new Promise<void>(resolve => { release = resolve })
   let entered = 0
-  t.mock.method(globalThis, 'fetch', async () => { entered++; await gate; return Response.json({ data: [{ b64_json: png.toString('base64') }] }) })
+  request = async () => { entered++; await gate; return Response.json({ data: [{ b64_json: png.toString('base64') }] }) }
   const first = call(app), second = call(app)
   for (let attempt = 0; entered < 2 && attempt < 100; attempt++) await new Promise(resolve => setTimeout(resolve, 1))
   assert.equal(entered, 2)

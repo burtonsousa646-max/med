@@ -24,14 +24,15 @@ export async function fetchCampaignSiteProfile(website: string, signal: AbortSig
   return (await readSiteInfo(website,signal,{profileOnly:true})).profile
 }
 export async function readSiteInfo(website:string, signal:AbortSignal, mode:{brandOnly:true}|{profileOnly:true}){
-  const { data, error } = await client.POST('/v4/site-assets', { body: { website, ...mode }, signal })
+  const request = { body: { website, ...mode }, signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]) }
+  const { data, error } = await ('brandOnly' in mode ? client.POST('/mvp/site-assets', request) : client.POST('/v4/site-assets', request))
     .catch(() => { throw new Error('Сервис импорта не ответил. Попробуйте ещё раз или вставьте текст предложения.') })
   if (!data?.profile) throw new Error(error?.message || 'Не удалось прочитать страницу. Проверьте ссылку или вставьте текст предложения.')
   return data
 }
 
 export async function fetchCampaignSiteAssets(website: string, signal: AbortSignal) {
-  const { data, error } = await client.POST('/v4/site-assets', { body: { website }, signal })
+  const { data, error } = await client.POST('/v4/site-assets', { body: { website }, signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]) })
   if (!data) throw new Error(error?.message || 'Не удалось получить изображения с сайта')
   return data.assets
 }
@@ -46,11 +47,9 @@ export async function requestOfferCutout(image: Blob, signal: AbortSignal) {
   return response.blob()
 }
 
-let offerConversation: string | undefined
 export async function requestOfferAi(input: OfferAiInput, signal: AbortSignal): Promise<OfferAiResponse> {
   const { background: _background, ...offer } = input.offer as CampaignDraft['offer']
   const { data } = await client.POST('/v4/offer-ai', {
-    headers: { 'X-Offer-Session': offerConversation ??= crypto.randomUUID?.() },
     body: { ...input, offer }, signal: AbortSignal.any([signal, AbortSignal.timeout(28_000)]),
   })
   if (!data) throw new Error('Offer assistant unavailable')

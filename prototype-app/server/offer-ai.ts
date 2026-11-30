@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { BeePartnersBusy, beePartnersJson, beePartnersKey, beePartnersRequest, offerAiProvider } from './beepartners.ts'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { emptyOffer, offerErrors, offerLayouts, type OfferDraft } from '../shared/campaign-offer.ts'
@@ -135,34 +136,21 @@ function promptText() {
     'У тебя нет доступа к изображениям, сайту или файловым инструментам. Возвращай задания на обработку в visual.'
 }
 
-async function generateOffer(input: OfferAiInput, model: string, key: string, signal: AbortSignal, goSession?: string): Promise<unknown> {
-  const endpoint = goSession ? 'https://opencode.ai/inference/go/openai/v1/responses' : 'https://api.openai.com/v1/responses'
-  const response = await fetch(endpoint, {
-    method: 'POST', signal, redirect: 'error', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key,
-      ...(goSession && { 'User-Agent': 'PartnerPlatform-OfferEditor/1.0', 'x-opencode-session': goSession }) },
-    body: JSON.stringify({
-      model, store: false, instructions: promptText(), max_output_tokens: 2400,
-      input: JSON.stringify({
-        mode: input.mode, business: { name: input.name, category: input.category },
-        offer: { ...input.offer, promo: undefined }, hasPromo: Boolean(input.offer.promo),
-        request: input.request, lockedFields: input.lockedFields, clarification: input.clarification,
-        today: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(),
-        assets: [
-          ...(input.hasImage ? [{ id: 'current-image', kind: 'creative', confirmed: true }] : []),
-          ...(input.hasLogo ? [{ id: 'current-logo', kind: 'logo', confirmed: true }] : []),
-        ],
-      }),
-      text: { format: { type: 'json_schema', name: 'med_offer', strict: true, schema } },
-    }),
-  })
-  if (!response.ok) throw new Error('Offer provider request failed')
-  const body = await response.json() as { status?: string; output?: { type: string; content?: { type: string; text?: string }[] }[] }
-  const text = body.output?.find(item => item.type === 'message')?.content?.find(item => item.type === 'output_text')?.text
-  if (body.status !== 'completed' || !text) throw new Error('Offer provider response incomplete')
-  return JSON.parse(text)
+function generateOffer(input: OfferAiInput, key: string, signal: AbortSignal, model?: string, send?: typeof beePartnersRequest) {
+  const system = promptText() + '\nСоблюдай следующую JSON-схему ответа: ' + JSON.stringify(schema)
+  return beePartnersJson(system, {
+    mode: input.mode, business: { name: input.name, category: input.category },
+    offer: { ...input.offer, promo: undefined }, hasPromo: Boolean(input.offer.promo),
+    request: input.request, lockedFields: input.lockedFields, clarification: input.clarification,
+    today: new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Moscow' }).format(),
+    assets: [
+      ...(input.hasImage ? [{ id: 'current-image', kind: 'creative', confirmed: true }] : []),
+      ...(input.hasLogo ? [{ id: 'current-logo', kind: 'logo', confirmed: true }] : []),
+    ],
+  }, key, signal, model, send)
 }
 
-type Config = { provider?: string; key?: string; model?: string; replayFile?: string; production?: boolean }
+type Config = { provider?: string; key?: string; model?: string; replayFile?: string; production?: boolean; send?: typeof beePartnersRequest }
 
 export function createOfferAi(config: Config) {
   let active = 0, requests = 0, day = ''
@@ -184,7 +172,7 @@ export function createOfferAi(config: Config) {
       } catch { /* Rejected replay data. */ }
       return c.json({ message: 'Тестовый ответ не прошёл проверку' }, 502)
     }
-    if (!['openai','opencode-go'].includes(config.provider) || !config.model || !config.key) return c.json({ message: 'Помощник пока не настроен' }, 503)
+    if (config.provider !== 'beepartners' || !config.key) return c.json({ message: 'Помощник пока не настроен' }, 503)
     const today = new Date().toISOString().slice(0, 10)
     if (day !== today) { day = today; requests = 0 }
     if (active >= 3 || requests >= 300) return c.json({ message: 'Помощник занят. Попробуйте позже' }, 429)
@@ -192,19 +180,17 @@ export function createOfferAi(config: Config) {
     active++
     try {
       const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(25_000)])
-      const id = c.req.header('X-Offer-Session') ?? ''
-      const goSession = config.provider === 'opencode-go' ? (/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? id : crypto.randomUUID()) : undefined
-      const answer = offerAnswer(await generateOffer(input, config.model, config.key, signal, goSession), input)
+      const answer = offerAnswer(await generateOffer(input, config.key, signal, config.model, config.send), input)
       if (answer) return c.json<OfferAiResponse>({ source: 'api', answer })
-    } catch { /* Provider errors may contain request data. */ }
+    } catch (error) {
+      if (error instanceof BeePartnersBusy) return c.json({ message: 'Помощник занят. Попробуйте позже' }, 429)
+    }
     finally { active-- }
     return c.json({ message: 'Помощник не вернул подходящий ответ. Попробуйте ещё раз' }, 502)
   })
 }
 
 export const offerAi = createOfferAi({
-  provider: process.env.OFFER_AI_PROVIDER,
-  key: process.env.OFFER_AI_PROVIDER === 'opencode-go' ? process.env.OPENCODE_API_KEY : process.env.OPENAI_API_KEY,
-  model: process.env.OFFER_AI_MODEL || (process.env.OFFER_AI_PROVIDER === 'opencode-go' ? 'glm-5.3-flash' : undefined),
+  provider: offerAiProvider, key: beePartnersKey,
   replayFile: process.env.OFFER_AI_REPLAY_FILE, production: process.env.NODE_ENV === 'production',
 })

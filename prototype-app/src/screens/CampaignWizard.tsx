@@ -6,7 +6,7 @@ import { useNavigate, useParams } from 'react-router'
 import { autocompleteInn, fetchCampaignSiteProfile, requestOfferAi, requestOfferImage } from '../api'
 import { offerAiNotes, type OfferAiInput } from '../../shared/offer-ai'
 import { analytics, type AnalyticsPage, type EventParams, type Goal } from '../analytics'
-import { campaignAllowedStage, campaignStage, campaignStages, emptyCampaignDraft, type StoredCampaignDraft } from './campaign-draft'
+import { campaignAllowedStage, campaignStage, campaignStages, emptyCampaignDraft, restoreEditorImage, type StoredCampaignDraft } from './campaign-draft'
 import { audienceGroups as groups, normalizeCampaignEmail } from '../../shared/campaign-draft'
 import { MovingLabel, glide, settle } from './LandingMotion'
 import { Field } from './CampaignField'
@@ -46,6 +46,7 @@ type LocalSpeech = {
   stop(): void
   abort(): void
 }
+type EditorImage = ReturnType<typeof restoreEditorImage>
 
 function useImage(file: File | null) {
   const [src, setSrc] = useState('')
@@ -129,20 +130,21 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
   const [discountEnabled, setDiscountEnabled] = useState(Boolean(initial.offer.discount))
   const [clientView, setClientView] = useState(false)
   const [editing, setEditing] = useState<'text' | 'media' | 'terms' | null>(null)
-  const [previousDesign, setPreviousDesign] = useState<{ file: File | null; layout: OfferDraft['layout']; keepOriginal: boolean } | null>(null)
+  const [previousDesign, setPreviousDesign] = useState<{ image: EditorImage; layout: OfferDraft['layout']; keepOriginal: boolean } | null>(null)
   const appliedImage = useRef<File | null>(null)
   const [imageGenerating, setImageGenerating] = useState(false)
   const [imageMessage, setImageMessage] = useState('')
   const [imageError, setImageError] = useState('')
   const [creativeVariant, setCreativeVariant] = useState(initial.creativeVariant ?? 0)
   const imageRequest = useRef<AbortController | null>(null)
-  const [removedImage, setRemovedImage] = useState<{ file: File | null; layout: OfferDraft['layout'] } | null>(null)
+  const [removedImage, setRemovedImage] = useState<{ image: EditorImage; layout: OfferDraft['layout'] } | null>(null)
   const manualId = useId()
   const interacted = useRef(false)
   const fieldValues = useRef(new WeakMap<HTMLInputElement | HTMLTextAreaElement, string>())
   const generationRequest = useRef<AbortController | null>(null)
   const generationRun = useRef<{ started: number; kind: 'first' | 'rebuild' } | null>(null)
-  const [offerImage, setOfferImage] = useState<File | null>(initial.offer.layout === 'artwork' ? initial.editorImage ?? null : initial.offerImage)
+  const [editorImage, setEditorImage] = useState(() => restoreEditorImage(initial))
+  const offerImage = editorImage?.file ?? null
   const initialPhotoSite = useRef('')
   const [artworkImage, setArtworkImage] = useState<File | null>(initial.artworkImage ?? (initial.offer.layout === 'artwork' ? initial.offerImage : null))
   const artwork = offer.layout === 'artwork'
@@ -205,7 +207,7 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
     setClientView(false)
   }
   const verifiedEmail = page && complete ? email || undefined : undefined
-  const currentDraft: StoredCampaignDraft = { business, ...(page && { manualSteps, bySite, setupMode: manualSteps.length ? 'manual' : 'quick', contactName, contactEmailInput: emailInput }), partnerDetails, addresses, online, offer, offerImage: artwork ? artworkImage : offerImage, editorImage: offerImage, editorLayout: artwork ? editorLayout.current : offer.layout, artworkImage: artworkImage ?? undefined, logoImage, audience, audienceCity, triggers, email: verifiedEmail, emailCheck,
+  const currentDraft: StoredCampaignDraft = { business, ...(page && { manualSteps, bySite, setupMode: manualSteps.length ? 'manual' : 'quick', contactName, contactEmailInput: emailInput }), partnerDetails, addresses, online, offer, offerImage: artwork ? artworkImage : offerImage, editorImage: offerImage, editorImageSource: editorImage?.source, editorLayout: artwork ? editorLayout.current : offer.layout, artworkImage: artworkImage ?? undefined, logoImage, audience, audienceCity, triggers, email: verifiedEmail, emailCheck,
     offerCutout: cutout.cutout, keepOriginalImage: cutout.keepOriginal, logoWebsite: logoImage ? brandLogo.website : undefined,
     skippedLogoWebsite: brandLogo.skipped, creativeVariant,
     confirmedInn: page ? business.inn : confirmedInn.current, generatedTitle: generatedTitle.current, filled, hasProfile, registeredAddress,
@@ -224,7 +226,7 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
 
   useEffect(() => {
     onDraftChange?.(currentDraft)
-  }, [business, manualSteps, bySite, contactName, emailInput, partnerDetails, addresses, online, offer, offerImage, artworkImage, creativeVariant, logoImage, brandLogo, cutout.cutout, cutout.keepOriginal, audience, audienceCity, triggers, verifiedEmail, emailCheck, filled, hasProfile, registeredAddress, currentStage, reached, offerAccepted, onDraftChange])
+  }, [business, manualSteps, bySite, contactName, emailInput, partnerDetails, addresses, online, offer, editorImage, artworkImage, creativeVariant, logoImage, brandLogo, cutout.cutout, cutout.keepOriginal, audience, audienceCity, triggers, verifiedEmail, emailCheck, filled, hasProfile, registeredAddress, currentStage, reached, offerAccepted, onDraftChange])
 
   useEffect(() => {
     const inn = business.inn
@@ -435,7 +437,7 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
     setBusiness(current => ({ ...current, name: '', category: '', city: '', website: '' }))
     setAddresses([''])
     setOffer({ ...emptyOffer }); setDiscountEnabled(false)
-    setOfferImage(null); setArtworkImage(null); setCreativeVariant(0); setImageMessage(''); setImageError(''); setBrandLogo({ file: null, website: undefined, skipped: undefined }); setFilled(false); cancelGeneration()
+    setEditorImage(null); setArtworkImage(null); setCreativeVariant(0); setImageMessage(''); setImageError(''); setBrandLogo({ file: null, website: undefined, skipped: undefined }); setFilled(false); cancelGeneration()
     setGenerationNotes([]); setGenerationClarification(undefined)
     generatedTitle.current = ''
     setReached(1)
@@ -453,7 +455,7 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
       profileRequest.current = controller
       setReadingSite(true)
       try {
-        const profile = await fetchCampaignSiteProfile(site, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]))
+        const profile = await fetchCampaignSiteProfile(site, controller.signal)
         if (controller.signal.aborted) return
         setBusiness(current => ({ ...current, website: site, name: current.name || profile.name, category: current.category || profile.subject }))
         setSiteNote([profile.name, profile.subject, profile.description].filter(Boolean).length
@@ -537,23 +539,24 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
     track('v4_generation_start', { step: 'offer', generation: 'rebuild', ...offerFlags })
     try {
       let result
-      if (asset && library.includes(asset)) {
-        const response = await fetch(libraryBase + asset, { signal: controller.signal })
+      const libraryAsset = asset && library.includes(asset) ? asset : undefined
+      if (libraryAsset) {
+        const response = await fetch(libraryBase + libraryAsset, { signal: controller.signal })
         if (!response.ok) throw new Error('Не удалось загрузить изображение')
         const blob = await response.blob()
         if (blob.type !== 'image/png') throw new Error('Не удалось открыть изображение')
-        result = { file: new File([blob], asset, { type: blob.type }), demo: true }
-      } else result = await requestOfferImage({ category: business.category, title: offer.title, variant: creativeVariant }, offerImage, controller.signal)
+        result = { file: new File([blob], libraryAsset, { type: blob.type }), demo: true }
+      } else result = await requestOfferImage({ category: business.category, title: offer.title, variant: creativeVariant }, editorImage?.source === 'partner' ? editorImage.file : null, controller.signal)
       if (controller.signal.aborted) return
-      setPreviousDesign({ file: offerImage, layout: offer.layout, keepOriginal: cutout.keepOriginal })
+      setPreviousDesign({ image: editorImage, layout: offer.layout, keepOriginal: cutout.keepOriginal })
       appliedImage.current = result.file
-      setOfferImage(result.file)
+      setEditorImage({ file: result.file, source: libraryAsset ? 'library' : 'generated' })
       cutout.setKeepOriginal(false)
       setOffer(current => ({ ...current, layout: current.layout === 'text' ? 'split' : current.layout }))
       setRemovedImage(null)
       setCreativeVariant(value => value + 1)
-      setImageMessage(asset ? 'Изображение заменено' : result.demo ? 'Демо: подготовленный ИИ-креатив. Можно выбрать другой вариант.' : 'Новый креатив готов')
-      setRevealing(!asset && !reduce)
+      setImageMessage(libraryAsset ? 'Изображение заменено' : result.demo ? 'Демо: подготовленный ИИ-креатив. Можно выбрать другой вариант.' : 'Новый креатив готов')
+      setRevealing(!libraryAsset && !reduce)
       track('v4_generation_complete', { step: 'offer', generation: 'rebuild', method: 'automatic', duration_ms: Date.now() - started })
     } catch (error) {
       if (!controller.signal.aborted) setImageError(error instanceof Error ? error.message : 'Не удалось создать креатив. Попробуйте ещё раз')
@@ -564,10 +567,10 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
 
   function undoCreative() {
     if (!previousDesign) return
-    appliedImage.current = previousDesign.file
-    setOfferImage(previousDesign.file)
+    appliedImage.current = previousDesign.image?.file ?? null
+    setEditorImage(previousDesign.image)
     setOffer(current => ({ ...current, layout: previousDesign.layout }))
-    cutout.setKeepOriginal(previousDesign.keepOriginal, previousDesign.file)
+    cutout.setKeepOriginal(previousDesign.keepOriginal, previousDesign.image?.file ?? null)
     setPreviousDesign(null); setImageMessage('Вернули предыдущий креатив'); setImageError(''); setRevealing(!reduce)
   }
 
@@ -589,16 +592,19 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
     return 'Убираю фон. Исходное фото сохранится'
   }
 
-  function chooseImage(file: File | null) {
+  function chooseImage(file: File | null, croppedFrom?: File) {
     initialPhotoSite.current = ''
     if (!file) {
-      if (offer.layout !== 'text' && (offerImage || illustration)) setRemovedImage({ file: offerImage, layout: offer.layout })
-      setOfferImage(null)
+      if (offer.layout !== 'text' && (offerImage || illustration)) setRemovedImage({ image: editorImage, layout: offer.layout })
+      setEditorImage(null)
       setOffer(current => ({ ...current, layout: 'text' }))
       return
     }
     setRemovedImage(null)
-    setOfferImage(file)
+    setEditorImage(current => {
+      if (!croppedFrom) return { file, source: 'partner' }
+      return current?.file === croppedFrom ? { file, source: current.source } : current
+    })
     setOffer(current => ({ ...current, layout: current.layout === 'photo' ? 'photo' : 'split' }))
   }
 
@@ -731,7 +737,7 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
                     onLogo={file => chooseLogo(file, true)} onAutoLogo={applySiteLogo} onAutoImage={file => {
                       if (initialPhotoSite.current !== website) return
                       initialPhotoSite.current = ''
-                      setOfferImage(current => current ?? file)
+                      setEditorImage(current => current ?? { file, source: 'partner' })
                     }} onImage={chooseImage} onLoading={setSiteLoading}
                     disabled={revising || busy || generating || imageGenerating} hidden={false} />
   const termsPanel = <fieldset id={manualId + 'terms'} className="offer-edit-panel v3-fields" data-offer-panel="terms" hidden={!quick && editing !== 'terms'} disabled={generating || revising || imageGenerating}>
@@ -865,7 +871,7 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
                 <fieldset id={manualId + 'media'} className="offer-edit-panel v3-fields" data-offer-panel="media" hidden={artwork || editing !== 'media'} disabled={artwork || generating || revising || imageGenerating}>
                   <div className="v3-fields__pair">
                     <OfferAssetField kind="photo" track={page} file={offerImage} preview={offer.layout === 'text' ? '' : photo || illustration} onChange={chooseImage} />
-                    <OfferAssetField kind="logo" track={page} file={logoImage} preview={logo} onChange={chooseLogo} />
+                    <OfferAssetField kind="logo" track={page} file={logoImage} preview={logo} onChange={file => chooseLogo(file)} />
                   </div>
                   {offerImage && offer.layout !== 'text' && <div className="offer-cutout-controls">
                     <span role="status">{cutout.processing ? 'Убираем фон…' : cutout.failed ? 'Фон не удалось убрать. Показываем оригинал.'
@@ -880,7 +886,7 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
                 </fieldset>
                 {removedImage && <div className="offer-image-undo" role="status">Фото удалено.
                   <button type="button" className="v3-text-button" disabled={generating || revising || imageGenerating} onClick={() => {
-                    setOfferImage(removedImage.file); setOffer(current => ({ ...current, layout: removedImage.layout })); setRemovedImage(null)
+                    setEditorImage(removedImage.image); setOffer(current => ({ ...current, layout: removedImage.layout })); setRemovedImage(null)
                   }}>Вернуть фото</button>
                 </div>}
                 {termsPanel}

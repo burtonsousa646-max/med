@@ -99,9 +99,7 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: {
-                    "X-Offer-Session"?: string;
-                };
+                header?: never;
                 path?: never;
                 cookie?: never;
             };
@@ -155,6 +153,23 @@ export interface paths {
         get: operations["getPartnerPosterSource"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mvp/site-assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Прочитать страницу компании в кабинете партнёра */
+        post: operations["importPartnerSite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -823,7 +838,7 @@ export interface paths {
         put?: never;
         /**
          * Создать новое изображение внутри текущего оффера
-         * @description Локальное демо возвращает подготовленные варианты. В production нужен OFFER_IMAGE_PROVIDER=openai и серверный ключ. Поля оффера не меняются.
+         * @description Локальное демо возвращает подготовленные варианты. BeePartners создаёт изображение по тексту. При наличии исходного фото возвращается 409. Поля оффера не меняются.
          */
         post: operations["generateV4OfferImage"];
         delete?: never;
@@ -2690,6 +2705,19 @@ export interface operations {
                     "application/json": components["schemas"]["PartnerPosterSource"];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    importPartnerSite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: paths["/v4/site-assets"]["post"]["requestBody"];
+        responses: {
+            200: paths["/v4/site-assets"]["post"]["responses"]["200"];
             default: components["responses"]["Error"];
         };
     };

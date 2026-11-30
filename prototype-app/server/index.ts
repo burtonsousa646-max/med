@@ -12,6 +12,7 @@ import { market } from './market.ts'
 import { createMvp } from './mvp.ts'
 import { campaignIntake } from './campaign-intake.ts'
 import { campaignSite } from './campaign-site.ts'
+import { beePartnersEnabled } from './beepartners.ts'
 import { offerAi } from './offer-ai.ts'
 import { offerCutout } from './offer-cutout.ts'
 import { offerImage } from './offer-image.ts'
@@ -45,7 +46,7 @@ app.post('/v4/draft', c=>c.json({message:'Для запуска кампании
 app.route('/v4', campaignIntake)
 app.route('/v4', createCampaignEmail(sendCampaignCode))
 app.route('/v4', campaignSite)
-if (process.env.OFFER_AI_PROVIDER === 'opencode-go') app.post('/v4/offer-ai', c => c.redirect('/api/mvp/offer-ai',307))
+if (beePartnersEnabled) app.post('/v4/offer-ai', c => c.redirect('/api/mvp/offer-ai',307))
 else app.route('/v4', offerAi)
 app.route('/v4', offerCutout)
 app.route('/v4', offerImage)

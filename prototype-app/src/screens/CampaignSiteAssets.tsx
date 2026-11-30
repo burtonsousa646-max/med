@@ -56,7 +56,7 @@ export function CampaignSiteAssets({ website, logo, image, onLogo, onImage, onAu
     setStatus('Ищем изображения на сайте…')
     setCandidates([])
     try {
-      const assets = await fetchCampaignSiteAssets(website, AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]))
+      const assets = await fetchCampaignSiteAssets(website, controller.signal)
       const files = await Promise.allSettled(assets.map(prepareAsset))
       if (controller.signal.aborted) return
       const found = files.flatMap((file, index) => file.status === 'fulfilled'

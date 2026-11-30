@@ -98,3 +98,56 @@ test('uses the promoted page heading and brand metadata without treating scripts
   assert.deepEqual(result.profile, { name: 'Зерно', subject: 'Кофе с собой', description: 'Кофе & завтраки' })
   assert.deepEqual(result.assets, [])
 })
+
+test('BeePartners adds grounded brand facts in each mode and leaves competing offers ambiguous', async () => {
+  const description = 'Готовим кофе и завтраки'
+  const markup = `<h1>Меню</h1><main><p>Зерно</p><p>${description}</p>
+    <script>Скрытый текст</script><p>Скидка 15% по промокоду SHOP15</p>
+    <p>Скидка 20% по промокоду SHOP20</p><img class="logo" src="/logo.png"><img src="/coffee.png"></main>`
+  const read = async (url: URL, kind: 'html' | 'image') => ({
+    url, mime: kind === 'html' ? 'text/html' : 'image/png',
+    body: Buffer.from(kind === 'html' ? markup : 'fixture'),
+  })
+  for (const [profileOnly, brandOnly, assets] of [[false, false, 2], [true, false, 0], [false, true, 1]] as const) {
+    const result = await discoverSiteAssets(page.href, read, profileOnly, brandOnly, async ({ lines, offerText }) => {
+      assert.deepEqual(lines, ['Зерно', description])
+      assert.equal(offerText, undefined)
+      return { name: 'Зерно', description, offerText: 'Скидка 90% по промокоду FAKE90' }
+    })
+    assert.deepEqual(result.profile, { name: 'Зерно', subject: 'Меню', description })
+    assert.deepEqual(siteOfferFields(result.profile), { cond: 'Меню' })
+    assert.equal(result.assets.length, assets)
+  }
+  const fallback = await discoverSiteAssets(page.href, read)
+  assert.deepEqual(await discoverSiteAssets(page.href, read, false, false, async () => {
+    throw new Error('Provider unavailable')
+  }), fallback)
+  assert.deepEqual(await discoverSiteAssets(page.href, read, false, false, async () => ({
+    name: 'Вымышленный бренд', description: 'Скидка 90% по промокоду FAKE90',
+  })), fallback)
+})
+
+test('BeePartners can confirm one split promotion verbatim, including caps, dates and restrictions', async () => {
+  const promotion = (amount: string, deadline = 'до 01.12') =>
+    `<div class="offer-card"><div><h2>Скидка ${amount}%</h2></div><p>на кофе ${deadline}</p><p>по промокоду COFFEE</p></div>`
+  const parse = (markup: string, select: (offerText?: string) => string | undefined) => discoverSiteAssets(
+    page.href, async url => ({ url, mime: 'text/html', body: Buffer.from('<main><h1>Меню</h1>' + markup + '</main>') }),
+    true, false, async ({ offerText }) => ({ offerText: select(offerText) }),
+  )
+  const fixed = await parse(promotion('15'), quote => quote)
+  assert.deepEqual(siteOfferFields(fixed.profile), {
+    cond: 'Скидка 15% на кофе до 01.12 по промокоду COFFEE', code: 'COFFEE', off: '15',
+  })
+  const capped = await parse(promotion('до 15'), quote => quote)
+  assert.deepEqual(siteOfferFields(capped.profile), {
+    cond: 'Скидка до 15% на кофе до 01.12 по промокоду COFFEE', code: 'COFFEE',
+  })
+  const rewritten = await parse(promotion('до 15'), quote => quote?.replace('до 15', '15'))
+  assert.deepEqual(siteOfferFields(rewritten.profile), { cond: 'Меню' })
+  const ambiguous = await parse(promotion('15') + promotion('20', 'до 02.12'), quote => quote)
+  assert.deepEqual(siteOfferFields(ambiguous.profile), { cond: 'Меню' })
+  const unrelated = await parse('<article>Скидка 15%</article><article>Промокод COFFEE</article>', quote => quote)
+  assert.deepEqual(siteOfferFields(unrelated.profile), { cond: 'Меню' })
+  const long = await parse(promotion('15', 'до 01.12 только для новых клиентов по выходным'), quote => quote)
+  assert.deepEqual(siteOfferFields(long.profile), { cond: 'Меню' })
+})

@@ -2,6 +2,7 @@ import { validPartnerDraft } from '../shared/partner-campaign-draft.ts'
 import { marketResponseReport } from './market-responses.ts'
 import { dashboardSearchParams, reportPeriod } from '../shared/cabinet-dashboard.ts'
 import { cabinetOverview, cabinetList } from './cabinet-dashboard.ts'
+import { campaignSite } from './campaign-site.ts'
 import { siteSearch } from './site-search.ts'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { offerAi } from './offer-ai.ts'
@@ -114,6 +115,7 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
   app.use('*', async (c,next) => c.var.session.role ? c.json({message:'Для сотрудников доступен кабинет проверки заявок'},403) : next())
   app.route('/contracts',partnerContracts(sendDocument))
   app.route('/',siteSearch)
+  app.route('/',campaignSite)
   app.get('/drafts', c => {
     const {email,profile}=c.var.session
     return c.json(db.prepare(`select id,json_extract(data,'$.promo.code') code,json_extract(data,'$.promo.cond') title,

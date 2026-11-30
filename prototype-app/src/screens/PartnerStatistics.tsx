@@ -83,7 +83,7 @@ export default function PartnerStatistics() {
   const session=useMvpSession(), [params,setParams]=useSearchParams()
   const days=reportPeriod(params.get('days'))||7
   const report=useQuery({queryKey:['mvp-campaigns',session.email,'market-responses',days],
-    queryFn:({signal})=>mvpRequest<MarketResponseReport>('/statistics/responses?days='+days,undefined,session.email,undefined,signal),
+    queryFn:({signal})=>mvpRequest<MarketResponseReport>('/statistics/responses?days='+days,undefined,session.email,signal),
     retry:false,refetchInterval:30_000})
   useEffect(()=>{analytics.view('/app/statistics')},[])
   return <PartnerCabinet>

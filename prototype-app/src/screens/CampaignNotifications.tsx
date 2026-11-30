@@ -10,7 +10,7 @@ export type Notifications = components['schemas']['CampaignNotifications']
 export function useCampaignNotifications(email:string,enabled:boolean) {
   const result=useInfiniteQuery({
     queryKey:['campaign-notifications',email],enabled,retry:false,initialPageParam:0,refetchInterval:5000,
-    queryFn:({pageParam,signal})=>mvpRequest<Notifications>('/notifications?before='+pageParam,undefined,email,undefined,signal),
+    queryFn:({pageParam,signal})=>mvpRequest<Notifications>('/notifications?before='+pageParam,undefined,email,signal),
     getNextPageParam:page=>page.more ? page.items.at(-1)?.eventId : undefined,
   })
   const latest=result.data?.pages[0]?.items[0]?.eventId ?? 0

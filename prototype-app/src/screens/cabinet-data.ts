@@ -10,7 +10,7 @@ export function useCabinetData<T extends DashboardOverview | DashboardList>(path
   const body = search ? Object.fromEntries(new URLSearchParams(search)) : undefined
   return useQuery({
     queryKey:[session.role ? 'v4-staff' : 'mvp-campaigns', session.email, 'dashboard', path],
-    queryFn:({signal}) => session.role ? staffRequest<T>(endpoint,{signal,body}) : mvpRequest<T>(endpoint,body,session.email,undefined,signal),
+    queryFn:({signal}) => session.role ? staffRequest<T>(endpoint,{signal,body}) : mvpRequest<T>(endpoint,body,session.email,signal),
     enabled, retry:false, gcTime:0, staleTime:15_000, refetchInterval:30_000,
   })
 }

@@ -53,49 +53,46 @@ test('validator rejects unrequested discounts, rewritten promo codes and modific
   assert.equal(offerAnswer({ ...answer, patch: { promo: 'Demo_25' } }, { ...base, request: 'Промокод Demo_25' })?.patch.promo, 'Demo_25')
 })
 
-test('production transport sends the full prompt, keeps existing codes out of the model payload and parses output', async t => {
-  const fetchMock = t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    assert.equal(url, 'https://api.openai.com/v1/responses')
-    const body = JSON.parse(String(init.body))
-    assert.equal(body.model, 'test-model')
-    assert.equal(body.store, false)
-    assert.equal(body.text.format.strict, true)
-    assert.ok(body.instructions.includes('## Как удалить фон'))
-    const context = JSON.parse(body.input)
+test('BeePartners chat sends the rules, schema and relevant offer facts, then validates the reply', async () => {
+  let called = 0
+  const api = createOfferAi({ provider: 'beepartners', key: 'test-only', send: async (path, payload, key, signal) => {
+    called++
+    assert.equal(path, 'chat/completions')
+    assert.equal(key, 'test-only')
+    assert.ok(signal instanceof AbortSignal)
+    const body = payload as {model: string; messages: {role: string; content: string}[]}
+    assert.equal(body.model, 'glm-5.3-flash')
+    assert.deepEqual(body.messages.map(message => message.role), ['system', 'user'])
+    assert.ok(body.messages[0].content.includes('## Как удалить фон'))
+    assert.ok(body.messages[0].content.includes('"additionalProperties":false'))
+    const context = JSON.parse(body.messages[1].content)
     assert.equal(context.hasPromo, true)
     assert.equal(context.offer.promo, undefined)
     assert.equal(context.inn, undefined)
-    return Response.json({ status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(answer) }] }] })
-  })
-  const api = createOfferAi({ provider: 'openai', model: 'test-model', key: 'fake-test-key' })
+    assert.equal(context.request, base.request)
+    return Response.json({choices: [{finish_reason:'stop', message:{content:JSON.stringify(answer)}}]})
+  } })
   const result = await call(api, base)
   assert.equal(result.status, 200)
-  assert.equal(fetchMock.mock.callCount(), 1)
-  assert.deepEqual(await result.json(), { source: 'api', answer })
-  fetchMock.mock.mockImplementationOnce(async () => new Response(null, { status: 429 }))
-  assert.equal((await call(api, base)).status, 502)
+  assert.deepEqual(await result.json(), {source:'api', answer})
+  assert.equal(called, 1)
+})
+
+test('BeePartners reports rate limits and rejects incomplete, invalid or invented conditions', async () => {
+  for (const [upstream, status] of [
+    [new Response(null, {status: 429}), 429],
+    [new Response(null, {status: 403}), 502],
+    [Response.json({choices:[{message:{content:'ошибка'}}]}), 502],
+    [Response.json({choices:[{finish_reason:'length', message:{content:JSON.stringify(answer)}}]}), 502],
+    [Response.json({choices:[{message:{content:JSON.stringify({...answer,patch:{discount:'50'}})}}]}), 502],
+  ] as const) {
+    const app = createOfferAi({provider:'beepartners', key:'test-only', send: async () => upstream})
+    assert.equal((await call(app, base)).status, status)
+  }
 })
 
 test('no configuration stays local and production cannot enable replay', async () => {
   assert.deepEqual(await (await call(createOfferAi({}), base)).json(), { source: 'disabled' })
   assert.equal((await call(createOfferAi({ provider: 'codex-replay', replayFile, production: true }), base)).status, 503)
-  assert.equal((await call(createOfferAi({ provider: 'openai' }), base)).status, 503)
-})
-
-test('Go uses its subscription endpoint and accepts a headline with the existing discount', async t => {
-  const conversation = crypto.randomUUID()
-  const suggested = { ...answer, patch:{title:'Скидка 20% на замену резины'} }
-  t.mock.method(globalThis,'fetch',async (url:string, init:RequestInit) => {
-    assert.equal(url,'https://opencode.ai/inference/go/openai/v1/responses')
-    const headers = new Headers(init.headers)
-    assert.equal(headers.get('x-opencode-session'),conversation)
-    assert.equal(headers.get('authorization'),'Bearer test-credential')
-    assert.equal(init.redirect,'error')
-    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(suggested)}]}]})
-  })
-  const app = createOfferAi({provider:'opencode-go',key:'test-credential',model:'glm-5.3-flash'})
-  const input = {...base,offer:{...base.offer,title:'Замена резины'},request:'Сократи заголовок'}
-  const response = await app.request('/offer-ai',{method:'POST',headers:{'Content-Type':'application/json','X-Offer-Session':conversation},body:JSON.stringify(input)})
-  assert.equal(response.status,200)
-  assert.equal((await response.json()).answer.patch.title,suggested.patch.title)
+  assert.equal((await call(createOfferAi({ provider: 'beepartners' }), base)).status, 503)
 })

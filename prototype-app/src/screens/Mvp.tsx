@@ -122,7 +122,7 @@ function Field({ label, err, hint, wide, children }: {
   )
 }
 
-function OfferSuggestion({session, promo, draftId, onApply}:{session:MvpSession; promo:Promo; draftId:string; onApply:(text:string)=>void}) {
+function OfferSuggestion({session, promo, onApply}:{session:MvpSession; promo:Promo; onApply:(text:string)=>void}) {
   const [busy,setBusy] = useState(false), [suggestion,setSuggestion] = useState(''), [message,setMessage] = useState('')
   async function generate() {
     setBusy(true); setSuggestion(''); setMessage('')
@@ -131,7 +131,7 @@ function OfferSuggestion({session, promo, draftId, onApply}:{session:MvpSession;
         offer:{ ...emptyOffer, title:promo.cond, discount:promo.off, until:promo.till },
         request:'Предложи одну короткую формулировку для карточки на русском, до шестидесяти символов. Сохрани указанные условия и суммы. Верни текст в patch.title. Не придумывай ограничений.',
         hasImage:false, hasLogo:false }
-      const result = await mvpRequest<OfferAiResponse>('/offer-ai',input,session.email,draftId,AbortSignal.timeout(28_000))
+      const result = await mvpRequest<OfferAiResponse>('/offer-ai',input,session.email,AbortSignal.timeout(28_000))
       const answer = result.source === 'disabled' ? undefined : result.answer
       const text = answer?.patch.title?.trim()
       if (text && text.length <= 60) setSuggestion(text)
@@ -289,7 +289,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     try {
       let reason='На странице нет описания предложения. Попробуйте другую ссылку или вставьте текст.'
       try {
-        const info=partnerDemo ? {profile:demoSiteProfile(website),assets:[]} : await readSiteInfo(website,AbortSignal.any([ctrl.signal,AbortSignal.timeout(12000)]),{brandOnly:true})
+        const info=partnerDemo ? {profile:demoSiteProfile(website),assets:[]} : await readSiteInfo(website,ctrl.signal,{brandOnly:true})
         const site=info.profile
         if(ctrl.signal.aborted)return
         const fields=siteOfferFields(site)
@@ -324,7 +324,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
         setSearchLink('https://yandex.ru/search/?'+new URLSearchParams({text:pageSearchQuery(indexed)}))
         if(!partnerDemo){
           report('Ищем описание компании в Яндексе…')
-          const result=await mvpRequest<{company:SiteCompany|null}>('/site-search',{website:indexed.href},session.email,undefined,AbortSignal.any([ctrl.signal,AbortSignal.timeout(6500)])).catch(()=>null)
+          const result=await mvpRequest<{company:SiteCompany|null}>('/site-search',{website:indexed.href},session.email,AbortSignal.any([ctrl.signal,AbortSignal.timeout(6500)])).catch(()=>null)
           if(ctrl.signal.aborted)return
           if(result?.company){
             if(onlyBrand){
@@ -476,7 +476,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
                 <Field label="скидка, %" hint="От 1 до 90%" err={validationRequested?err.off:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.off} inputMode="numeric" id="promo-off" placeholder="15" value={p.off} onChange={set('off', true)} maxLength={2} /></Field>
                 <Field label="условие для клиента" hint="До 60 символов" err={validationRequested?err.cond:undefined} wide><input className="bl-input" aria-invalid={validationRequested&&!!err.cond} id="promo-cond" value={p.cond} onChange={set('cond')} placeholder="например, на первый заказ от 800 ₽" maxLength={60} /></Field>
                 {!p.cond.trim() && !err.off && <div className="is-wide">
-                  <OfferSuggestion key={JSON.stringify([p.brandName,p.activity,p.off,p.till])} session={session} promo={p} draftId={id}
+                  <OfferSuggestion key={JSON.stringify([p.brandName,p.activity,p.off,p.till])} session={session} promo={p}
                     onApply={cond=>{
                       setP(current=>current.cond.trim()?current:{...current,cond})
                       document.getElementById('promo-cond')?.focus()

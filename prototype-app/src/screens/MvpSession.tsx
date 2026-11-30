@@ -15,10 +15,10 @@ import './cabinet-entry.css'
 
 const base = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '') + '/mvp'
 export const sessionKey = ['mvp-partner-session']
-export async function mvpRequest<T>(path: string, body?: object, owner?: string, offerSession?: string, signal?: AbortSignal): Promise<T> {
+export async function mvpRequest<T>(path: string, body?: object, owner?: string, signal?: AbortSignal): Promise<T> {
   if (partnerDemo) return mockPartnerRequest(path,body) as T
   const response = await fetch(base + path, { credentials: 'include', cache: 'no-store', signal,
-    headers: { ...(body && { 'Content-Type': 'application/json' }), ...(owner && { 'X-Mvp-Account': owner }), ...(offerSession && { 'X-Offer-Session': offerSession }) },
+    headers: { ...(body && { 'Content-Type': 'application/json' }), ...(owner && { 'X-Mvp-Account': owner }) },
     ...(body && { method: 'POST', body: JSON.stringify(body) }) })
   if (response.status === 401 && path === '/session') return null as T
   if (!response.ok) {
@@ -198,7 +198,7 @@ async function lookupCompany(inn:string, signal:AbortSignal):Promise<Profile> {
 }
 
 export async function savePartnerCompany(session:MvpSession,company:Profile,binding:{draftId?:string;draftVersion?:number},signal?:AbortSignal) {
-  const updated=await mvpRequest<MvpSession>('/company',{...company,...binding},session.email,undefined,signal)
+  const updated=await mvpRequest<MvpSession>('/company',{...company,...binding},session.email,signal)
   if(signal?.aborted)return
   if(!session.profile || !binding.draftId || session.profile.inn!==company.inn)analytics.event(session.profile?'mvp_company_changed':'mvp_company_confirmed')
   if(!session.profile){

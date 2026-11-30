@@ -1,7 +1,12 @@
+import { lookup } from 'node:dns/promises'
 import { readFileSync } from 'node:fs'
+import { request as https } from 'node:https'
+import { Readable } from 'node:stream'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { isOfferImageInput, type OfferImageInput } from '../shared/offer-image.ts'
+import { BeePartnersBusy, beePartnersDownload, beePartnersKey, beePartnersBaseUrl, beePartnersRequest } from './beepartners.ts'
+import { publicSiteAddress } from './campaign-site.ts'
 
 const maxImage = 5 * 1024 * 1024
 const pngSignature = Buffer.from('89504e470d0a1a0a', 'hex')
@@ -16,20 +21,11 @@ export function validOfferPng(bytes: Buffer) {
   return width >= 128 && height >= 128 && width <= 2048 && height <= 2048
 }
 
-async function providerImage(input: OfferImageInput, reference: File | null, key: string, model: string, signal: AbortSignal) {
-  const fields = { model, prompt: prompt + '\nНаправление: ' + directions[input.variant % directions.length] + '\nДанные оффера: ' + JSON.stringify({ category: input.category, title: input.title }), n: 1, size: '1024x1024', background: 'transparent', output_format: 'png', quality: 'medium' }
-  const headers: Record<string, string> = { Authorization: `Bearer ${key}` }
-  let body: FormData | string
-  if (reference) {
-    body = new FormData()
-    for (const [name, value] of Object.entries(fields)) body.set(name, String(value))
-    body.set('image[]', reference, 'reference.png')
-  } else {
-    headers['Content-Type'] = 'application/json'
-    body = JSON.stringify(fields)
+async function readBytes(response: Response, limit: number) {
+  if (!response.ok || !response.body || Number(response.headers.get('content-length')) > limit) {
+    await response.body?.cancel().catch(() => {})
+    throw new Error('Invalid image response')
   }
-  const response = await fetch('https://api.openai.com/v1/images/' + (reference ? 'edits' : 'generations'), { method: 'POST', headers, body, signal })
-  if (!response.ok || !response.body) throw new Error('Image provider unavailable')
   const reader = response.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
@@ -38,17 +34,62 @@ async function providerImage(input: OfferImageInput, reference: File | null, key
       const part = await reader.read()
       if (part.done) break
       total += part.value.length
-      if (total > 8 * 1024 * 1024) throw new Error('Image response too large')
+      if (total > limit) throw new Error('Image response too large')
       chunks.push(part.value)
     }
   } finally { await reader.cancel().catch(() => {}) }
-  const result = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { data?: { b64_json?: string }[] }
-  const encoded = result.data?.[0]?.b64_json
-  if (!encoded || !/^[a-zA-Z0-9+/]+={0,2}$/.test(encoded)) throw new Error('Invalid image response')
-  return Buffer.from(encoded, 'base64')
+  return Buffer.concat(chunks, total)
 }
 
-type Config = { provider?: string; key?: string; model?: string; production?: boolean }
+async function downloadImage(url: URL, signal: AbortSignal) {
+  const addresses = await lookup(url.hostname, { family: 4, all: true })
+  if (!addresses.length || addresses.some(({ address }) => !publicSiteAddress(address))) throw new Error('Invalid image host')
+  return new Promise<Response>((resolve, reject) => {
+    // Pin the resolved public address and make a fresh request without API credentials or redirects.
+    https(url, {
+      signal, agent: false, family: 4,
+      lookup: (_hostname, _options, done) => done(null, addresses[0].address, 4),
+    }, result => {
+      if (result.statusCode !== 200) {
+        result.destroy()
+        reject(new Error('Invalid image download status'))
+        return
+      }
+      const length = result.headers['content-length']
+      resolve(new Response(Readable.toWeb(result) as ReadableStream<Uint8Array>, {
+        headers: length ? { 'content-length': length } : undefined,
+      }))
+    }).on('error', reject).end()
+  })
+}
+
+type Config = {
+  provider?: string
+  key?: string
+  production?: boolean
+  request?: typeof beePartnersRequest
+  download?: typeof downloadImage
+}
+
+async function providerImage(input: OfferImageInput, key: string, signal: AbortSignal, config: Config) {
+  const response = await (config.request ?? beePartnersRequest)('images/generations', {
+    model: 'qwen-image',
+    prompt: prompt + '\nНаправление: ' + directions[input.variant % directions.length]
+      + '\nДанные оффера: ' + JSON.stringify({ category: input.category, title: input.title }),
+    size: '1328x1328',
+  }, key, signal)
+  if (response.status === 429) throw new BeePartnersBusy()
+  const result = JSON.parse((await readBytes(response, 8 * 1024 * 1024)).toString('utf8')) as { data?: { b64_json?: unknown; url?: unknown }[] }
+  const image = result.data?.[0]
+  if (typeof image?.b64_json === 'string' && /^[a-zA-Z0-9+/]+={0,2}$/.test(image.b64_json)) return Buffer.from(image.b64_json, 'base64')
+  if (typeof image?.url !== 'string') throw new Error('Missing generated image')
+  const base = beePartnersBaseUrl()
+  const url = new URL(image.url, base)
+  if (url.protocol !== 'https:' || url.port || url.username || url.password) throw new Error('Invalid image URL')
+  const download = config.download ?? (url.origin === base.origin ? beePartnersDownload : downloadImage)
+  return readBytes(await download(url, signal), maxImage)
+}
+
 export function createOfferImage(config: Config) {
   let active = 0, requests = 0, day = ''
   return new Hono().post('/offer-image', bodyLimit({ maxSize: maxImage + 4096, onError: c => c.json({ message: 'Изображение слишком большое' }, 413) }), async c => {
@@ -81,7 +122,8 @@ export function createOfferImage(config: Config) {
         return c.body(new Uint8Array(bytes), 200, { 'Content-Type': 'image/png' })
       } catch { return c.json({ message: 'Не удалось открыть демо-креатив. Попробуйте ещё раз' }, 503) }
     }
-    if (config.provider !== 'openai' || !config.key || !config.model) return c.json({ message: 'Генерация изображений ещё не подключена. Загрузите своё фото' }, 503)
+    if (config.provider !== 'beepartners' || !config.key) return c.json({ message: 'Генерация изображений ещё не подключена. Загрузите своё фото' }, 503)
+    if (reference) return c.json({ message: 'Генерация по исходному фото пока недоступна. Текущий креатив сохранён' }, 409)
     const today = new Date().toISOString().slice(0, 10)
     if (day !== today) { day = today; requests = 0 }
     // shortcut: process-local budget; move to shared storage before running multiple API instances.
@@ -89,21 +131,20 @@ export function createOfferImage(config: Config) {
     active++; requests++
     try {
       const signal = AbortSignal.any([c.req.raw.signal, AbortSignal.timeout(120_000)])
-      const bytes = await providerImage(input, reference, config.key, config.model, signal)
-      if (!validOfferPng(bytes)) throw new Error('Invalid generated asset')
+      const bytes = await providerImage(input, config.key, signal, config)
+      if (!validOfferPng(bytes) || bytes.readUInt32BE(16) < 1024 || bytes.readUInt32BE(16) !== bytes.readUInt32BE(20)) throw new Error('Invalid generated asset')
       c.header('X-Offer-Image-Source', 'api')
       return c.body(new Uint8Array(bytes), 200, { 'Content-Type': 'image/png' })
-    } catch { return c.json({ message: 'Не удалось создать изображение. Текущий креатив сохранён. Попробуйте ещё раз' }, 502) }
+    } catch (error) {
+      if (error instanceof BeePartnersBusy) return c.json({ message: 'Генерация занята. Попробуйте позже' }, 429)
+      return c.json({ message: 'Не удалось создать изображение. Текущий креатив сохранён. Попробуйте ещё раз' }, 502)
+    }
     finally { active-- }
   })
 }
 
-function keyFromFile() {
-  try { return process.env.OPENAI_API_KEY_FILE ? readFileSync(process.env.OPENAI_API_KEY_FILE, 'utf8').trim() : undefined }
-  catch { return undefined }
-}
 export const offerImage = createOfferImage({
-  provider: process.env.OFFER_IMAGE_PROVIDER ?? (process.env.NODE_ENV === 'production' ? 'off' : 'demo'),
-  key: process.env.OPENAI_API_KEY || keyFromFile(), model: process.env.OFFER_IMAGE_MODEL ?? 'gpt-image-2.5-flare',
+  provider: process.env.OFFER_IMAGE_PROVIDER || (beePartnersKey ? 'beepartners' : process.env.NODE_ENV === 'production' ? 'off' : 'demo'),
+  key: beePartnersKey,
   production: process.env.NODE_ENV === 'production',
 })

@@ -1,6 +1,9 @@
 import type { OfferDraft } from '../../shared/campaign-offer.ts'
+import creativeCatalog from '../../public/img/offer-variants/catalog.json' with { type: 'json' }
 import { campaignAllowedStage, campaignStages, emptyCampaignDraft, isCampaignDraft, normalizeCampaignEmail, type CampaignDraft } from '../../shared/campaign-draft.ts'
 export { campaignAllowedStage, campaignStages, emptyCampaignDraft, isCampaignDraft, type CampaignDraft } from '../../shared/campaign-draft.ts'
+
+type EditorImageSource = 'partner' | 'generated' | 'library'
 
 export type StoredCampaignDraft = CampaignDraft & {
   manualSteps?: number[];
@@ -9,13 +12,28 @@ export type StoredCampaignDraft = CampaignDraft & {
   emailCheck?: { email: string };
   syncId?: string; submitted?: boolean; registeredAddress?: string;
   creativeVariant?: number; artworkImage?: File; editorImage?: File | null; editorLayout?: OfferDraft['layout'];
+  editorImageSource?: EditorImageSource;
   offerCutout?: File; keepOriginalImage?: boolean; logoWebsite?: string; skippedLogoWebsite?: string;
 }
 
 export function campaignDraftForServer(draft: StoredCampaignDraft): CampaignDraft {
-  const { bySite, manualSteps, contactEmailInput, creativeVariant, artworkImage, editorImage, editorLayout, offerCutout, keepOriginalImage, logoWebsite, skippedLogoWebsite, emailCheck, ...fields } = draft
+  const { bySite, manualSteps, contactEmailInput, creativeVariant, artworkImage, editorImage, editorImageSource, editorLayout, offerCutout, keepOriginalImage, logoWebsite, skippedLogoWebsite, emailCheck, ...fields } = draft
   const offerImage = keepOriginalImage || draft.offer.layout === 'photo' || draft.offer.layout === 'artwork' ? draft.offerImage : offerCutout ?? draft.offerImage
   return { ...fields, offerImage }
+}
+
+export function restoreEditorImage(draft: StoredCampaignDraft): { file: File; source: EditorImageSource } | null {
+  const file = draft.offer.layout === 'artwork' ? draft.editorImage : draft.offerImage
+  if (!file) return null
+  const source = draft.editorImageSource
+  if (source === 'partner' || source === 'generated' || source === 'library') return { file, source }
+
+  // Older drafts only recorded the variant counter and the names assigned when applying a creative.
+  if (draft.creativeVariant && file.type === 'image/png') {
+    if (/^креатив-[1-9]\d*\.png$/.test(file.name)) return { file, source: 'generated' }
+    if (Object.values(creativeCatalog).some(group => group.files.includes(file.name))) return { file, source: 'library' }
+  }
+  return { file, source: 'partner' }
 }
 
 export function campaignStage(requested: string | undefined, draft: StoredCampaignDraft) {

@@ -111,8 +111,6 @@ paths:
     post:
       summary: Предложить формулировку оффера для подтверждённого партнёра
       security: [{ mvpSession: [] }]
-      parameters:
-        - { in: header, name: X-Offer-Session, schema: { type: string, format: uuid } }
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: '#/components/schemas/OfferAiInput' } } }
@@ -155,6 +153,15 @@ paths:
         '200':
           description: Текст и изображения для печатного макета
           content: { application/json: { schema: { $ref: '#/components/schemas/PartnerPosterSource' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/site-assets:
+    post:
+      operationId: importPartnerSite
+      summary: Прочитать страницу компании в кабинете партнёра
+      security: [{ mvpSession: [] }]
+      requestBody: { $ref: '#/paths/~1v4~1site-assets/post/requestBody' }
+      responses:
+        '200': { $ref: '#/paths/~1v4~1site-assets/post/responses/200' }
         default: { $ref: '#/components/responses/Error' }
   /mvp/site-search:
     post:
@@ -812,7 +819,7 @@ paths:
     post:
       tags: [кампании]
       summary: Создать новое изображение внутри текущего оффера
-      description: Локальное демо возвращает подготовленные варианты. В production нужен OFFER_IMAGE_PROVIDER=openai и серверный ключ. Поля оффера не меняются.
+      description: Локальное демо возвращает подготовленные варианты. BeePartners создаёт изображение по тексту. При наличии исходного фото возвращается 409. Поля оффера не меняются.
       operationId: generateV4OfferImage
       requestBody:
         required: true

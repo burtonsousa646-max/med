@@ -51,9 +51,11 @@ test('partner access requires a verified session, including reads after logout',
   assert.equal((await app.request('/api/mvp/campaigns')).status,401)
   assert.equal((await app.request('/api/mvp/session')).status,401)
   assert.equal((await api.request('/offer-ai',post({}))).status,401)
+  assert.equal((await api.request('/site-assets',post({}))).status,401)
   const email = 'access@example.test'
   const cookie = await login(email)
   assert.equal((await api.request('/offer-ai',post({},cookie))).status,400)
+  assert.equal((await api.request('/site-assets',post({},cookie))).status,400)
   const session = await api.request('/session',{headers:{cookie}})
   assert.deepEqual(await session.json(),{email,profile:null})
   assert.match(session.headers.get('Cache-Control')!, /no-store/)

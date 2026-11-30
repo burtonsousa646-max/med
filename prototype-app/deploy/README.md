@@ -26,6 +26,8 @@ node scripts/check-docker.mjs http://127.0.0.1:8080
 
 Для автозаполнения по ИНН задайте `DADATA_API_KEY` и `DADATA_SECRET_KEY` в серверном `.env`. Compose передаёт их только в Autocomplete.
 
+Для генерации офферов и разбора страниц подключите BeePartners на ВМ с доступом к стенду и запустите проверку из контейнера API. [Настройка BeePartners](../docs/offer-ai-setup.md)
+
 ### Отправка заявок V4 через SMTP
 
 В `CAMPAIGN_MAIL_FROM` укажите подтверждённый в Yandex Cloud Postbox адрес отправителя

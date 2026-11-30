@@ -1,12 +1,13 @@
 // Run with npm run test:mvp-browser after npx playwright install chromium.
 import { test } from 'node:test'
-import { fillMissingContractFields } from './contract-fixture.mjs'
+import { fillMissingContractFields, contractPageText } from './contract-fixture.mjs'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { PDFDocument, PDFName, PDFRawStream, PageSizes } from 'pdf-lib'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
+import nodemailer from 'nodemailer'
 import { Hono } from 'hono'
 import { serve } from '@hono/node-server'
 import { createServer } from 'vite'
@@ -28,8 +29,22 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const inbox = new Map()
   const send = async (address, code) => { inbox.set(address, code) }
   const api = new Hono()
+  const mailDirectory=await mkdtemp(join(tmpdir(),'mvp-contract-mail-'))
+  t.after(()=>rm(mailDirectory,{recursive:true,force:true}))
+  const credential=join(mailDirectory,'fixture')
+  await writeFile(credential,'local-test-only',{mode:0o600})
+  Object.assign(process.env,{CAMPAIGN_SMTP_HOST:'smtp.invalid',CAMPAIGN_SMTP_PORT:'587',
+    CAMPAIGN_SMTP_USER:'test',CAMPAIGN_SMTP_PASSWORD_FILE:credential,CAMPAIGN_MAIL_FROM:'platform@example.test'})
   const deliveredContracts=[]
-  api.route('/api/mvp',createMvp(send,undefined,undefined,async (to,pdf,id)=>{deliveredContracts.push({to,pdf,id})}))
+  const streamTransport=nodemailer.createTransport({streamTransport:true,buffer:true})
+  t.mock.method(nodemailer,'createTransport',()=>({
+    async sendMail(message) {
+      const mail=await streamTransport.sendMail(message)
+      deliveredContracts.push(mail)
+      return mail
+    },
+  }))
+  api.route('/api/mvp',createMvp(send))
   api.route('/api/v4/staff',createV4Staff({addresses:[]},send))
   api.route('/',createAutocomplete({saveRegistry:savePartnerRegistry,token:()=>'fixture',request:async () => Response.json({suggestions:[{value:company,data:{inn,state:{status:'ACTIVE'},name:{short_with_opf:company,full_with_opf:'Полное наименование из реестра'},ogrn:'1027700132195',address:{value:'г. Самара, ул. Садовая, д. 18'}}}]})}))
   api.route('/',app)
@@ -40,7 +55,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const cacheDir = await mkdtemp(join(tmpdir(),'mvp-vite-'))
   t.after(()=>rm(cacheDir,{recursive:true,force:true}))
   const vite = await createServer({cacheDir,logLevel:'error',define:{'import.meta.env.VITE_METRIKA_ID':JSON.stringify('123456789'),'import.meta.env.VITE_METRIKA_DEBUG':JSON.stringify('true')},
-    server:{port:0,host:'127.0.0.1',open:false,proxy:{'/api':backend,'/api/autocomplete/':backend,'/api/business/lookup':backend}}})
+    server:{port:0,host:'127.0.0.1',open:false,watch:null,hmr:false,proxy:{'/api':backend,'/api/autocomplete/':backend,'/api/business/lookup':backend}}})
   await vite.listen()
   t.after(()=>vite.close())
   const base = 'http://127.0.0.1:'+vite.httpServer.address().port
@@ -441,17 +456,35 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
     const href=await link.getAttribute('href')
     const pdf=await (await page.request.get(new URL(href,base).href)).body()
     assert.ok((await PDFDocument.load(pdf)).getPageCount()>=19)
-    const inline=await page.request.get(new URL(href+'?view=inline',base).href)
+    const inlineUrl=new URL(href,base)
+    inlineUrl.searchParams.set('view','inline')
+    const inline=await page.request.get(inlineUrl.href)
     assert.match(inline.headers()['content-disposition'],/^inline/)
     assert.deepEqual(await inline.body(),pdf)
     await stepState(contractStep,'waiting')
     if(checkMail){
-      const record=await (await page.request.get(new URL(href.replace(/\/pdf$/,''),base).href)).json()
+      await page.getByRole('button',{name:'Показать договор'}).click()
+      const dialog=page.getByRole('dialog',{name:'Договор для подписи'})
+      const displayed=await dialog.locator('iframe').getAttribute('src')
+      assert.deepEqual(await (await page.request.get(new URL(displayed,base).href)).body(),pdf)
+      await dialog.getByRole('button',{name:'Закрыть'}).click()
+      const [download]=await Promise.all([page.waitForEvent('download'),link.click()])
+      assert.deepEqual(await readFile(await download.path()),pdf)
+      const record=await (await page.request.get(new URL('.',new URL(href,base)).href.replace(/\/$/,''))).json()
       assert.equal(record.details.signer,'Иванова Анна')
       assert.equal(record.attachmentName,null)
       await page.getByText('Договор отправлен на '+email).waitFor()
-      assert.equal(deliveredContracts[0].to,email)
-      assert.deepEqual(Buffer.from(deliveredContracts[0].pdf),pdf)
+      const [mail]=deliveredContracts
+      assert.deepEqual(mail.envelope.to,[email])
+      const mime=mail.message.toString('ascii')
+      const parts=mime.split(/^--[^\r\n]+$/m).filter(part=>/^Content-Type: application\/pdf[;\r]/im.test(part))
+      assert.equal(parts.length,1)
+      const separator=parts[0].indexOf('\r\n\r\n')
+      assert.ok(separator>0)
+      const headers=parts[0].slice(0,separator)
+      assert.match(headers,/^Content-Disposition: attachment;/im)
+      assert.match(headers,/^Content-Transfer-Encoding: base64/im)
+      assert.deepEqual(Buffer.from(parts[0].slice(separator+4),'base64'),pdf)
     }
     const id=href.split('/').at(-2)
     const managerPage=await manager.newPage()
@@ -1249,7 +1282,7 @@ async function checkManualContract(browser,base,inbox) {
       assert.deepEqual(await page.getByRole('alert').allTextContents(),[])
       await page.getByRole('dialog',{name:'Договор для подписи'}).getByRole('button',{name:'Закрыть'}).click()
       const href=await page.getByRole('link',{name:'Скачать договор'}).getAttribute('href')
-      const record=await (await page.request.get(new URL(href.replace(/\/pdf$/,''),base).href)).json()
+      const record=await (await page.request.get(new URL('.',new URL(href,base)).href.replace(/\/$/,''))).json()
       assert.equal(record.inn,inn)
       assert.equal(record.email,email)
       assert.equal(record.company,legalName)
@@ -1257,16 +1290,24 @@ async function checkManualContract(browser,base,inbox) {
       assert.equal(record.details.signerAuthority,authority)
       assert.equal(record.details.kpp,organization?'770101001':undefined)
       assert.equal(record.version,1)
-      const doc=await PDFDocument.load(await (await page.request.get(new URL(href,base).href)).body())
-      const annex=await PDFDocument.create()
-      const [signatures]=await annex.copyPages(doc,[doc.getPageCount()-1])
-      annex.addPage(signatures)
-      const {readContractFile}=await import('../server/contract-file.ts')
-      const printed=await readContractFile({name:'signature.pdf',type:'application/pdf',base64:Buffer.from(await annex.save()).toString('base64')},AbortSignal.timeout(60_000))
-      assert.equal(printed.inn,inn)
-      assert.equal(printed.details.bik,'044525225')
-      assert.equal(printed.details.account,'40702810000000000001')
-      assert.equal(printed.details.taxSystem,selectedTax)
+      const pages=await contractPageText(await (await page.request.get(new URL(href,base).href)).body())
+      const first=pages[0]
+      for(const value of [inn,email,...Object.values(record.details)]) {
+        assert.ok(first.includes(value),'First sheet must contain '+value)
+      }
+      const operator=pages.find(text=>text.includes('11 Сведения об операторе'))
+      assert.ok(operator && !operator.includes(inn),'The legal operator must not be assigned the partner INN')
+      const body=pages.find(text=>text.includes('Сайт Платформы:'))
+      assert.ok(body && body!==first,'The terms must identify the partner within the main document as well')
+      const letter=pages.find(text=>text.includes('Партнер по Оферте:') || text.includes('Партнёр по Оферте:'))
+      assert.ok(letter && letter!==body,'Trademark letter must identify the partner in clause 2')
+      const clause=letter.split(/Партн[её]р по Оферте:/u)[1].split('Выбрать применимый вариант')[0]
+      for(const value of [inn,ogrn,record.company,record.details.legalAddress]){
+        assert.ok(body.includes(value),'Main contract: '+value)
+        assert.ok(clause.includes(value),'Partner in clause 2: '+value)
+      }
+      const holder=pages.find(text=>text.includes('От: [полное наименование / ФИО правообладателя'))
+      assert.ok(holder && !holder.includes(inn),'The partner is not automatically named as the rights holder')
     }
     const importedInn='0000000032'
     const importedDetails={legalName:'ООО Тестовый договор из Excel',kpp:'770102002',account:'40702810000000003002'}
@@ -1288,7 +1329,7 @@ async function checkManualContract(browser,base,inbox) {
     assert.deepEqual(await page.getByRole('alert').allTextContents(),[])
     await preview.getByRole('button',{name:'Закрыть'}).click()
     const pdfUrl=new URL(await page.getByRole('link',{name:'Скачать договор'}).getAttribute('href'),base)
-    const record=await (await page.request.get(pdfUrl.href.replace(/\/pdf$/,''))).json()
+    const record=await (await page.request.get(new URL('.',pdfUrl).href.replace(/\/$/,''))).json()
     assert.equal(record.inn,importedInn)
     for(const [key,value] of Object.entries(importedDetails))assert.equal(record.details[key],value,key)
     assert.equal(record.details.signer,'Тестов Иван')

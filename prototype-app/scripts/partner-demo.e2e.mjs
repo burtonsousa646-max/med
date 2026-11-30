@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fillMissingContractFields } from './contract-fixture.mjs'
+import { fillMissingContractFields, contractPageText } from './contract-fixture.mjs'
 import { join } from 'node:path'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { build } from 'vite'
 import { chromium } from 'playwright'
@@ -116,7 +116,24 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   await page.getByRole('button',{name:'Показать договор'}).waitFor()
   await fillMissingContractFields(page)
   await page.getByRole('button',{name:'Показать договор'}).click()
-  await page.getByRole('dialog').getByRole('button',{name:'Закрыть'}).click()
+  const preview=page.getByRole('dialog')
+  let previewBytes
+  if(!live){
+    const frame=preview.locator('iframe')
+    await frame.waitFor()
+    previewBytes=Buffer.from(await frame.evaluate(async el=>{
+      const response=await fetch(el.src)
+      return Array.from(new Uint8Array(await response.arrayBuffer()))
+    }))
+    const pages=await contractPageText(previewBytes)
+    assert.ok(pages[0].includes(demoInn),'Built demo shows the partner on its first page')
+  }
+  await preview.getByRole('button',{name:'Закрыть'}).click()
+  if(!live){
+    const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Скачать договор'}).click()])
+    assert.deepEqual(await readFile(await download.path()),previewBytes)
+    assert.ok(await page.getByRole('button',{name:'Отправить мне на почту'}).isDisabled())
+  }
   const checklist=page.getByRole('list',{name:'Готовность кампании'})
   const contractRow=checklist.getByRole('listitem').filter({has:page.getByRole('heading',{name:'Договор',exact:true})})
   await contractRow.getByRole('img',{name:'Ожидает подписи'}).waitFor()

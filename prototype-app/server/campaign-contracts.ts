@@ -25,12 +25,12 @@ function validAttachment(file:ContractAttachment) {
   return bytes.length<=contractFileLimit && (file.type==='application/pdf' && bytes.subarray(0,5).toString()==='%PDF-' ||
     file.type==='image/png' && bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a' || file.type==='image/jpeg' && bytes[0]===255 && bytes[1]===216)
 }
-export function contractDownload(id:string,owner?:string,inline=false) {
-  const record=contractRecord(id,owner)
-  const row=record&&db.prepare('select document from campaign_contracts where id=?').get(id)
+export function contractDownload(id:string,owner?:string,inline=false,version?:string) {
+  const row=db.prepare('select version,document from campaign_contracts where id=?'+(owner?' and email=?':'')).get(id,...(owner?[owner]:[]))
   if(!row?.document)return new Response(null,{status:404})
+  if(version!==undefined && version!==String(row.version))return new Response('Версия договора изменилась. Обновите страницу.',{status:409})
   return new Response(new Uint8Array(row.document as Uint8Array),{headers:{
-    'Content-Type':'application/pdf','Content-Disposition':(inline?'inline':'attachment')+'; filename="contract-'+id+'-v'+record!.version+'.pdf"',
+    'Content-Type':'application/pdf','Content-Disposition':(inline?'inline':'attachment')+'; filename="contract-'+id+'-v'+row.version+'.pdf"',
     'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff',
     'Content-Security-Policy':inline?"default-src 'none'; frame-ancestors 'self'":"sandbox; default-src 'none'"}})
 }
@@ -55,7 +55,7 @@ export function partnerContracts(send:ContractSender) {
       ogrn:data?.ogrn,signer:data?.manager,signerRole:data?.managerRole,taxSystem:data?.taxSystem})
   })
   router.get('/:id',c=>c.json(contractRecord(c.req.param('id'),c.var.session.email)))
-  router.get('/:id/pdf',c=>contractDownload(c.req.param('id'),c.var.session.email,c.req.query('view')==='inline'))
+  router.get('/:id/pdf',c=>contractDownload(c.req.param('id'),c.var.session.email,c.req.query('view')==='inline',c.req.query('version')))
   router.post('/:id',bodyLimit({maxSize:4_300_000,onError:c=>c.json({message:'Приложите файл до 3 МБ.'},413)}),async c=>{
     const id=c.req.param('id'),{email,profile}=c.var.session
     const body=await c.req.json().catch(()=>null)
@@ -93,13 +93,17 @@ export function partnerContracts(send:ContractSender) {
 export async function emailContract(c:Context,id:string,send:ContractSender,owner?:string) {
     const record=contractRecord(id,owner)
     if(!record)return c.json({message:'Сначала сформируйте договор.'},404)
+    const body=await c.req.json().catch(()=>null)
+    if(body?.version!==undefined && body.version!==record.version)return c.json({message:'Версия договора изменилась. Обновите страницу.'},409)
     const now=Date.now()
     const claim=db.prepare('update campaign_contracts set mailing_at=? where id=? and version=? and coalesce(mailing_at,0)<? and coalesce(sent_at,0)<? returning document')
       .get(now,id,record.version,now-120_000,now-60_000)
     if(!claim)return c.json({message:'Письмо уже отправляется или недавно было отправлено.'},429)
     try {await send(record.email,claim.document as Uint8Array,id)}
-    catch {return c.json({message:'Не удалось отправить письмо. Можно повторить отправку или скачать PDF.'},503)}
-    finally {db.prepare('update campaign_contracts set mailing_at=null where id=? and mailing_at=?').run(id,now)}
-    db.prepare('update campaign_contracts set sent_at=? where id=? and version=?').run(now,id,record.version)
+    catch {
+      db.prepare('update campaign_contracts set mailing_at=null where id=? and mailing_at=?').run(id,now)
+      return c.json({message:'Не удалось отправить письмо. Можно повторить отправку или скачать PDF.'},503)
+    }
+    db.prepare('update campaign_contracts set mailing_at=null,sent_at=case when version=? then ? else sent_at end where id=? and mailing_at=?').run(record.version,now,id,now)
     return c.json({sent:true})
 }

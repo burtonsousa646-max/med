@@ -534,7 +534,13 @@ test('contract versions, PDF, owner email and manual signature govern handoff to
   assert.equal((await api.request(path+'/email',post({},other))).status,404)
   const firstPdf=await (await api.request(path+'/pdf',{headers:{cookie:owner}})).arrayBuffer()
   assert.equal((await PDFDocument.load(firstPdf)).getPageCount(),20)
+  const staffPdf=await staff.request(path+'/pdf?version=1&view=inline',{headers:{cookie:manager}})
+  assert.match(staffPdf.headers.get('content-disposition')??'',/^inline/)
+  assert.deepEqual(Buffer.from(await staffPdf.arrayBuffer()),Buffer.from(firstPdf))
   assert.equal((await api.request(path,post({inn:profile.inn,details,version:1},owner))).status,200)
+  assert.equal((await api.request(path+'/pdf?version=1',{headers:{cookie:owner}})).status,409)
+  assert.equal((await api.request(path+'/email',post({version:1},owner))).status,409)
+  assert.equal((await staff.request(path+'/email',post({version:1},manager))).status,409)
   assert.equal((await staff.request(path+'/confirm',post({version:1},manager))).status,409)
   const payload={key:id,inn:profile.inn,promo}
   assert.equal((await api.request('/campaigns',post({...payload,accepted:true},owner))).status,422)

@@ -159,7 +159,7 @@ export function createV4Staff(
     return record?c.json(record):c.json({message:'Договор не найден.'},404)
   })
   protectedRoutes.post('/contracts/:id/email',c=>emailContract(c,c.req.param('id'),sendDocument))
-  protectedRoutes.get('/contracts/:id/pdf',c=>contractDownload(c.req.param('id'),undefined,c.req.query('view')==='inline'))
+  protectedRoutes.get('/contracts/:id/pdf',c=>contractDownload(c.req.param('id'),undefined,c.req.query('view')==='inline',c.req.query('version')))
   protectedRoutes.post('/contracts/:id/confirm',smallBody,async c=>{
     const id=c.req.param('id'),body=await jsonBody(c.req.raw),employee=c.var.staff.email
     db.exec('begin immediate')

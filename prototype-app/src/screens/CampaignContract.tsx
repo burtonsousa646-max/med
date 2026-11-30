@@ -17,10 +17,10 @@ export const contractKey=(email:string,id:string)=>['mvp-contract',email,id]
 const day=(value:number)=>new Date(value).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'})
 
 type DocumentAction='preview'|'download'|'email'
-function pdfPath(record:ContractRecord,staff=false){return (staff?staffBase:apiBase)+'/contracts/'+record.id+'/pdf'}
+function pdfPath(record:ContractRecord,staff=false){return (staff?staffBase:apiBase)+'/contracts/'+record.id+'/pdf?version='+record.version}
 function ContractPreview({record,staff=false,onClose}:{record:ContractRecord;staff?:boolean;onClose:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null)
-  const [url,setUrl]=useState(partnerDemo?'':pdfPath(record,staff)+'?view=inline'),[error,setError]=useState('')
+  const [url,setUrl]=useState(partnerDemo?'':pdfPath(record,staff)+'&view=inline'),[error,setError]=useState('')
   useEffect(()=>{
     dialog.current?.showModal()
     if(!partnerDemo)return
@@ -67,7 +67,7 @@ export function ContractDocument({record,staff=false,onChange}:{record:ContractR
       {staff&&record.signedBy&&<div><dt>Подтвердил получение</dt><dd>{record.signedBy}</dd></div>}</dl>
     {preview&&<ContractPreview record={record} staff={staff} onClose={()=>setPreview(false)}/>}
     <div className="bl-row"><button type="button" className="bl-btn" onClick={()=>setPreview(true)}>Показать договор</button>{partnerDemo?<button type="button" className="bl-btn" disabled={working} onClick={()=>void action('download')}><Download size={16}/>Скачать договор</button>
-      :<a className="bl-btn" href={(staff?staffBase:apiBase)+path+'/pdf'} download><Download size={16}/>Скачать договор</a>}
+      :<a className="bl-btn" href={pdfPath(record,staff)} download><Download size={16}/>Скачать договор</a>}
       <button type="button" className="bl-btn" disabled={working||partnerDemo} onClick={()=>void action('email')}><Mail size={16}/>{staff?'Отправить партнёру на почту':'Отправить мне на почту'}</button></div>
     <small>{partnerDemo?'Отправка почты доступна в кабинете с сервером.':'Адрес получателя · '+record.email}</small>
     {staff&&!record.signedAt&&<button type="button" className="bl-btn bl-btn--primary" disabled={working} onClick={()=>void action('confirm')}>Подтвердить получение подписанного договора</button>}

@@ -2,6 +2,7 @@
   "extends": "@platform/server-tooling/tsconfig/service.json",
   "compilerOptions": {
     "lib": ["es2024", "dom"],
+    "paths": { "@server/*": ["../server/*"] },
     "module": "esnext",
     "moduleResolution": "bundler",
     "rewriteRelativeImportExtensions": true

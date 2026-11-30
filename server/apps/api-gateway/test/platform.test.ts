@@ -1,3 +1,4 @@
+import { PartnersGrpcClient } from '../src/partners/client.ts'
 import { ClientIdentityResolver } from '../src/client-identity/index.ts'
 import { pathToFileURL } from 'node:url'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -51,6 +52,7 @@ describe('Общий API платформы', () => {
       testFlags: {},
       validateResponses: true,
       providers: [
+        { provide: PartnersGrpcClient, useValue: {} },
         { provide: AuthGrpcClient, useValue: {} },
         { provide: EmailRateLimiter, useValue: {} },
         { provide: VisitorCookies, useValue: {} },

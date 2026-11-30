@@ -86,6 +86,19 @@ describe('Настройки транспорта нотификаций', () =>
 })
 
 describe('конфигурация gateway — K1', () => {
+  it('проверяет обязательный адрес Partners при включённой интеграции', () => {
+    expect(
+      readGatewayConfig(
+        { ...valid, GATEWAY_PARTNERS_GRPC_TARGET: 'partners:50054' },
+        { partners: true },
+      ).partners,
+    ).toBe('partners:50054')
+    for (const target of ['', 'https://partners:50054', 'partners:0', 'partners:65536']) {
+      expect(() =>
+        readGatewayConfig({ ...valid, GATEWAY_PARTNERS_GRPC_TARGET: target }, { partners: true }),
+      ).toThrow('GATEWAY_PARTNERS_GRPC_TARGET')
+    }
+  })
   it('проверяет значения по умолчанию и запрещает изменение результата', () => {
     const config = readGatewayConfig(valid)
     expect(config.http.port).toBe(3000)

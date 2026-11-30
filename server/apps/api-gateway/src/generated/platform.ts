@@ -4,6 +4,47 @@
  */
 
 export interface paths {
+    "/v1/partners/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить свой профиль и организацию */
+        get: operations["getOwnPartnerProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/partners/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Пригласить коллегу в свою организацию
+         * @description Клиент создаёт UUID для нового приглашения и повторяет тот же UUID при транспортном повторе. При успешном создании invitationId в ответе совпадает с UUID в пути.
+         */
+        post: operations["createPartnerInvitation"];
+        /** Отозвать своё приглашение */
+        delete: operations["revokePartnerInvitation"];
+        options?: never;
+        head?: never;
+        /** Принять приглашение */
+        patch: operations["acceptPartnerInvitation"];
+        trace?: never;
+    };
     "/v1/auth/email": {
         parameters: {
             query?: never;
@@ -167,6 +208,38 @@ export interface components {
         AppFeatureFlags: Record<string, never>;
         /** @description Белый список флагов бэкофиса. */
         BackofficeFeatureFlags: Record<string, never>;
+        Organization: {
+            /** Format: uuid */
+            organizationId: string;
+            inn: string;
+            customerName?: string;
+        };
+        UserProfile: {
+            /** Format: uuid */
+            userId: string;
+            /** Format: email */
+            contactEmail?: string;
+            phone?: string;
+            organization?: components["schemas"]["Organization"];
+            canInvite: boolean;
+        };
+        AuthPartnersError: {
+            code: string;
+            message: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        InvitationRequest: {
+            /** Format: email */
+            recipientEmail: string;
+        };
+        Invitation: {
+            /** Format: uuid */
+            invitationId: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
         EmailCodeRequest: {
             /** Format: email */
             email: string;
@@ -175,13 +248,6 @@ export interface components {
             /** Format: email */
             email: string;
             code: string;
-        };
-        AuthPartnersError: {
-            code: string;
-            message: string;
-            details?: {
-                [key: string]: unknown;
-            };
         };
         SuggestionRequest: {
             /**
@@ -299,8 +365,48 @@ export interface components {
                 "application/json": components["schemas"]["AuthPartnersError"];
             };
         };
+        /** @description Ресурс отсутствует или недоступен пользователю. */
+        NotFound: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Внутренняя ошибка. */
+        Internal: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Временная недоступность зависимости или истечение дедлайна. */
+        Unavailable: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
         /** @description Действие запрещено или источник запроса не прошёл проверку. */
         Forbidden: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Конфликт состояния приглашения, членства или повтор ключа с другими данными. */
+        Conflict: {
             headers: {
                 "Cache-Control"?: "no-store";
                 [name: string]: unknown;
@@ -331,26 +437,6 @@ export interface components {
         };
         /** @description Превышено ограничение частоты или числа попыток. */
         Limited: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Внутренняя ошибка. */
-        Internal: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Временная недоступность зависимости или истечение дедлайна. */
-        Unavailable: {
             headers: {
                 "Cache-Control"?: "no-store";
                 [name: string]: unknown;
@@ -447,6 +533,132 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getOwnPartnerProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Текущий профиль. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserProfile"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createPartnerInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvitationRequest"];
+            };
+        };
+        responses: {
+            /** @description Создано приглашение для адресата. */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitation"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            415: components["responses"]["Unsupported"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    revokePartnerInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Приглашение отозвано. */
+            204: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    acceptPartnerInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    status: "accepted";
+                };
+            };
+        };
+        responses: {
+            /** @description Членство подтверждено. */
+            204: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            415: components["responses"]["Unsupported"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     authenticateByEmail: {
         parameters: {
             query?: never;

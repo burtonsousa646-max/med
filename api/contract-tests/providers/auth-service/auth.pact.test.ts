@@ -3,14 +3,14 @@ import { createServer, type AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { Verifier } from '@pact-foundation/pact'
 import { describe, it, vi } from 'vitest'
-import { readAuthConfig } from '../../../../server/shared/config/src/index.ts'
-import { createAuthApp } from '../../../../server/apps/auth-service/src/app.ts'
+import { readAuthConfig } from '@server/shared/config/src'
+import { createAuthApp } from '@server/apps/auth-service/src'
 import {
   AUTH_DATABASE,
   type AuthDatabase,
-} from '../../../../server/apps/auth-service/src/infrastructure/prisma/index.ts'
+} from '@server/apps/auth-service/src/infrastructure/prisma'
 
-vi.mock('../../../../server/apps/auth-service/src/infrastructure/grpc/notifications.ts', () => ({
+vi.mock('@server/apps/auth-service/src/infrastructure/grpc/notifications.ts', () => ({
   GrpcNotifications: class {
     send() {
       return Promise.reject(new Error('Тестовая доставка'))

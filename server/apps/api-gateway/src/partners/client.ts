@@ -1,0 +1,88 @@
+import {
+  credentials,
+  makeGenericClientConstructor,
+  type CallOptions,
+  type Client,
+  type ClientUnaryCall,
+  type Metadata,
+  type ServiceDefinition,
+  type ServiceError,
+} from '@grpc/grpc-js'
+import { loadSync } from '@grpc/proto-loader'
+import { PROTO_LOADER_OPTIONS, protoPath } from '@platform/contracts'
+import type {
+  GetUserProfileRequest,
+  GetUserProfileResponse,
+  CreateInvitationRequest,
+  CreateInvitationResponse,
+  AcceptInvitationRequest,
+  AcceptInvitationResponse,
+  RevokeInvitationRequest,
+  RevokeInvitationResponse,
+} from '@platform/contracts/partners/v1/partners'
+import { GrpcCallExecutor, type RequestScope } from '../grpc'
+
+type Unary<I, O> = (
+  request: I,
+  metadata: Metadata,
+  options: CallOptions,
+  callback: (error: ServiceError | null, result?: O) => void,
+) => ClientUnaryCall
+interface NativePartners extends Client {
+  getUserProfile: Unary<GetUserProfileRequest, GetUserProfileResponse>
+  createInvitation: Unary<CreateInvitationRequest, CreateInvitationResponse>
+  acceptInvitation: Unary<AcceptInvitationRequest, AcceptInvitationResponse>
+  revokeInvitation: Unary<RevokeInvitationRequest, RevokeInvitationResponse>
+}
+/** Клиент Partners разделяет бюджет HTTP-запроса и не повторяет команды. */
+export class PartnersGrpcClient {
+  private readonly client: NativePartners
+  private readonly executor: GrpcCallExecutor
+  constructor(target: string, timeoutMs: number) {
+    const definition = loadSync(protoPath('partners/v1/partners.proto'), {
+      ...PROTO_LOADER_OPTIONS,
+      includeDirs: [...PROTO_LOADER_OPTIONS.includeDirs],
+    })
+    const service = definition['platform.partners.v1.PartnersService'] as ServiceDefinition
+    const Constructor = makeGenericClientConstructor(service, 'PartnersService') as unknown as new (
+      address: string,
+      creds: ReturnType<typeof credentials.createInsecure>,
+      options: object,
+    ) => NativePartners
+    this.client = new Constructor(target, credentials.createInsecure(), {
+      'grpc.enable_retries': 0,
+    })
+    this.executor = new GrpcCallExecutor(timeoutMs)
+  }
+  getUserProfile(request: GetUserProfileRequest, scope: RequestScope) {
+    return this.executor.execute<GetUserProfileResponse>(
+      (metadata, deadline, callback) =>
+        this.client.getUserProfile(request, metadata, { deadline }, callback),
+      scope,
+    )
+  }
+  createInvitation(request: CreateInvitationRequest, scope: RequestScope) {
+    return this.executor.execute<CreateInvitationResponse>(
+      (metadata, deadline, callback) =>
+        this.client.createInvitation(request, metadata, { deadline }, callback),
+      scope,
+    )
+  }
+  acceptInvitation(request: AcceptInvitationRequest, scope: RequestScope) {
+    return this.executor.execute<AcceptInvitationResponse>(
+      (metadata, deadline, callback) =>
+        this.client.acceptInvitation(request, metadata, { deadline }, callback),
+      scope,
+    )
+  }
+  revokeInvitation(request: RevokeInvitationRequest, scope: RequestScope) {
+    return this.executor.execute<RevokeInvitationResponse>(
+      (metadata, deadline, callback) =>
+        this.client.revokeInvitation(request, metadata, { deadline }, callback),
+      scope,
+    )
+  }
+  close(): void {
+    this.client.close()
+  }
+}

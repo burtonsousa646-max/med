@@ -12,7 +12,13 @@ tags:
     description: Флаги приложения.
   - name: auth
     description: Регистрация и вход по email.
+  - name: partners
+    description: Профиль и приглашения партнёра.
 paths:
+  /v1/partners/profile:
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1partners~1profile
+  /v1/partners/invitations/{invitationId}:
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1partners~1invitations~1{invitationId}
   /v1/auth/email:
     $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1auth~1email
   /v1/auth/sessions:
@@ -83,6 +89,10 @@ paths:
           $ref: ../openapi-shared/suggestions.yaml#/components/responses/ServiceUnavailable
 components:
   securitySchemes:
+    Access:
+      type: apiKey
+      in: cookie
+      name: access_token
     Refresh:
       type: apiKey
       in: cookie

@@ -69,6 +69,7 @@ describe('запуск процесса gateway', () => {
         UNLEASH_URL: 'http://127.0.0.1:1/api',
         UNLEASH_API_TOKEN: 'synthetic-token',
         AUTH_GRPC_TARGET: '127.0.0.1:1',
+        GATEWAY_PARTNERS_GRPC_TARGET: '127.0.0.1:1',
         AUTH_RATE_REDIS_URL: 'redis://127.0.0.1:2',
         AUTH_VISITOR_COOKIE_SECRET: 'synthetic-cookie-secret-at-least-32-characters',
         AUTH_RATE_HMAC_SECRET: 'synthetic-rate-secret-at-least-32-characters',

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { PactV4 } from '@pact-foundation/pact'
 import { describe, expect, it } from 'vitest'
-import { contractNotificationsClient } from '../../../../server/apps/auth-service/test/contract-notifications-client.ts'
+import { contractNotificationsClient } from '@server/apps/auth-service/test'
 
 const dispatchId = '018f4ca0-f068-7762-8a00-000000000001'
 const directory = fileURLToPath(new URL('../../../pacts/grpc', import.meta.url))

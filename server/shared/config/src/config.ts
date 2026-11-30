@@ -73,7 +73,7 @@ function common(r: Reader) {
 /** Проверяет и возвращает неизменяемую конфигурацию Gateway; настройки подсказок включаются опцией. */
 export function readGatewayConfig(
   env: Env,
-  options: { suggestions?: boolean; auth?: boolean } = {},
+  options: { suggestions?: boolean; auth?: boolean; partners?: boolean } = {},
 ) {
   const r = new Reader(env)
   const base = common(r)
@@ -103,6 +103,14 @@ export function readGatewayConfig(
     ? readGatewaySuggestions(r, base.env, http.requestTimeoutMs)
     : undefined
   const auth = options.auth ? readGatewayAuth(r, base.env, http.requestTimeoutMs) : undefined
+  const partners = options.partners ? r.text('GATEWAY_PARTNERS_GRPC_TARGET') : undefined
+  if (
+    partners !== undefined &&
+    (!/^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+):[0-9]+$/i.test(partners) ||
+      !Number(partners.split(':').pop()) ||
+      Number(partners.split(':').pop()) > 65535)
+  )
+    r.issues.push('GATEWAY_PARTNERS_GRPC_TARGET')
   if (auth && suggestions) {
     try {
       const authRedis = new URL(auth.redisUrl)
@@ -117,7 +125,7 @@ export function readGatewayConfig(
     }
   }
   r.check()
-  return Object.freeze({ ...base, http, grpc, suggestions, auth })
+  return Object.freeze({ ...base, http, grpc, suggestions, auth, partners })
 }
 
 /** Настройки Auth и общих для экземпляров Gateway защит входа. */

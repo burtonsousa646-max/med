@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { AuthController } from '../auth/controller.ts'
 import { PlatformFeatureFlagsController } from '../feature-flags.ts'
+import { PartnersController } from '../partners/controller.ts'
 import { createSuggestionsController } from '../suggestions'
 import type { AppDefinition } from './registry.types.ts'
 
@@ -29,6 +30,21 @@ export function createAppRegistry(
       documentFile: fileURLToPath(new URL('platform.json', folder)),
       operations: [
         ...operations,
+        ...(
+          [
+            ['getOwnPartnerProfile', 'GET', '/v1/partners/profile', false],
+            ['createPartnerInvitation', 'POST', '/v1/partners/invitations/{invitationId}', true],
+            ['acceptPartnerInvitation', 'PATCH', '/v1/partners/invitations/{invitationId}', true],
+            ['revokePartnerInvitation', 'DELETE', '/v1/partners/invitations/{invitationId}', true],
+          ] as const
+        ).map(([operationId, method, path, userActivity]) => ({
+          operationId,
+          method,
+          path,
+          userActivity,
+          controller: PartnersController,
+          handler: operationId,
+        })),
         {
           operationId: 'authenticateByEmail',
           method: 'POST',

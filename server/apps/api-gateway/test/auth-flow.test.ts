@@ -1,3 +1,4 @@
+import { PartnersGrpcClient } from '../src/partners/client.ts'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { createServer, type AddressInfo } from 'node:net'
 import { resolve } from 'node:path'
@@ -80,6 +81,7 @@ describe('005: вход через HTTP Gateway и реальный Auth', () =>
       beforeRequest: () => Promise.resolve(),
       providers: [
         { provide: SuggestionGrpcClient, useValue: {} },
+        { provide: PartnersGrpcClient, useValue: {} },
         { provide: AuthGrpcClient, useValue: client },
         { provide: EmailRateLimiter, useValue: limiter },
         { provide: VisitorCookies, useValue: new VisitorCookies(cookieSecret) },

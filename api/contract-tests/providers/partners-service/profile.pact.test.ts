@@ -2,12 +2,12 @@ import { createServer, type AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { Verifier } from '@pact-foundation/pact'
 import { describe, it } from 'vitest'
-import { readPartnersConfig } from '../../../../server/shared/config/src'
-import { createPartnersApp } from '../../../../server/apps/partners-service/src/app.ts'
+import { readPartnersConfig } from '@server/shared/config/src'
+import { createPartnersApp } from '@server/apps/partners-service/src'
 import {
   PARTNERS_DATABASE,
   type PartnersDatabase,
-} from '../../../../server/apps/partners-service/src/infrastructure/prisma'
+} from '@server/apps/partners-service/src/infrastructure/prisma'
 
 /** Назначает свободный порт реальному gRPC-серверу Partners. */
 async function availablePort() {

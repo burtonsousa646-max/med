@@ -1,8 +1,8 @@
 import { fileURLToPath } from 'node:url'
 import { PactV4 } from '@pact-foundation/pact'
 import { describe, expect, it } from 'vitest'
-import { AuthGrpcClient } from '../../../../server/apps/api-gateway/src/auth/client.ts'
-import { RequestScope } from '../../../../server/apps/api-gateway/src/grpc/index.ts'
+import { AuthGrpcClient } from '@server/apps/api-gateway/src/auth'
+import { RequestScope } from '@server/apps/api-gateway/src/grpc'
 
 const directory = fileURLToPath(new URL('../../../pacts/grpc', import.meta.url))
 const proto = fileURLToPath(new URL('../../../proto/auth/v1/auth.proto', import.meta.url))

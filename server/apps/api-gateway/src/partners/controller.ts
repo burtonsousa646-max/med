@@ -1,0 +1,125 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  Optional,
+  Param,
+  Patch,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common'
+import { status, type ServiceError } from '@grpc/grpc-js'
+import type { Request, Response } from 'express'
+import { AuthPolicy } from '../auth/policy.ts'
+import { RequestContexts } from '../context.ts'
+import { GatewayError } from '../errors.ts'
+import { PartnersGrpcClient } from './client.ts'
+
+/** Не раскрывает внутренние сообщения Partners и данные чужих ресурсов. */
+function partnersFailure(error: unknown, missingStatus = 404): never {
+  const rpc = error && typeof error === 'object' ? (error as Partial<ServiceError>) : {}
+  const codes: Record<number, number> = {
+    [status.INVALID_ARGUMENT]: 400,
+    [status.PERMISSION_DENIED]: 403,
+    [status.NOT_FOUND]: missingStatus,
+    [status.ABORTED]: 409,
+    [status.ALREADY_EXISTS]: 409,
+  }
+  throw new GatewayError(typeof rpc.code === 'number' ? (codes[rpc.code] ?? 503) : 503)
+}
+/** Профиль и приглашения используют только личность, подтверждённую Auth. */
+@Controller('/api')
+export class PartnersController {
+  constructor(
+    @Inject(PartnersGrpcClient) private readonly partners: PartnersGrpcClient,
+    @Optional() @Inject(AuthPolicy) private readonly auth: AuthPolicy | undefined,
+    @Inject(RequestContexts) private readonly contexts: RequestContexts,
+  ) {}
+  private identity(request: Request) {
+    const identity = this.auth?.getIdentity(request)
+    if (!identity) throw new GatewayError(503)
+    return identity
+  }
+  @Get('/v1/partners/profile')
+  async getOwnPartnerProfile(@Req() req: Request, @Res() res: Response): Promise<void> {
+    const result = await this.partners
+      .getUserProfile({ userId: this.identity(req).userId }, this.contexts.get(req))
+      .catch(partnersFailure)
+    if (!result.profile) throw new GatewayError(503)
+    const { userId, contactEmail, phone, organization, canInvite } = result.profile
+    res.status(200).json({
+      userId,
+      contactEmail,
+      phone,
+      organization: organization
+        ? {
+            organizationId: organization.organizationId,
+            inn: organization.inn,
+            customerName: organization.customerName,
+          }
+        : undefined,
+      canInvite,
+    })
+  }
+  @Post('/v1/partners/invitations/:invitationId')
+  async createPartnerInvitation(
+    @Param('invitationId') invitationId: string,
+    @Body() body: { recipientEmail: string },
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const result = await this.partners
+      .createInvitation(
+        {
+          actorUserId: this.identity(req).userId,
+          recipientEmail: body.recipientEmail,
+          idempotencyKey: invitationId,
+        },
+        this.contexts.get(req),
+      )
+      .catch((error: unknown) => partnersFailure(error, 503))
+    const invitation = result.invitation
+    if (!invitation?.expiresAt || invitation.invitationId !== invitationId)
+      throw new GatewayError(503)
+    const milliseconds =
+      Number(invitation.expiresAt.seconds) * 1000 + Math.floor(invitation.expiresAt.nanos / 1000000)
+    if (!Number.isFinite(milliseconds) || !Number.isFinite(new Date(milliseconds).getTime()))
+      throw new GatewayError(503)
+    res.status(201).json({
+      invitationId: invitation.invitationId,
+      expiresAt: new Date(milliseconds).toISOString(),
+    })
+  }
+  @Patch('/v1/partners/invitations/:invitationId')
+  async acceptPartnerInvitation(
+    @Param('invitationId') invitationId: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const identity = this.identity(req)
+    await this.partners
+      .acceptInvitation(
+        { actorUserId: identity.userId, verifiedEmail: identity.verifiedEmail, invitationId },
+        this.contexts.get(req),
+      )
+      .catch(partnersFailure)
+    res.status(204).end()
+  }
+  @Delete('/v1/partners/invitations/:invitationId')
+  async revokePartnerInvitation(
+    @Param('invitationId') invitationId: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    await this.partners
+      .revokeInvitation(
+        { actorUserId: this.identity(req).userId, invitationId },
+        this.contexts.get(req),
+      )
+      .catch(partnersFailure)
+    res.status(204).end()
+  }
+}

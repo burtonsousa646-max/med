@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { PactV4 } from '@pact-foundation/pact'
 import { describe, expect, it } from 'vitest'
-import { GrpcPartnerProfiles } from '../../../../server/apps/auth-service/src/infrastructure/grpc'
+import { GrpcPartnerProfiles } from '@server/apps/auth-service/src/infrastructure/grpc'
 
 const registrationId = '018f4ca0-f068-7762-8a00-000000000001'
 const verifiedEmail = 'person@example.test'

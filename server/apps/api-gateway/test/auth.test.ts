@@ -1,3 +1,4 @@
+import { PartnersGrpcClient } from '../src/partners/client.ts'
 import { Controller, Get, Inject, Req } from '@nestjs/common'
 import type { Request } from 'express'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -55,6 +56,7 @@ beforeAll(async () => {
     beforeRequest: () => Promise.resolve(),
     providers: [
       { provide: SuggestionGrpcClient, useValue: {} },
+      { provide: PartnersGrpcClient, useValue: {} },
       { provide: AuthGrpcClient, useValue: client },
       { provide: EmailRateLimiter, useValue: limiter },
       { provide: VisitorCookies, useValue: new VisitorCookies(secret) },
@@ -366,6 +368,7 @@ describe('005: защита маршрута', () => {
       ],
       providers: [
         { provide: SuggestionGrpcClient, useValue: {} },
+        { provide: PartnersGrpcClient, useValue: {} },
         { provide: AuthGrpcClient, useValue: client },
         { provide: EmailRateLimiter, useValue: limiter },
         { provide: VisitorCookies, useValue: new VisitorCookies(secret) },

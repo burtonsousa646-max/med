@@ -10,6 +10,7 @@ import { ClientIdentityResolver } from './client-identity'
 import { SuggestionGrpcClient } from './clients/suggestion'
 import { createAppRegistry } from './openapi'
 import { RateDiagnostics, RateLimitedError, RedisRateLimiter } from './rate-limit'
+import { PartnersGrpcClient } from './partners/client.ts'
 let logger = createPlatformLogger({
   service: 'api-gateway',
   version: 'startup',
@@ -18,9 +19,10 @@ let logger = createPlatformLogger({
 })
 let cleanup: () => void = () => {}
 try {
-  const config = readGatewayConfig(process.env, { suggestions: true, auth: true })
+  const config = readGatewayConfig(process.env, { suggestions: true, auth: true, partners: true })
   const settings = config.suggestions
-  if (!settings || !config.auth) throw new Error('Не настроены зависимости')
+  if (!settings || !config.auth || !config.partners) throw new Error('Не настроены зависимости')
+  const partners = new PartnersGrpcClient(config.partners, config.grpc.callTimeoutMs)
   const auth = new AuthGrpcClient(config.auth.target, config.grpc.callTimeoutMs)
   const reporter = new RateDiagnostics(() => logger)
   const authLimiter = new EmailRateLimiter(
@@ -47,6 +49,7 @@ try {
     limiter.connection.close()
     authLimiter.connection.close()
     auth.close()
+    partners.close()
     client.close()
   }
   const gateway = await createGateway({
@@ -56,6 +59,7 @@ try {
     providers: [
       { provide: SuggestionGrpcClient, useValue: client },
       { provide: AuthGrpcClient, useValue: auth },
+      { provide: PartnersGrpcClient, useValue: partners },
       { provide: EmailRateLimiter, useValue: authLimiter },
       { provide: VisitorCookies, useValue: visitors },
       { provide: ClientIdentityResolver, useValue: identities },

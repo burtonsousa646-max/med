@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { Select } from '../ui'
 import { Link, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { CalendarDays } from 'lucide-react'
@@ -87,8 +88,8 @@ export default function PartnerStatistics() {
     retry:false,refetchInterval:30_000})
   useEffect(()=>{analytics.view('/app/statistics')},[])
   return <PartnerCabinet>
-    <div className="crm-page-heading"><h1>статистика</h1><label className="crm-period"><CalendarDays size={16}/><select aria-label="Период обзора" value={days}
-      onChange={e=>setParams({days:e.target.value},{replace:true})}>{[7,30,90].map(d=><option key={d} value={d}>Последние {d} дней</option>)}</select></label></div>
+    <div className="crm-page-heading"><h1>статистика</h1><Select className="crm-period" leadingIcon={<CalendarDays size={16} aria-hidden="true"/>} aria-label="Период обзора" value={days}
+      onChange={e=>setParams({days:e.target.value},{replace:true})}>{[7,30,90].map(d=><option key={d} value={d}>Последние {d} дней</option>)}</Select></div>
     {report.isPending ? <p className="crm-card" role="status">Загружаем статистику…</p> : report.isError ? <div className="crm-card crm-feedback" role="alert">Не удалось загрузить статистику.
       <button className="bl-btn" onClick={()=>void report.refetch()}>Повторить</button></div> : <Performance data={report.data} days={days}/>}
   </PartnerCabinet>

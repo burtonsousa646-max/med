@@ -1,4 +1,5 @@
 import creativeCatalog from '../../public/img/offer-variants/catalog.json'
+import { Select } from '../ui'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { ArrowLeft, ArrowRight, ArrowUpRight, BadgePercent, Building2, ChevronDown, CircleAlert, ClipboardCheck, Clock3, Globe2, ImagePlus, Mail, Phone, UserRound, PanelTop, SlidersHorizontal, Tag, Upload, Users, Check, PencilLine, RotateCcw, Sparkles, X, type LucideIcon } from 'lucide-react'
 import { LayoutGroup, motion, useAnimationControls, useReducedMotion } from 'motion/react'
@@ -742,7 +743,7 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
                     disabled={revising || busy || generating || imageGenerating} hidden={false} />
   const termsPanel = <fieldset id={manualId + 'terms'} className="offer-edit-panel v3-fields" data-offer-panel="terms" hidden={!quick && editing !== 'terms'} disabled={generating || revising || imageGenerating}>
                   <label className="offer-mechanic">Что получит клиент?
-                    <select aria-label="Что получит клиент?" value={offer.gift ? 'gift' : offer.discount || discountEnabled ? 'discount' : 'text'} onChange={event => {
+                    <Select className="offer-mechanic-select" aria-label="Что получит клиент?" value={offer.gift ? 'gift' : offer.discount || discountEnabled ? 'discount' : 'text'} onChange={event => {
                       const mechanic = event.target.value
                       setDiscountEnabled(mechanic === 'discount')
                       setOffer(current => mechanic === 'discount' ? { ...current, gift: false }
@@ -751,7 +752,7 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
                       <option value="text">Предложение из текста карточки</option>
                       <option value="discount">Скидку в процентах</option>
                       <option value="gift">Два по цене одного</option>
-                    </select>
+                    </Select>
                   </label>
                   {(offer.discount || discountEnabled) && <Field required label="Размер скидки, %" data-analytics-field="discount" type="number" min={1} max={99} step={1} error={errors.discount} value={offer.discount} onChange={e => setOffer(withOfferDiscount(offer, e.target.value))} />}
                   <div className="v3-fields__pair">

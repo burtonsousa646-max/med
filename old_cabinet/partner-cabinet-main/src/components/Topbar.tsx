@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { Bell, ChevronDown, LogOut, Menu, UserPlus } from 'lucide-react'
 import { useSessionStore } from '@/stores/sessionStore'
@@ -22,7 +22,20 @@ export function Topbar({ crumb }: { crumb?: string }) {
   const { data: notifications } = useNotifications(partnerId)
   const unreadCount = notifications?.filter((n) => !n.readAt).length ?? 0
   const [pickerOpen, setPickerOpen] = useState(false)
+  const pickerRef = useRef<HTMLDivElement>(null)
+  const pickerButtonRef = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
+
+  useEffect(() => {
+    if (!pickerOpen) return
+    const dismissOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !pickerRef.current?.contains(event.target)) {
+        setPickerOpen(false)
+      }
+    }
+    document.addEventListener('pointerdown', dismissOutside)
+    return () => document.removeEventListener('pointerdown', dismissOutside)
+  }, [pickerOpen])
 
   // Полная перезагрузка, а не client-side navigate(): identity/onboarding-стор уже
   // синхронно записан в localStorage (zustand persist) до перехода, поэтому новый
@@ -70,18 +83,36 @@ export function Topbar({ crumb }: { crumb?: string }) {
           </span>
         )}
       </Link>
-      <div className="relative">
+      <div
+        ref={pickerRef}
+        className="role-picker relative"
+        onBlur={(event) => {
+          if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setPickerOpen(false)
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape' || !pickerOpen) return
+          event.preventDefault()
+          event.stopPropagation()
+          setPickerOpen(false)
+          pickerButtonRef.current?.focus()
+        }}
+      >
         <button
+          ref={pickerButtonRef}
+          type="button"
+          aria-label={`Демо-роль: ${identity?.displayName ?? 'Гость'}`}
+          aria-expanded={pickerOpen}
+          aria-controls={pickerOpen ? 'demo-role-actions' : undefined}
           onClick={() => setPickerOpen((v) => !v)}
           className="flex items-center gap-2 rounded-bee-pill border border-bee-border-secondary py-1.5 pr-2 pl-3 text-body-sm hover:bg-bee-el-secondary"
         >
           <span className="hidden max-w-[160px] truncate sm:inline">
             {identity?.displayName ?? 'Гость'}
           </span>
-          <ChevronDown size={16} />
+          <ChevronDown size={16} aria-hidden="true" />
         </button>
         {pickerOpen && (
-          <div className="absolute top-full right-0 z-30 mt-2 w-72 rounded-bee-lg border border-bee-border-secondary bg-bee-bg-secondary p-2 shadow-xl">
+          <div id="demo-role-actions" className="absolute top-full right-0 z-30 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-bee-lg border border-bee-border-secondary bg-bee-bg-secondary p-2 shadow-xl">
             <p className="px-2 py-1 text-caption text-bee-content-tertiary">
               Переключить демо-роль
             </p>
@@ -97,6 +128,7 @@ export function Topbar({ crumb }: { crumb?: string }) {
                     partnerId: m.partnerId ?? undefined,
                   })
                   setPickerOpen(false)
+                  pickerButtonRef.current?.focus()
                   navigate(m.scope === 'internal' ? '/admin' : '/dashboard')
                 }}
                 className="flex w-full items-center justify-between rounded-bee-sm px-2 py-2 text-left text-body-sm hover:bg-bee-el-secondary"

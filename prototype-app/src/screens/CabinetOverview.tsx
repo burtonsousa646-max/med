@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Select } from '../ui'
 import { Activity, ArrowDownRight, ArrowUpRight, BadgeCheck, CalendarDays, CircleCheck, Clock3, Globe, Inbox, MapPin, Minus, Monitor, Send, Store } from 'lucide-react'
 import { CabinetTrend } from './CabinetTrend'
 import { campaignLabels, campaignStages, channelLabels, dayDate, type Channel, type DashboardGroup, type DashboardOverview } from '../../shared/cabinet-dashboard'
@@ -72,7 +73,7 @@ export function CabinetOverview({data,staff,days,setDays,onFilter}:{data:Dashboa
   }))
   return <>
     <div className="crm-overview-heading"><span><Activity size={16}/>Обзор за период</span>
-      <label className="crm-period"><CalendarDays size={16}/><select aria-label="Период обзора" value={days} onChange={e=>setDays(Number(e.target.value))}>{periodOptions.map(([v,label])=><option key={v} value={v}>Последние {label}</option>)}</select></label>
+      <Select className="crm-period" leadingIcon={<CalendarDays size={16} aria-hidden="true"/>} aria-label="Период обзора" value={days} onChange={e=>setDays(Number(e.target.value))}>{periodOptions.map(([v,label])=><option key={v} value={v}>Последние {label}</option>)}</Select>
     </div>
     {staff && <StaffFunnel funnel={data.funnel??[]} start={start} today={data.today}/>}
     <div className="crm-metrics">{metricList.map(({key,label,Icon,tone})=>{
@@ -105,7 +106,7 @@ export function CabinetOverview({data,staff,days,setDays,onFilter}:{data:Dashboa
           const Icon=[Globe,Store,MapPin][i]
           return <button key={c} aria-pressed={source===c} onFocus={()=>setHoverSource(c)} onBlur={()=>setHoverSource(null)} onPointerEnter={()=>setHoverSource(c)} onPointerLeave={()=>setHoverSource(null)} onClick={()=>setSource(source===c?null:c)} title={channelLabels[c]+' · '+sourceCounts[i]}><i style={{background:'var(--crm-source-'+i+')'}}/><Icon size={16}/><span>{channelLabels[c]}</span><b>{sourceCounts[i]}</b></button>
         })}</div></section>
-      <section className="crm-card"><h2>поступление кампаний</h2><select className="crm-select" aria-label="Группировка поступлений" value={bucket} onChange={e=>setBucket(e.target.value)}><option value="week">Последние 7 дней</option><option value="month">Последние 30 дней</option><option value="year">Последние 12 месяцев</option></select>
+      <section className="crm-card"><h2>поступление кампаний</h2><Select className="crm-select" aria-label="Группировка поступлений" value={bucket} onChange={e=>setBucket(e.target.value)}><option value="week">Последние 7 дней</option><option value="month">Последние 30 дней</option><option value="year">Последние 12 месяцев</option></Select>
         {bars.some(point=>point.current>0) ? <CabinetTrend key={bucket} points={bars} series={[{key:'current',label:'Кампании',color:gold}]} kind="bar" label="Период поступления кампаний"/> :
           <p className="crm-chart-empty">За этот период кампаний ещё нет</p>}</section>
     </div></details>

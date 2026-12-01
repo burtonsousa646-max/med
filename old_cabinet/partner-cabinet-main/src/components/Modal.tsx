@@ -40,6 +40,7 @@ export function Modal({
     if (!open) return
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') {
+        if (CSS.supports('selector(select:open)') && dialogRef.current?.querySelector('select:open')) return
         onClose()
         return
       }

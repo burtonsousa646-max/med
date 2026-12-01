@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Select } from '../ui'
 import { useQuery } from '@tanstack/react-query'
 import { marketOfferPath } from '../../shared/market'
 import type { Receipt } from '../../shared/mvp-promo'
@@ -87,9 +88,9 @@ export function CabinetDashboard({showTable=true,rowAction,openClient}:{
       <div className="crm-table-title"><h2>{staff?'все кампании':'мои кампании'}</h2><button className="crm-icon" onClick={()=>setSettings(true)} aria-label="Настроить столбцы" title="Настроить столбцы"><Columns3/></button></div>
       <div className="crm-table-controls"><form className="crm-searchfield" onSubmit={e=>{e.preventDefault();change({q:search.trim()})}}>
         <button type="submit" aria-label="Найти"><Search size={17}/></button><input type="search" aria-label={staff?'Поиск по названию компании, ИНН или почте':'Поиск по кампании'} placeholder={staff?'Компания, ИНН, почта или промокод':'Промокод или предложение'} value={search} maxLength={120} onChange={e=>{setSearch(e.target.value);change({q:e.target.value})}}/></form>
-        <label className="crm-select-wrap"><ListFilter size={16}/><select aria-label="Фильтр по статусу" value={filter.status} onChange={e=>change({status:e.target.value})}><option value="">Все статусы</option>{Object.entries(campaignLabels).filter(([stage])=>staff||stage!=='authorization').map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+        <Select className="crm-filter-select" leadingIcon={<ListFilter size={16} aria-hidden="true"/>} aria-label="Фильтр по статусу" value={filter.status} onChange={e=>change({status:e.target.value})}><option value="">Все статусы</option>{Object.entries(campaignLabels).filter(([stage])=>staff||stage!=='authorization').map(([k,v])=><option key={k} value={k}>{v}</option>)}</Select>
         {filter.days>0 && <button className="bl-btn bl-btn--s" onClick={()=>change({days:''})}>Запуски за {filter.days} дней <X size={14} aria-label="Снять фильтр периода"/></button>}
-        <label className="crm-select-wrap"><ArrowDownUp size={16}/><select aria-label="Сортировка" value={filter.sort} onChange={e=>change({sort:e.target.value})}><option value="newest">Сначала новые</option><option value="oldest">Сначала старые</option><option value="name">По компании</option></select></label></div>
+        <Select className="crm-filter-select" leadingIcon={<ArrowDownUp size={16} aria-hidden="true"/>} aria-label="Сортировка" value={filter.sort} onChange={e=>change({sort:e.target.value})}><option value="newest">Сначала новые</option><option value="oldest">Сначала старые</option><option value="name">По компании</option></Select></div>
       {selected.length>0 && <div className="crm-selection"><span>Выбрано · {selected.length}</span><button onClick={()=>download(selected)}><Download size={15}/>Скачать CSV</button><button onClick={()=>setSelected([])} aria-label="Снять выбор"><X size={16}/></button></div>}
       {exported&&<p className="crm-exported" role="status">{exported}</p>}
       {list.isPending?<div className="crm-list-load" role="status" aria-busy="true">Загружаем кампании…<i/><i/><i/></div>:
@@ -105,7 +106,7 @@ export function CabinetDashboard({showTable=true,rowAction,openClient}:{
             {visible.contact&&staff&&<td className="crm-row-meta">{r.contactName&&<strong>{r.contactName}</strong>}{r.phone&&<small>{r.phone}</small>}{r.email||'—'}</td>}
             {visible.date&&<td className="crm-row-meta">{r.submittedAt?<time dateTime={new Date(r.submittedAt).toISOString()}>{formatDate.format(r.submittedAt)}</time>:'—'}</td>}
             {visible.channel&&<td className="crm-row-meta">{channelLabels[r.channel]}</td>}<td className="crm-row-status"><CampaignStatus status={r.status}/>{!staff && <small className="crm-next-action"><PartnerRowAction row={r}/></small>}</td>
-            <td className="crm-row-action">{r.kind==='campaign'&&rowAction?.(r)}<button className="crm-icon" aria-label={'Действия · '+(staff?r.name:r.code)} onClick={()=>setAction(r)}><MoreHorizontal/></button></td></tr>)}</tbody></table></div>}
+            <td className="crm-row-action">{r.kind==='campaign'&&rowAction?.(r)}<button type="button" className="crm-icon" aria-haspopup="dialog" aria-label={'Действия · '+(staff?r.name:r.code)} onClick={()=>setAction(r)}><MoreHorizontal/></button></td></tr>)}</tbody></table></div>}
       {list.isSuccess && total>0 && <footer className="crm-pagination"><span aria-live="polite">{(page-1)*dashboardPageSize+1}–{Math.min(total,page*dashboardPageSize)} из {total}</span>
         <div><button className="crm-icon" aria-label="Предыдущая страница" disabled={page===1} onClick={()=>change({page:String(page-1)})}><ChevronLeft/></button>
           <span>{page} / {Math.ceil(total/dashboardPageSize)}</span><button className="crm-icon" aria-label="Следующая страница" disabled={page*dashboardPageSize>=total} onClick={()=>change({page:String(page+1)})}><ChevronRight/></button></div></footer>}

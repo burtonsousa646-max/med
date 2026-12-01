@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { Select } from '../ui'
 import { Check, Smartphone, Globe } from 'lucide-react'
 import { ChoiceChips } from './ChoiceChips'
 
@@ -20,7 +21,7 @@ export function OfferSurfaces({compact, inlinePlaces, children}: {
       : <div className="offer-surface-stage" data-surface={selected}><div className="offer-device">{children}</div></div>}
     {inlinePlaces ? <ChoiceChips label="Место показа" options={surfaces.map(item => item.id)} value={selected} onChange={setSelected}
       labelFor={value => surfaces.find(item => item.id === value)!.title}/>
-      : <label className="bl-field">Место показа<select className="bl-input" value={selected} onChange={e => setSelected(e.target.value as typeof selected)}>{surfaces.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
+      : <label className="bl-field">Место показа<Select aria-label="Место показа" value={selected} onChange={e => setSelected(e.target.value as typeof selected)}>{surfaces.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</Select></label>}
   </aside>
   return <section className="offer-surfaces" aria-label="Предпросмотр поверхностей">
     <div className="offer-surfaces-heading"><h4>Предпросмотр</h4><span>Так увидит клиент</span></div>

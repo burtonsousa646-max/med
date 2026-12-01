@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Select } from '../ui'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ArrowUpRight, Search } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
@@ -51,8 +52,8 @@ function Editor({item,request,saved,reload,onExpired}:{item:CatalogRecord;reques
             : <input id={'staff-offer-'+key} required className="bl-input" maxLength={limits[key]} value={fields[key]} onChange={e=>update(key,e.target.value)} aria-describedby={'staff-offer-hint-'+key}/>}
           <div className="staff-field-meta"><small id={'staff-offer-hint-'+key}>{hints[key]}</small><small aria-hidden="true">{fields[key].length} / {limits[key]}</small></div>
         </div>)}
-        <div className="bl-field"><label htmlFor="staff-offer-group">Категория</label><select id="staff-offer-group" className="bl-select" value={fields.group} onChange={e=>update('group',e.target.value)}>
-          {Object.entries(marketGroups).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></div>
+        <div className="bl-field"><label htmlFor="staff-offer-group">Категория</label><Select id="staff-offer-group" value={fields.group} onChange={e=>update('group',e.target.value)}>
+          {Object.entries(marketGroups).map(([id,label])=><option key={id} value={id}>{label}</option>)}</Select></div>
       </fieldset>
       {error && <p className="bl-notice bl-notice--error" role="alert">{error}</p>}
       {(conflict || error) && <div className="bl-notice staff-retry">
@@ -99,8 +100,8 @@ export function StaffOffers({offerKey,email,request,embedded=false,onExpired}:{o
       <section className="bl-section pad staff-panel" aria-label="Предложения витрины"><div className="staff-catalog-filters">
         <label className="bl-field"><span>Найти предложение</span><span className="staff-search-field"><Search size={18} aria-hidden="true"/>
           <input type="search" className="bl-input" aria-label="Поиск в реестре" placeholder="Бренд, заголовок или ID" maxLength={200} value={query} onChange={e=>update({q:e.target.value})}/></span></label>
-        <label className="bl-field"><span>Статус</span><select className="bl-select" value={status} onChange={e=>update({status:e.target.value})}>
-          <option value="">Все статусы</option>{Object.entries(statuses).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></label>
+        <label className="bl-field"><span>Статус</span><Select aria-label="Статус" value={status} onChange={e=>update({status:e.target.value})}>
+          <option value="">Все статусы</option>{Object.entries(statuses).map(([k,v])=><option key={k} value={k}>{v}</option>)}</Select></label>
       </div>
       {list.isPending && <p className="bl-secondary" role="status">Загружаем предложения…</p>}
       {list.data && <>{list.data.items.length ? <div className="bl-table-wrap"><table className="bl-table staff-catalog-table" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Предложение</th><th role="columnheader" scope="col">Источник</th><th role="columnheader" scope="col">Категория</th><th role="columnheader" scope="col">Статус</th></tr></thead>

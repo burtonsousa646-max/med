@@ -1,4 +1,5 @@
 import { contractMailbox, type ContractInput } from '../../shared/partner-campaign-draft'
+import { Select } from '../ui'
 import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { innError } from '../../shared/campaign-business'
@@ -110,7 +111,7 @@ function TaxSystemField({inn,value,onChange,required}:{inn:string;value:string;o
   const other=enterOther||!!value&&!options.some(([code])=>code===value)
   return <div className="mvp-tax-system">
     <label className="bl-field"><span className="bl-field__label">{partnerFields.taxSystem.label}</span>
-      <select className="bl-select" required={required} value={other?'other':value} onChange={e=>{
+      <Select aria-label={partnerFields.taxSystem.label} required={required} value={other?'other':value} onChange={e=>{
         const code=e.target.value
         setEnterOther(code==='other')
         onChange(code==='other'?'':code)
@@ -118,7 +119,7 @@ function TaxSystemField({inn,value,onChange,required}:{inn:string;value:string;o
         <option value="" disabled>Выберите режим</option>
         {options.map(([code,label])=><option key={code} value={code}>{code} — {label}</option>)}
         <option value="other">Другой вариант</option>
-      </select>
+      </Select>
     </label>
     {other&&<label className="bl-field"><span className="bl-field__label">Укажите режим или сочетание режимов</span>
       <input className="bl-input" required={required} maxLength={partnerFields.taxSystem.length} value={value}

@@ -127,6 +127,6 @@
   .staff-case-links .bl-btn, .staff-back { min-height: 44px; }
   .staff-contract .bl-stack > .bl-row { flex-direction: column; align-items: stretch; }
   .staff-contract .bl-btn { white-space: normal; text-align: center; }
-  .staff-review input:not([type=checkbox]), .staff-catalog-filters :is(input, select),
-  .staff-catalog-editor :is(input, select, textarea), .staff-member-form input { font-size: 16px; }
+  .staff-review input:not([type=checkbox]), .staff-catalog-filters :is(input, .bl-select-trigger),
+  .staff-catalog-editor :is(input, textarea, .bl-select-trigger), .staff-member-form input { font-size: 16px; }
 }

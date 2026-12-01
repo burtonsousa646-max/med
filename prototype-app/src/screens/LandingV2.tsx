@@ -677,6 +677,37 @@ const go = (id: string) => document.getElementById(id)?.scrollIntoView({
   behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start',
 })
 
+export function MobileLandingNav({ sections, onSelect }: {
+  sections: readonly (readonly [string, string])[]
+  onSelect: (id: string) => void
+}) {
+  const disclosure = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    function dismissOutside(event: PointerEvent) {
+      const details = disclosure.current
+      if (details?.open && !event.composedPath().includes(details)) details.open = false
+    }
+    document.addEventListener('pointerdown', dismissOutside, true)
+    return () => document.removeEventListener('pointerdown', dismissOutside, true)
+  }, [])
+
+  return <details ref={disclosure} className="v2-mobile-nav" onKeyDown={event => {
+    if (event.key !== 'Escape' || !event.currentTarget.open) return
+    event.preventDefault()
+    event.stopPropagation()
+    event.currentTarget.open = false
+    event.currentTarget.querySelector('summary')?.focus()
+  }} onBlur={event => {
+    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false
+  }}>
+    <summary className="bl-btn">разделы</summary>
+    <div>{sections.map(([id, title]) => <button key={id} type="button" className="bl-btn" onClick={() => {
+      if (disclosure.current) disclosure.current.open = false
+      onSelect(id)
+    }}>{title}</button>)}</div>
+  </details>
+}
+
 export default function LandingV2({ onStart }: { onStart?: () => void } = {}) {
   const cta = useHeaderCta()
   const nav = onStart ? SKETCH_NAV : NAV
@@ -689,7 +720,12 @@ export default function LandingV2({ onStart }: { onStart?: () => void } = {}) {
         <div className="bl-header__side"><Brand to={onStart ? '/v3' : mvp() ? '/mvp' : '/v2'} /></div>
         <nav className="bl-header__side bl-header__side--end" aria-label="Разделы лендинга">
           {nav.map(([id, t]) => <button key={id} type="button" className="bl-hide-mobile bl-btn" onClick={() => go(id)}>{t}</button>)}
-          <details className="v2-mobile-nav" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.removeAttribute('open'); event.currentTarget.querySelector('summary')?.focus() } }}><summary className="bl-btn">разделы</summary><div>{nav.map(([id,t]) => <button key={id} type="button" className="bl-btn" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); go(id); const target = document.getElementById(id); target?.setAttribute('tabindex','-1'); target?.focus({preventScroll:true}) }}>{t}</button>)}</div></details>
+          <MobileLandingNav sections={nav} onSelect={id => {
+            go(id)
+            const target = document.getElementById(id)
+            target?.setAttribute('tabindex', '-1')
+            target?.focus({ preventScroll: true })
+          }}/>
           <AnimatePresence initial={false}>
             {cta && <motion.span key="cta" initial={{ opacity: 0, x: 12 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 12 }}><CampaignAction className="bl-btn bl-btn--primary">узнать охват</CampaignAction></motion.span>}
           </AnimatePresence>

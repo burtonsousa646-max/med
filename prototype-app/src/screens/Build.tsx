@@ -7,7 +7,7 @@ import { $api, act, useCampaign, useCatalog, useCompany, useLater, useOfferType,
 import { PhoneSurface, type Ad } from '../mock'
 import { Creative, creativeOf } from '../creative'
 import { Bars } from '../charts'
-import { Chip, Done, FlowHead, Num, Segmented, Switch, TypeTag, copy, toast, when } from '../ui'
+import { Chip, Done, FlowHead, Num, Segmented, Select, Switch, TypeTag, copy, toast, when } from '../ui'
 import { useId } from './Flow'
 
 const gap = (v: string) => ({ ['--bl-gap' as string]: v })
@@ -303,7 +303,7 @@ function Special({ c }: { c: Campaign }) {
       <div><h2 className="bl-h2">спецпроект с менеджером</h2><p className="bl-body bl-secondary" style={{ marginTop: 8 }}>Для любого бизнеса. Одна форма, остальное обсудим голосом.</p></div>
       <div className="bl-field"><span className="bl-field__label">что хотите</span><div className="bl-row">{KINDS.map(([v, t]) => <Chip key={v} on={kind === v} onClick={() => setKind(v)}>{t}</Chip>)}</div></div>
       <label className="bl-field"><span className="bl-field__label">задача</span><textarea className="bl-input" rows={4} value={task} onChange={e => setTask(e.target.value)} placeholder="Например: открываем третью точку на Таганке, хотим, чтобы о ней узнал район" /></label>
-      <label className="bl-field"><span className="bl-field__label">бюджет</span><select className="bl-select" value={budget} onChange={e => setBudget(e.target.value)}>{['до 300 000 ₽', '300 000 – 1 млн ₽', '1–5 млн ₽', 'больше 5 млн ₽'].map(o => <option key={o}>{o}</option>)}</select></label>
+      <label className="bl-field"><span className="bl-field__label">бюджет</span><Select aria-label="бюджет" value={budget} onChange={e => setBudget(e.target.value)}>{['до 300 000 ₽', '300 000 – 1 млн ₽', '1–5 млн ₽', 'больше 5 млн ₽'].map(o => <option key={o}>{o}</option>)}</Select></label>
       <p className="bl-caption">Контакт: {co.signer}, {co.phone} — из профиля компании</p>
       <div><button className="bl-btn bl-btn--primary bl-btn--l" disabled={short || send.isPending} onClick={() => send.mutate({ body: { kind, task, budget } })}>отправить заявку</button>{short && <span className="bl-caption" style={{ marginLeft: 12 }}>опишите задачу хотя бы парой слов</span>}</div>
     </section>

@@ -71,7 +71,7 @@ export function SandboxPage() {
             <select
               value={scenario}
               onChange={(e) => setScenario(e.target.value)}
-              className="mt-1.5 h-11 w-full rounded-bee-md border border-bee-border-secondary bg-bee-bg-secondary px-3.5 text-body-sm font-normal focus:outline-none focus:ring-2 focus:ring-bee-brand-tertiary"
+              className="cabinet-select mt-1.5 h-11 w-full rounded-bee-md border border-bee-border-secondary bg-bee-bg-secondary px-3.5 text-body-sm font-normal"
             >
               {SCENARIOS.map((s) => (
                 <option key={s} value={s}>

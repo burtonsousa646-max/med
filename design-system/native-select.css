@@ -1,0 +1,56 @@
+/* Native single-choice fields in static pages. */
+.native-select {
+  cursor: pointer;
+}
+
+.native-select.bl-select {
+  appearance: auto;
+  padding-inline-end: var(--space-m);
+  background-image: none;
+}
+
+.native-select.bl-select:focus {
+  border-color: transparent;
+}
+
+.native-select:focus-visible {
+  outline: 2px solid var(--select-focus, var(--color-border-primary));
+  outline-offset: 2px;
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select.native-select,
+  .native-select.bl-select,
+  .native-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .native-select::picker(select) {
+    margin-block: 6px;
+    padding: 4px;
+    border: 1px solid var(--select-border, var(--color-border-secondary));
+    border-radius: var(--select-radius, var(--radius-400));
+    background: var(--select-background, var(--color-background-secondary));
+    color: var(--select-color, var(--color-text-primary));
+    box-shadow: var(--select-shadow, var(--shadow-popover));
+    font: inherit;
+  }
+
+  .native-select option {
+    padding: 10px 12px;
+    border-radius: calc(var(--select-radius, var(--radius-400)) - 4px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  .native-select option:checked {
+    background: var(--select-checked, var(--color-background-tertiary));
+    font-weight: 700;
+  }
+
+  .native-select option:is(:hover, :focus-visible) {
+    outline: 2px solid var(--select-option-focus, var(--select-focus, var(--color-border-primary)));
+    outline-offset: -2px;
+  }
+}

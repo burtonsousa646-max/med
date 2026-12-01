@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { Select } from '../ui'
 import { Check, Crop, ImagePlus } from 'lucide-react'
 import { analytics, type EventParams } from '../analytics'
 import { offerAssetError, offerAssetRules, offerCropRect, type OfferAssetKind } from '../../shared/offer-assets'
@@ -109,10 +110,10 @@ export function OfferAssetField({ kind, file, preview, onChange, track = false }
     {source && <section id={id + '-crop'} tabIndex={-1} className="offer-crop" aria-label={'Кадрирование: ' + rule.label}>
       <p>Выберите область изображения</p>
       <canvas ref={canvas} aria-label="Предпросмотр кадрирования"/>
-      {kind !== 'artwork' && <label>Формат кадра<select value={ratio} onChange={event => { setRatio(Number(event.target.value)); setZoom(1) }}>
+      {kind !== 'artwork' && <label><span id={id + '-crop-format'}>Формат кадра</span><Select className="offer-crop-select" aria-labelledby={id + '-crop-format'} value={ratio} onChange={event => { setRatio(Number(event.target.value)); setZoom(1) }}>
         <option value={source.image.naturalWidth / source.image.naturalHeight}>Исходный</option>
         <option value={1}>Квадрат 1:1</option>{kind === 'photo' && <><option value={1.5}>Фото 3:2</option><option value={2}>Баннер 2:1</option></>}
-      </select></label>}
+      </Select></label>}
       <label>Масштаб <output>{Math.round(zoom * 100)}%</output><input type="range" min={1} max={3} step={.01} value={zoom} onChange={event => setZoom(Number(event.target.value))}/></label>
       <label>По горизонтали<input type="range" min={0} max={100} value={x} onChange={event => setX(Number(event.target.value))}/></label>
       <label>По вертикали<input type="range" min={0} max={100} value={y} onChange={event => setY(Number(event.target.value))}/></label>

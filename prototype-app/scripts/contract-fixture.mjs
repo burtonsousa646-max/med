@@ -12,7 +12,10 @@ export async function fillMissingContractFields(page) {
     'Корреспондентский счёт':'30101810000000000001',
   }
   const tax=page.getByRole('combobox',{name:'Система налогообложения'})
-  if(await tax.isVisible() && !await tax.inputValue())await tax.selectOption('УСН')
+  if(await tax.filter({hasText:/^Выберите режим$/}).isVisible()){
+    await tax.click()
+    await page.getByRole('option',{name:'УСН — Упрощённая система',exact:true}).click()
+  }
   for(const [name,value] of Object.entries(values)){
     const field=page.getByRole('textbox',{name,exact:true})
     if(await field.isVisible() && !await field.inputValue())await field.fill(value)

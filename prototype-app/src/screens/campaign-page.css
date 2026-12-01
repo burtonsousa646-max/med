@@ -19,7 +19,7 @@
 .campaign-demo.campaign-page .v3-dialog__scene { animation: none; }
 .campaign-demo.campaign-page .v3-dialog__actions { position: sticky; bottom: 0; z-index: 5; flex-wrap: wrap; padding: 16px 32px max(16px, env(safe-area-inset-bottom)); }
 .campaign-page .v3-dialog__actions .bl-btn { min-height: 48px; }
-.campaign-page :is(input,textarea,select) { scroll-margin-block-end: 104px; }
+.campaign-page :is(input,textarea,select,.bl-select-trigger) { scroll-margin-block-end: 104px; }
 .campaign-demo.campaign-page .campaign-offer-editor { gap: 32px; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 .campaign-email { max-width: 420px; }
 .campaign-email > button { justify-self: start; min-height: 44px; }
@@ -46,7 +46,7 @@
 }
 @media (max-height: 480px) {
   .campaign-demo.campaign-page .v3-dialog__actions { position: static; }
-  .campaign-page :is(input,textarea,select) { scroll-margin-block-end: 16px; }
+  .campaign-page :is(input,textarea,select,.bl-select-trigger) { scroll-margin-block-end: 16px; }
 }
 
 .campaign-page .campaign-simple-grid { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,.9fr); gap: clamp(20px,4vw,48px); align-items: start; }

@@ -6,6 +6,7 @@
 <title>МЁД: прототип кабинета</title>
 <link rel="stylesheet" href="../design-system/tokens.css">
 <link rel="stylesheet" href="../design-system/components.css">
+<link rel="stylesheet" href="../design-system/native-select.css">
 <style>
   /* Только раскладка прототипа. Цвета, шрифты, формы — из дизайн-системы. */
   .wrap { padding-bottom: 120px; }
@@ -587,7 +588,7 @@ function specialTab() {
     <div><h2 class="bl-h2">спецпроект с менеджером</h2><p class="bl-body bl-secondary" style="margin-top:8px">Для любого бизнеса. Одна форма, остальное обсудим голосом.</p></div>
     <div class="bl-field"><span class="bl-field__label">что хотите</span><div class="bl-row">${types.map(([v, l]) => `<button class="bl-chip ${S.special.type === v ? 'is-active' : ''}" aria-pressed="${S.special.type === v}" data-set="special.type" data-v="${v}">${l}</button>`).join('')}</div></div>
     <label class="bl-field"><span class="bl-field__label">задача</span><textarea class="bl-input" rows="4" data-model="special.task" data-live placeholder="Например: открываем третью точку на Таганке, хотим, чтобы о ней узнал район">${esc(S.special.task)}</textarea></label>
-    <label class="bl-field"><span class="bl-field__label">бюджет</span><select class="bl-select" data-model="special.budget">${['до 300 000 ₽', '300 000 – 1 млн ₽', '1–5 млн ₽', 'больше 5 млн ₽'].map(o => `<option ${S.special.budget === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
+    <label class="bl-field"><span class="bl-field__label">бюджет</span><select class="bl-select native-select" data-model="special.budget">${['до 300 000 ₽', '300 000 – 1 млн ₽', '1–5 млн ₽', 'больше 5 млн ₽'].map(o => `<option ${S.special.budget === o ? 'selected' : ''}>${o}</option>`).join('')}</select></label>
     <p class="bl-caption">Контакт: ${CO.signer}, [+7 916 000-00-00] — из профиля компании</p>
     <div><button class="bl-btn bl-btn--primary bl-btn--l" data-act="specialSend">отправить заявку</button></div>
   </section>`;

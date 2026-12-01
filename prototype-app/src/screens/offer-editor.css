@@ -23,8 +23,8 @@
 .offer-tone-picker .cr--light { --cr-bg: var(--color-static-yellow-300); --cr-fg: var(--color-static-grey-800); }
 .offer-tone-picker button:disabled { opacity: .5; cursor: default; }
 .offer-crop label { display: grid; gap: 8px; min-width: 0; font-size: 12px; line-height: 16px; }
-.offer-crop select { min-height: 44px; width: 100%; max-width: 100%; padding: 8px; border: 1px solid var(--color-border-secondary); border-radius: 8px; font: inherit; background: var(--color-static-white); color: var(--color-text-primary); }
-.offer-crop :is(input,select):focus-visible { outline: 2px solid var(--color-static-violet-600); outline-offset: 2px; }
+.offer-crop .offer-crop-select { min-height: 44px; padding-block: 8px; border-color: var(--color-border-secondary); border-radius: 8px; background: var(--color-static-white); }
+.offer-crop :is(input,.offer-crop-select):focus-visible { outline: 2px solid var(--color-static-violet-600); outline-offset: 2px; }
 .offer-editor-hint { margin: 0; padding: 12px 16px 0; font-size: 12px; line-height: 16px; color: var(--v3-muted); }
 .offer-artwork-upload { padding: 16px; }
 .offer-artwork-empty { display: grid; place-items: center; align-content: center; min-height: 240px; padding: 24px; background: var(--color-static-grey-25); color: var(--v3-ink); text-align: center; }

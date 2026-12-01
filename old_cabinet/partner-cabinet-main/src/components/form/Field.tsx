@@ -29,8 +29,9 @@ function FieldWrapper({
   )
 }
 
-const inputBase =
-  'h-11 w-full rounded-bee-md border bg-bee-bg-secondary px-3.5 text-body-sm text-bee-content-primary placeholder:text-bee-content-tertiary focus:outline-none focus:ring-2 focus:ring-bee-brand-tertiary disabled:cursor-not-allowed disabled:bg-bee-el-disabled'
+const fieldBase =
+  'h-11 w-full rounded-bee-md border bg-bee-bg-secondary px-3.5 text-body-sm text-bee-content-primary disabled:cursor-not-allowed disabled:bg-bee-el-disabled'
+const inputBase = `${fieldBase} placeholder:text-bee-content-tertiary focus:outline-none focus:ring-2 focus:ring-bee-brand-tertiary`
 
 interface CommonProps {
   label: string
@@ -94,7 +95,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(
           ref={ref}
           id={fieldId}
           aria-invalid={!!error}
-          className={clsx(inputBase, error ? 'border-bee-error-primary' : 'border-bee-border-secondary', className)}
+          className={clsx(fieldBase, 'cabinet-select', error ? 'border-bee-error-primary' : 'border-bee-border-secondary', className)}
           {...rest}
         >
           {options.map((opt) => (

@@ -864,10 +864,10 @@ mark.stop { background: var(--color-background-error); color: var(--color-text-p
 /* V2 usability refinements: preserve the visual system, enlarge interaction areas. */
 .v2-skip-link { position: fixed; left: 16px; top: -100px; z-index: 100; padding: 12px 20px; border-radius: var(--radius-circle); color: var(--color-text-primary); background: var(--color-brand-primary); }
 .v2-skip-link:focus { top: 12px; }
-.v2-mobile-nav { display: none; position: relative; }
+.v2-mobile-nav { display: none; }
 .v2-mobile-nav summary { list-style: none; cursor: pointer; }
 .v2-mobile-nav summary::-webkit-details-marker { display: none; }
-.v2-mobile-nav > div { position: absolute; right: 0; top: calc(100% + 8px); width: min(280px, calc(100vw - 32px)); display: grid; gap: 4px; padding: 8px; border-radius: var(--radius-500); background: var(--color-background-secondary); box-shadow: var(--shadow-popover); }
+.v2-mobile-nav > div { position: absolute; inset-inline-end: var(--space-m); inset-block-start: 100%; width: min(280px, calc(100% - 2 * var(--space-m))); display: grid; gap: 4px; padding: 8px; border-radius: var(--radius-500); background: var(--color-background-secondary); box-shadow: var(--shadow-popover); }
 .v2-mobile-nav > div .bl-btn { justify-content: flex-start; }
 .v2 :is(.bl-chip, .v2-moment, .v2-go), .v2 button { min-height: 44px; }
 .v2 .footer a { display: inline-flex; align-items: center; min-height: 44px; }

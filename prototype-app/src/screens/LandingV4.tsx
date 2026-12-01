@@ -8,7 +8,7 @@ import { Brand } from '../ui'
 import { Creative, creativeOf } from '../creative'
 import { DEMO_AD } from '../mock'
 import { AppScreenshotPhone } from './AppScreenshotPhone'
-import { Hero, SketchMetrics, SURFACES as BASE_SURFACES, useHeaderCta } from './LandingV2'
+import { Hero, MobileLandingNav, SketchMetrics, SURFACES as BASE_SURFACES, useHeaderCta } from './LandingV2'
 import { HowGraphic } from './HowGraphics'
 import './landing-v3.css'
 import './landing-motion.css'
@@ -156,7 +156,7 @@ export default function LandingV4({ audience }: { audience?: ReactNode }) {
         <div className="bl-header__side"><Brand/></div>
         <nav className="bl-header__side bl-header__side--end" aria-label="Разделы лендинга">
           {NAV.map(([id, title]) => <button type="button" className="bl-hide-mobile bl-btn" key={id} onClick={() => navigate(id)}>{title}</button>)}
-          <details className="v2-mobile-nav" onKeyDown={event => { if (event.key === 'Escape') { event.currentTarget.removeAttribute('open'); event.currentTarget.querySelector('summary')?.focus() } }}><summary className="bl-btn">разделы</summary><div>{NAV.map(([id, title]) => <button key={id} type="button" className="bl-btn" onClick={event => { event.currentTarget.closest('details')?.removeAttribute('open'); navigate(id) }}>{title}</button>)}</div></details>
+          <MobileLandingNav sections={NAV} onSelect={navigate}/>
           {home && <Link to="/market/" className="bl-btn" onClick={() => analytics.event('market_link_click')}>витрина</Link>}
           {home && <Link to="/app/" className="bl-btn">войти</Link>}
           <StartCampaignLink className={`bl-btn ${showCta ? 'bl-btn--primary' : 'bl-btn--dark'}`}/>

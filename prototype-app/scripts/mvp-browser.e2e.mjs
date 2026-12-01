@@ -1122,6 +1122,15 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
     await staff.setViewportSize({width,height:844})
     assert.ok(await staff.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   }
+  const stageJump=staff.getByRole('combobox',{name:'Перейти к этапу'})
+  await stageJump.click()
+  await staff.getByRole('option',{name:/^Архив · \d+$/}).click()
+  assert.equal(await stageJump.textContent(),'Выберите этап')
+  await staff.waitForFunction(()=>{
+    const board=document.querySelector('.cb-lanes').getBoundingClientRect()
+    const archive=document.querySelector('[data-lane=archived]').getBoundingClientRect()
+    return archive.left>=board.left && archive.right<=board.right
+  })
   const boardSearch=staff.getByRole('searchbox',{name:'Поиск кампаний'})
   await boardSearch.fill('770708')
   await lane('Модерация').getByText('TEST2026').waitFor()
@@ -1418,11 +1427,16 @@ async function checkManualContract(browser,base,inbox) {
       await panel.getByLabel('ОГРН / ОГРНИП').fill(ogrn)
       if(!organization)assert.equal(await panel.getByLabel('Должность подписанта').evaluate(el=>el.required),false)
       const tax=panel.getByRole('combobox',{name:'Система налогообложения'})
-      assert.equal(await tax.locator('option[value="ПСН"]').count(),organization?0:1)
-      assert.equal(await tax.locator('option[value="НПД"]').count(),organization?0:1)
+      assert.equal(await panel.locator('.mvp-tax-system select:invalid').count(),1)
+      await tax.click()
+      const taxOptions=page.getByRole('listbox')
+      await taxOptions.getByRole('option',{name:'Другой вариант',exact:true}).waitFor()
+      assert.equal(await taxOptions.getByRole('option',{name:/^ПСН/}).count(),organization?0:1)
+      assert.equal(await taxOptions.getByRole('option',{name:/^НПД/}).count(),organization?0:1)
       const selectedTax=organization?'УСН':'УСН и ПСН'
-      if(!organization){
-        await tax.selectOption('other')
+      if(organization)await page.keyboard.press('Escape')
+      else{
+        await taxOptions.getByRole('option',{name:'Другой вариант',exact:true}).click()
         await panel.getByLabel('Укажите режим или сочетание режимов').fill(selectedTax)
       }
       await fillMissingContractFields(panel)

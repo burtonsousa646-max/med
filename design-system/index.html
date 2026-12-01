@@ -7,6 +7,7 @@
 <title>Дизайн-система МЁД</title>
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="components.css">
+<link rel="stylesheet" href="native-select.css">
 <style>
   /* Разметка самой витрины, к системе не относится */
   .ds { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--space-3xl); max-width: 1440px; margin: 0 auto; padding: var(--space-l) var(--page-side) 120px; }
@@ -195,7 +196,7 @@
       <div class="demo" style="align-items: flex-start; gap: 24px">
         <label class="bl-field" style="flex: 1 1 240px"><span class="bl-field__label">ИНН или сайт</span><input class="bl-input" placeholder="mycoffee.ru"></label>
         <label class="bl-field is-error" style="flex: 1 1 240px"><span class="bl-field__label">телефон</span><input class="bl-input" value="+7 900 12"><span class="bl-field__caption">номер введён не полностью</span></label>
-        <label class="bl-field" style="flex: 1 1 240px"><span class="bl-field__label">способ оплаты</span><select class="bl-select"><option>СБП для бизнеса</option><option>бизнес-карта</option><option>счёт-оферта</option></select></label>
+        <label class="bl-field" style="flex: 1 1 240px"><span class="bl-field__label">способ оплаты</span><select class="bl-select native-select"><option>СБП для бизнеса</option><option>бизнес-карта</option><option>счёт-оферта</option></select></label>
       </div>
       <h3 class="ds-sub">поиск и поле-подчёркивание</h3>
       <div class="demo" style="gap: 32px; align-items: flex-end">

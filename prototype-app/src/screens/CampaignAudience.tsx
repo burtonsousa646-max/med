@@ -1,4 +1,5 @@
 import { useId, type ReactNode, type Ref } from 'react'
+import { Select } from '../ui'
 import { Building2, Check, ChevronDown, Globe2, MapPin, Mic, SlidersHorizontal, Square, Users } from 'lucide-react'
 import { motion, useReducedMotion } from 'motion/react'
 import { Field } from './CampaignField'
@@ -25,9 +26,9 @@ export function AudienceSetup({ quick, groups, values, onChange, city, onCityCha
     <div className="campaign-audience-settings">
       <fieldset className="audience-geography" disabled={disabled}>
         {quick ? <>
-          <label className="bl-field"><span>Откуда приходят ваши клиенты?</span>
-            <select className="bl-input" value={values[0]} onChange={e => select(0, Number(e.target.value))}>{geo.map((area, index) =>
-              <option key={area.title} value={index} disabled={online && index === 0}>{area.title}</option>)}</select>
+          <label className="bl-field"><span id={id + '-geo-label'}>Откуда приходят ваши клиенты?</span>
+            <Select aria-labelledby={id + '-geo-label'} value={values[0]} onChange={e => select(0, Number(e.target.value))}>{geo.map((area, index) =>
+              <option key={area.title} value={index} disabled={online && index === 0}>{area.title}</option>)}</Select>
           </label><p>{geo[values[0]].detail}</p>
         </> : <><legend>Где искать клиентов?</legend>
         <p>Выберите, где показывать предложение</p>

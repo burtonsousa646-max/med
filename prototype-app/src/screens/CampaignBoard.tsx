@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import { Select } from '../ui'
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { ArrowLeftRight, Check, Columns3, GripVertical, List, RefreshCw, Search } from 'lucide-react'
@@ -83,11 +84,11 @@ export function CampaignBoard({email,onExpired}:{email:string;onExpired:()=>void
     {view==='board' && board.isError && !expired && <div className="bl-notice staff-retry" role="alert">Не удалось загрузить кампании. <button type="button" className="bl-btn bl-btn--s" disabled={board.isFetching} onClick={()=>void board.refetch()}>Повторить</button></div>}
     {view==='board' && board.isPending && <p role="status">Загружаем кампании…</p>}
     {view==='board' && board.data && <div className="cb-board-tools">
-      <label className="cb-stage-jump">К этапу <select aria-label="Перейти к этапу" className="bl-select" value="" onChange={e=>{
+      <label className="cb-stage-jump">К этапу <Select className="cb-stage-select" aria-label="Перейти к этапу" value="" onChange={e=>{
         const container=lanes.current
         const column=container?.querySelector<HTMLElement>('[data-lane="'+e.target.value+'"]')
         if(column&&container)container.scrollLeft+=column.getBoundingClientRect().left-container.getBoundingClientRect().left
-      }}><option value="" disabled>Выберите этап</option>{campaignStages.map(stage=><option key={stage} value={stage}>{campaignLabels[stage]} · {cards.filter(c=>c.status===stage).length}</option>)}</select></label>
+      }}><option value="" disabled>Выберите этап</option>{campaignStages.map(stage=><option key={stage} value={stage}>{campaignLabels[stage]} · {cards.filter(c=>c.status===stage).length}</option>)}</Select></label>
       {search.trim() && <div className="cb-search-feedback"><span role="status">Найдено · {cards.length}</span>
         <button className="bl-btn bl-btn--s" type="button" onClick={()=>setParams(params,{replace:true,preventScrollReset:true,state:{...location.state,cabinetSearch:''}})}>Очистить поиск</button></div>}
     </div>}

@@ -139,3 +139,51 @@ body {
 * {
   box-sizing: border-box;
 }
+
+
+.cabinet-select:not(:disabled) {
+  cursor: pointer;
+}
+
+.cabinet-select:focus-visible,
+.role-picker button:focus-visible {
+  outline: 2px solid var(--color-bee-brand-tertiary);
+  outline-offset: 2px;
+}
+
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .cabinet-select, .cabinet-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .cabinet-select::picker(select) {
+    margin-block: 6px;
+    padding: 4px;
+    border: 1px solid var(--color-bee-border-secondary);
+    border-radius: var(--radius-bee-md);
+    background: var(--color-bee-bg-secondary);
+    color: var(--color-bee-content-primary);
+    box-shadow: var(--shadow-xl);
+    font: inherit;
+  }
+
+  .cabinet-select option {
+    padding: 8px 10px;
+    border-radius: var(--radius-bee-sm);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .cabinet-select option:not(:disabled) {
+    cursor: pointer;
+  }
+
+  .cabinet-select option:checked {
+    background: var(--color-bee-surface-yellow);
+  }
+
+  .cabinet-select option:is(:hover, :focus-visible):not(:disabled) {
+    outline: 2px solid var(--color-bee-brand-tertiary);
+    outline-offset: -2px;
+  }
+}

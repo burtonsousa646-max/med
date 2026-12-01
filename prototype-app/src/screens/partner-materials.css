@@ -1,6 +1,5 @@
 .poster-source { display: flex; align-items: center; gap: 16px; padding: 17px 22px; margin: 0; }
 .poster-source label { display: grid; gap: 5px; width: min(100%, 560px); min-width: 0; }
-.poster-source select { width: 100%; text-overflow: ellipsis; }
 .poster-workspace { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(285px, .85fr); align-items: start; gap: 16px; }
 .poster-proof { min-width: 0; padding: 0; overflow: hidden; position: sticky; top: 16px; }
 .poster-proof-head, .poster-download { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 16px 20px; }

@@ -199,7 +199,6 @@
 .mvp-requisite-link:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 .mvp-requisites-actions:has(.mvp-requisite-link) { column-gap: var(--space-m); }
 .mvp-tax-system { display: grid; align-content: start; gap: var(--space-s); min-width: 0; }
-.mvp-tax-system select { width: 100%; min-width: 0; }
 .mvp-requisites-file span { min-width: 0; overflow-wrap: anywhere; }
 @media (max-width: 600px) {
   .mvp-requisites-extra > div { grid-template-columns: 1fr; gap: 0; }

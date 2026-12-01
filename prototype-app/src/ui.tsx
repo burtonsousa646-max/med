@@ -5,6 +5,8 @@ import { Check as CheckIcon, X } from 'lucide-react'
 import { platformName } from '../shared/brand'
 import logoUrl from '../../design-system/assets/beeline-logo.svg'
 import { $api, act, queryClient, useCampaigns, useCatalog, useCompany, type S } from './api'
+import { Select } from './Select'
+export { Select }
 
 /* ───────── бренд и шапка сценария ───────── */
 export function Brand({ to = '/', onClick }: { to?: string; onClick?: MouseEventHandler<HTMLAnchorElement> }) {
@@ -278,7 +280,7 @@ function DemoMap({ close }: { close: () => void }) {
       <hr className="bl-divider" />
       {last && (
         <label className="bl-field"><span className="bl-field__label">тип оффера последней кампании</span>
-          <select className="bl-select" value={last.type} onChange={e => patchC.mutate({ params: { path: { id: last.id } }, body: { type: e.target.value as S['OfferType'] } })}>{cat.offerTypes.map(t => <option key={t.id} value={t.id}>{t.t}</option>)}</select>
+          <Select aria-label="тип оффера последней кампании" value={last.type} onChange={e => patchC.mutate({ params: { path: { id: last.id } }, body: { type: e.target.value as S['OfferType'] } })}>{cat.offerTypes.map(t => <option key={t.id} value={t.id}>{t.t}</option>)}</Select>
         </label>
       )}
       <div className="bl-row" style={{ justifyContent: 'space-between' }}>

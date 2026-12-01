@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
+import { Select } from '../ui'
 import {useInfiniteQuery, useQuery} from '@tanstack/react-query'
 import {useSearchParams} from 'react-router'
 import {Download, ImagePlus, Layers2} from 'lucide-react'
@@ -211,12 +212,12 @@ export default function PartnerMaterials() {
     <div className="page-title staff-page-title"><h1 className="bl-display-l">Офлайн-материалы</h1></div>
     <div className="poster-source bl-section">
       <Layers2 size={23} aria-hidden="true"/><label><span className="bl-field__label">Кампания для постера</span>
-      <select className="bl-input" value={manual ? 'new' : selected} onChange={e=>setParams({campaign:e.target.value},{replace:true})}>
+      <Select aria-label="Кампания для постера" value={manual ? 'new' : selected} onChange={e=>setParams({campaign:e.target.value},{replace:true})}>
         {!selected && !manual && <option value="">Выберите кампанию</option>}
         {selected && !manual && !items.some(i=>i.id===selected) && <option value={selected}>{detail.data?.headline || 'Выбранная кампания'}</option>}
         {items.map(item=><option key={item.id} value={item.id}>{[item.title,item.code].filter(Boolean).join(' · ')}</option>)}
         <option value="new">Создать без кампании</option>
-      </select></label>
+      </Select></label>
       {list.hasNextPage && <button className="bl-btn bl-btn--s" disabled={list.isFetchingNextPage} onClick={()=>void list.fetchNextPage()}>Ещё кампании</button>}
     </div>
     {list.isSuccess && !items.length && <p className="crm-muted" role="status">Кампаний для постера пока нет. Заполните предложение вручную в редакторе ниже.</p>}

@@ -1,5 +1,6 @@
 import { type PartnerDetails, partnerFields } from './partner-details.ts'
 import { validPromoCompany, validPromoLogo, type Promo } from './mvp-promo.ts'
+import { maxCreativeDescription } from './offer-image.ts'
 
 export const setupSteps = ['Оффер', 'Аудитория', 'Договор'] as const
 export const contractMailbox = 'beepartners@beeline.ru'
@@ -20,7 +21,7 @@ export type ContractInput = {
 export const importFields=['brandName','activity','cond','off','code'] as const
 type ImportValues=Partial<Pick<Promo,typeof importFields[number]>>
 export type ImportedSource={website:string; values:ImportValues}
-export type PartnerDraft = {contractInput?:ContractInput; imported?:ImportedSource; promo:Promo; step:number; adReviewed:boolean; audienceReviewed:boolean; sourceReady:boolean}
+export type PartnerDraft = {contractInput?:ContractInput; imported?:ImportedSource; creativeSource?:string; promo:Promo; step:number; adReviewed:boolean; audienceReviewed:boolean; sourceReady:boolean}
 export type SavedPartnerDraft = {data:PartnerDraft; version:number; updatedAt:number}
 export type DraftSummary = {id:string; code:string; title:string; step:number; updatedAt:number}
 
@@ -29,6 +30,7 @@ export function validPartnerDraft(data:Partial<PartnerDraft> | null):data is Par
   if (!p || typeof p!=='object' || ![1,2,3].includes(data.step!) ||
       [data.adReviewed,data.audienceReviewed,data.sourceReady].some(flag=>typeof flag!=='boolean')) return false
   const contract=data.contractInput
+  if(data.creativeSource!==undefined && (typeof data.creativeSource!=='string' || data.creativeSource.length>maxCreativeDescription))return false
   if(data.imported && (typeof data.imported.website!=='string' || data.imported.website.length>250 ||
       !data.imported.values || typeof data.imported.values!=='object' ||
       !Object.entries(data.imported.values).every(([k,v])=>importFields.some(field=>field===k)&&typeof v==='string'&&v.length<=100))) return false
@@ -57,7 +59,8 @@ export function validPartnerDraft(data:Partial<PartnerDraft> | null):data is Par
     && validPromoLogo(p.logo)
     && (!p.addresses || Array.isArray(p.addresses) && p.addresses.length<=10 && p.addresses.every(a=>typeof a==='string' && a.length<=200))
     && [p.area,p.city,p.wishes,p.gender,p.age,p.income,p.moment].every(v=>v===undefined || typeof v==='string')
-    && (p.photo===undefined || typeof p.photo?.name==='string' && typeof p.photo?.src==='string' && /^data:image\/(webp|png);base64,/i.test(p.photo.src))
+    && (p.photo===undefined || typeof p.photo?.name==='string' && typeof p.photo?.src==='string' && /^data:image\/(webp|png);base64,/i.test(p.photo.src)
+      && (p.photo.variant===undefined || Number.isSafeInteger(p.photo.variant) && p.photo.variant>=0 && p.photo.variant<1_000_000))
 }
 
 export function mergeSource(promo:Promo, fields:ImportValues, website?:string, previous?:ImportedSource) {

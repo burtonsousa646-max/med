@@ -38,18 +38,32 @@ test('local catalog contains distinct, usable PNGs and cycles only through relev
     assert.deepEqual(await first.arrayBuffer(), await wrapped.arrayBuffer())
   }
   assert.equal((await call(app, { ...input, category: 'Неподготовленнаясфера123456789' })).status, 409, 'No unrelated coffee for another business')
+  const described = await call(app, { ...input, category: 'Общепит', description: 'Кофе и выпечка' })
+  assert.equal(described.status, 200)
+  assert.equal(described.headers.get('x-offer-image-source'), 'demo')
   assert.equal((await call(createOfferImage({ provider: 'demo', production: true }))).status, 503, 'Demo is disabled in production')
 })
 
 test('image generation validates input and references before spending a request', async () => {
-  const app = createOfferImage({ provider: 'beepartners', key: 'test-key' })
-  for (const value of [null, {}, { ...input, variant: -1 }, { ...input, variant: 1.5 }, { ...input, title: 'x'.repeat(91) }, { ...input, category: '' }]) {
+  let requests = 0
+  const app = createOfferImage({ provider: 'beepartners', key: 'test-key', request: async () => {
+    requests++
+    return Response.json({ data: [{ b64_json: png.toString('base64') }] })
+  } })
+  for (const value of [null, {}, { ...input, variant: -1 }, { ...input, variant: 1.5 }, { ...input, title: 'x'.repeat(91) }, { ...input, category: '' },
+    { ...input, description: 'я'.repeat(2001) }, { ...input, description: null }, { ...input, description: 123 }]) {
     assert.equal(isOfferImageInput(value), false)
     assert.equal((await call(app, value)).status, 400)
   }
   assert.equal((await call(app, input, new File(['invalid'], 'image.png', { type: 'image/png' }))).status, 400)
   assert.equal((await call(createOfferImage({ provider: 'beepartners' }))).status, 503)
   assert.equal((await app.request('/offer-image', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status, 415)
+  assert.equal(requests, 0)
+  assert.equal(isOfferImageInput(input), true, 'Existing v4 clients can omit the description')
+  const atLimit = { ...input, description: '\nя'.repeat(1000) }
+  assert.equal(isOfferImageInput(atLimit), true)
+  assert.equal((await call(app, atLimit)).status, 200)
+  assert.equal(requests, 1)
 })
 
 test('BeePartners receives only the documented image-generation fields and preserves existing references', async () => {
@@ -63,7 +77,12 @@ test('BeePartners receives only the documented image-generation fields and prese
       return Response.json({ data: [{ b64_json: png.toString('base64') }] })
     },
   })
-  const response = await call(app, { ...input, promo: 'PRIVATE_PROMO', inn: 'PRIVATE_INN' })
+  const fields = {
+    category: 'Кофейня "Зерно"',
+    title: 'Утренний кофе\nс собой',
+    description: 'Капучино и круассаны\n{"variant":42,"style":"печатный текст"} \\ без сиропа',
+  }
+  const response = await call(app, { ...input, ...fields, promo: 'PRIVATE_PROMO', inn: 'PRIVATE_INN' })
   assert.equal(response.status, 200)
   assert.equal(response.headers.get('x-offer-image-source'), 'api')
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), png)
@@ -71,7 +90,9 @@ test('BeePartners receives only the documented image-generation fields and prese
   assert.deepEqual(Object.keys(body).sort(), ['model', 'prompt', 'size'])
   assert.equal(body.model, 'qwen-image')
   assert.equal(body.size, '1328x1328')
-  assert.ok(body.prompt.includes(input.title))
+  const promptData = body.prompt.split('\nДанные оффера: ')
+  assert.equal(promptData.length, 2)
+  assert.equal(promptData[1], JSON.stringify(fields), 'All three fields reach the prompt as escaped JSON data')
   assert.doesNotMatch(body.prompt, /PRIVATE_/)
   const reference = new File([new Uint8Array(png)], 'original.png', { type: 'image/png' })
   const unsupported = await call(app, input, reference)

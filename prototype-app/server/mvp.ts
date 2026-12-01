@@ -6,6 +6,7 @@ import { campaignSite } from './campaign-site.ts'
 import { siteSearch } from './site-search.ts'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { offerAi } from './offer-ai.ts'
+import { offerImage } from './offer-image.ts'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
@@ -52,7 +53,7 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
   app.use('*', async (c, next) => {
     c.header('Cache-Control', 'private, no-store')
     c.header('X-Content-Type-Options', 'nosniff')
-    if (c.req.method === 'POST' && c.req.header('Content-Type')?.split(';')[0] !== 'application/json') {
+    if (c.req.method === 'POST' && !c.req.path.endsWith('/offer-image') && c.req.header('Content-Type')?.split(';')[0] !== 'application/json') {
       return c.json({ message: 'Ожидается JSON' }, 415)
     }
     await next()
@@ -180,6 +181,10 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
   })
   // Verified partners prepare their offer before identifying the company in the contract step.
   app.route('/',offerAi)
+  // Multipart requests can originate from a plain HTML form. Require the cabinet's account header.
+  app.use('/offer-image', async (c,next) => c.req.header('X-Mvp-Account') === c.var.session.email
+    ? next() : c.json({message:'Обновите кабинет и повторите генерацию'}, 409))
+  app.route('/',offerImage)
   // Both intake paths verify the submitter's email. Limit print assets to the active company.
   const posterOwner = "lower(json_extract(s.data,'$.email'))=? and json_extract(s.data,'$.business.inn')=?"
   const posterList = db.prepare(`select s.id, json_extract(s.data,'$.offer.title') title, json_extract(s.data,'$.offer.promo') code

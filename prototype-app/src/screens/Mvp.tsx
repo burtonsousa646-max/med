@@ -12,6 +12,7 @@ import { OfferSurfaces } from './OfferSurfaces'
 import { MarketCardPreview, summaryFor } from './BenefitCard'
 import { OfferTermsDialog } from './OfferTermsDialog'
 import { promoMarketCard } from '../../shared/campaign-market'
+import { maxCreativeDescription } from '../../shared/offer-image'
 import type { OfferAiInput, OfferAiResponse } from '../../shared/offer-ai'
 import { emptyOffer } from '../../shared/campaign-offer'
 import { MvpAudience, OfferLocations } from './MvpAudience'
@@ -243,6 +244,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
   const [editingBrand,setEditingBrand]=useState(false),[brandMessage,setBrandMessage]=useState('')
   const [offerText,setOfferText]=useState('')
   const [imported,setImported]=useState(draft.imported)
+  const [creativeSource,setCreativeSource]=useState(draft.creativeSource)
   const [searchLink,setSearchLink]=useState('')
   const [preview,setPreview]=useState(false),[validationRequested,setValidationRequested]=useState(false)
   const siteRequest=useRef<AbortController|null>(null)
@@ -256,7 +258,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
   const [sendError, setSendError] = useState('')
   const [sending, setSending] = useState(false), pending = useRef(false)
   const attempted=useRef(false)
-  const data=useMemo(()=>({promo:p,step,adReviewed,audienceReviewed,sourceReady,contractInput,imported}),[p,step,adReviewed,audienceReviewed,sourceReady,contractInput,imported])
+  const data=useMemo(()=>({promo:p,step,adReviewed,audienceReviewed,sourceReady,contractInput,imported,creativeSource}),[p,step,adReviewed,audienceReviewed,sourceReady,contractInput,imported,creativeSource])
   const save=useDraftSave(session.email,id,data,remote)
   useEffect(()=>{analytics.view('/app/campaigns/new')},[])
   useEffect(()=>{
@@ -271,11 +273,12 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     setSiteMessage(message)
     requestAnimationFrame(()=>document.getElementById('promo-brand-heading')?.focus())
   }
-  function applySource(fields:Partial<Promo>,website?:string,message='') {
+  function applySource(fields:Partial<Promo>,website?:string,message='',description='') {
     const next=mergeSource(p,fields,website,imported)
     if(website && (!p.logo || p.logo.website))next.promo.logo=fields.logo || (p.logo?.website===website ? p.logo : undefined)
     setP(next.promo)
     setImported(next.imported)
+    setCreativeSource(description.trim().replace(/\s+/g,' ').slice(0,maxCreativeDescription) || undefined)
     openOfferEditor(message)
   }
   async function readWebsite(onlyBrand=false) {
@@ -293,6 +296,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
         const site=info.profile
         if(ctrl.signal.aborted)return
         const fields=siteOfferFields(site)
+        const description=['offerText' in site ? site.offerText : '',site.description,site.subject].filter(Boolean).join(' ')
         const company=companyFromPage(page,site.subject,site.description,site.name===site.subject?'':site.name)
         let logo:Promo['logo']
         if(!p.logo || p.logo.website){
@@ -310,9 +314,10 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
           if(onlyBrand){
             setP(current=>normalizeBusinessWebsite(current.site)!==website?current:{...current,brandName:current.brandName||company.brandName,
               activity:current.activity||company.activity,logo:current.logo&&!current.logo.website?current.logo:logo||current.logo})
+            if(!p.activity?.trim() && company.activity && description)setCreativeSource(current=>current || description.trim().slice(0,maxCreativeDescription))
             report(logo?'Логотип получен с сайта.':'Данные сайта проверены.')
-          }else if(fields.code||fields.off)applySource({...fields,...company,logo},website)
-          else applySource({...company,logo},website,'С сайта загружены данные компании.')
+          }else if(fields.code||fields.off)applySource({...fields,...company,logo},website,'',description)
+          else applySource({...company,logo},website,'С сайта загружены данные компании.',description)
           return
         }
       } catch(error) {
@@ -338,8 +343,17 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
       report(reason)
     } finally {if(!ctrl.signal.aborted)setSiteBusy(false)}
   }
-  const set = (k: keyof Promo, num?: boolean) => (e: { target: { value: string } }) =>
+  const set = (k: keyof Promo, num?: boolean) => (e: { target: { value: string } }) => {
+    if(k==='activity' || k==='cond' || k==='site')setCreativeSource(undefined)
     setP({ ...p, [k]: num ? e.target.value.replace(/\D/g, '') : k === 'code' ? e.target.value.toUpperCase().replace(/\s/g, '') : e.target.value })
+  }
+  const description=[...new Set([p.activity?.trim(), p.cond.trim(), creativeSource].filter(Boolean))].join('\n').slice(0,maxCreativeDescription)
+  const creativeCategory=p.activity?.trim() || session.profile?.category?.trim() || ''
+  const creativeTitle=p.cond.trim() || p.activity?.trim() || creativeSource || ''
+  const creativeBrief=description.length>=3 ? {
+    description, category:creativeCategory.length>=3 ? creativeCategory.slice(0,100) : 'Товары и услуги',
+    title:(creativeTitle.length>=5 ? creativeTitle : 'Предложение: '+creativeTitle).slice(0,90),
+  } : null
   const hasBrand=!!(p.brandName?.trim() || p.activity?.trim() || p.logo)
   const brandDescription=p.activity && p.activity===imported?.values.activity ? siteActivityExcerpt(p.activity,true) : p.activity?.trim()
   const advertiser=record?.company || ''
@@ -428,7 +442,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
           <button type="button" className="bl-btn" disabled={siteBusy} onClick={()=>openOfferEditor('')}>Заполнить вручную</button></div>
         </form>
         <details className="mvp-source-text"><summary>Вставить текст предложения</summary>
-          <form className="bl-stack" onSubmit={e=>{e.preventDefault();if(!siteBusy&&offerText.trim())applySource(siteOfferFields({name:'',subject:offerText.trim().replace(/\s+/g,' '),description:''}))}}>
+          <form className="bl-stack" onSubmit={e=>{e.preventDefault();if(!siteBusy&&offerText.trim())applySource(siteOfferFields({name:'',subject:offerText.trim().replace(/\s+/g,' '),description:''}),undefined,'',offerText)}}>
             <Field label="Текст со страницы"><textarea className="bl-input" rows={3} maxLength={6000} value={offerText} onChange={e=>setOfferText(e.target.value)} placeholder="Скопируйте условия акции вместе со скидкой и промокодом, если они указаны."/></Field>
             <div><button className="bl-btn" type="submit" disabled={siteBusy||!offerText.trim()}>Заполнить из текста</button></div>
           </form>
@@ -469,7 +483,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
             </div>
           </section>
           <section className="bl-section mvp-sheet">
-            <fieldset className="mvp-group">
+            <fieldset className="mvp-group" disabled={uploading||siteBusy}>
               <legend className="bl-h4">предложение для клиента</legend>
               <div className="mvp-terms">
                 <Field label="промокод" hint="От 4 до 20 букв и цифр без пробелов" err={validationRequested?err.code:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.code} id="promo-code" placeholder="Например, START15" value={p.code} onChange={set('code')} maxLength={20} /></Field>
@@ -493,7 +507,8 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
           <section className="bl-section mvp-sheet">
             <fieldset className="mvp-group">
               <legend className="bl-h4">Фото для карточки</legend>
-              <MvpPhoto photo={p.photo} busy={uploading} onBusy={setUploading} onChange={photo => setP(current => ({ ...current, photo, design: 'plain' }))}/>
+              <MvpPhoto photo={p.photo} creative={{account:session.email,brief:creativeBrief}} busy={uploading||siteBusy} onBusy={setUploading}
+                onChange={photo => setP(current => ({ ...current, photo, usePhoto:!!photo, design:'plain' }))}/>
             </fieldset>
           </section>
           <OfferLocations value={p} showErrors={validationRequested} onChange={patch=>setP(current=>({...current,...patch}))}/>

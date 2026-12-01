@@ -1,4 +1,6 @@
 import { validPartnerDraft } from '../../shared/partner-campaign-draft'
+import creativeCatalog from '../../public/img/offer-variants/catalog.json'
+import { demoOfferVariant, type OfferImageInput } from '../../shared/offer-image'
 import {demoContract,demoContracts,storeDemoContract,prepareDemoContract} from './demo-contract'
 import type { Notifications } from './CampaignNotifications'
 import { campaignLabels, dashboardSearchParams, dashboardFilter, dashboardPageSize, moscowDay, periodStart, reportPeriod, type MarketAction, type MarketResponseReport, type DashboardOverview, type DashboardGroup, type DashboardRow } from '../../shared/cabinet-dashboard'
@@ -454,4 +456,12 @@ export function mockMarketRequest(path:string,body?:object) {
   if (selecting) localStorage.setItem(chosen,'1')
   const selectionCount = (offer.selectionCount ?? 0) + Number(localStorage.getItem(chosen)==='1')
   return selecting ? {selectionCount} : {...offer,selectionCount}
+}
+export async function demoCreativeImage(input: OfferImageInput, signal: AbortSignal) {
+  const filename = demoOfferVariant(creativeCatalog, input)
+  if (!filename) throw new Error('В демо есть примеры для кофеен. Для этого предложения загрузите своё фото.')
+  const response = await fetch(import.meta.env.BASE_URL + 'img/offer-variants/' + filename, {signal})
+  if (!response.ok) throw new Error('Не удалось открыть демо-изображение. Попробуйте ещё раз.')
+  const blob = await response.blob()
+  return {file:new File([blob], 'креатив-' + (input.variant + 1) + '.png', {type:blob.type}), demo:true}
 }

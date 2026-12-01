@@ -5,7 +5,7 @@ import type { SiteCompany } from './site-company.ts'
 
 export type Profile = { inn: string; company: string; addr: string; category?:string; website?: string }
 export type MvpSession = { hasDrafts?:boolean; role?: 'staff' | 'admin'; email: string; profile: Profile | null }
-export type PromoPhoto = { name: string; src: string }
+export type PromoPhoto = { name: string; src: string; variant?: number }
 export type PromoLogo = PromoPhoto & {website?:string}
 export type Promo = MvpTargeting & SiteCompany & { code: string; off: string; cond: string; site: string; till: string; fee?: string; check?: string; via?: string; design?: string; photo?: PromoPhoto; logo?:PromoLogo; usePhoto?: boolean }
 export type PartnerCampaignStatus = import('../src/api.gen.ts').components['schemas']['PartnerCampaignStatus']

@@ -56,7 +56,7 @@ export async function requestOfferAi(input: OfferAiInput, signal: AbortSignal): 
   return data
 }
 
-export async function requestOfferImage(input: OfferImageInput, reference: File | null, signal: AbortSignal) {
+export async function requestOfferImage(input: OfferImageInput, reference: File | null, signal: AbortSignal, account?: string) {
   const form = new FormData()
   form.set('input', JSON.stringify(input))
   if (reference) {
@@ -74,7 +74,10 @@ export async function requestOfferImage(input: OfferImageInput, reference: File 
   }
   signal.throwIfAborted()
   const base = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')
-  const response = await fetch(base + '/v4/offer-image', { method: 'POST', body: form, signal: AbortSignal.any([signal, AbortSignal.timeout(125_000)]) })
+  const response = await fetch(base + (account ? '/mvp/offer-image' : '/v4/offer-image'), {
+    method: 'POST', body: form, signal: AbortSignal.any([signal, AbortSignal.timeout(125_000)]),
+    ...(account && {credentials: 'include', headers: {'X-Mvp-Account':account}}),
+  })
   if (!response.ok) {
     const error = await response.json().catch(() => null)
     throw new Error(typeof error?.message === 'string' ? error.message : 'Не удалось создать креатив. Попробуйте ещё раз')

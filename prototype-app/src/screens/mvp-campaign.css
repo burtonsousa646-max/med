@@ -47,6 +47,15 @@
 }
 
 .mvp-upload { display: grid; gap: var(--space-xs); }
+.mvp-upload__actions { flex-wrap: wrap; gap: 8px; }
+.mvp-upload__actions .bl-btn { min-height: 44px; max-width: 100%; }
+.mvp-upload__preview { object-fit: contain; border-radius: var(--radius-300); background: var(--color-background-primary); }
+.mvp-file[data-disabled=true] { opacity: .55; cursor: default; }
+.mvp-file[data-disabled=true] input { cursor: default; }
+@media (prefers-reduced-motion:no-preference) {
+  .mvp-upload__spinner { animation: mvp-image-spin 1.2s linear infinite; }
+  @keyframes mvp-image-spin { to { transform: rotate(1turn); } }
+}
 .mvp-upload [role=status]:empty { display: none; }
 .mvp-upload [role=status], .mvp-submitted-points, .mvp-kv dd { overflow-wrap: anywhere; }
 .mvp-file { position: relative; cursor: pointer; }

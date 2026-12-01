@@ -4,7 +4,7 @@ import { request as https } from 'node:https'
 import { Readable } from 'node:stream'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
-import { isOfferImageInput, type OfferImageInput } from '../shared/offer-image.ts'
+import { demoOfferVariant, isOfferImageInput, type OfferImageInput } from '../shared/offer-image.ts'
 import { BeePartnersBusy, beePartnersDownload, beePartnersKey, beePartnersBaseUrl, beePartnersRequest } from './beepartners.ts'
 import { publicSiteAddress } from './campaign-site.ts'
 
@@ -75,7 +75,8 @@ async function providerImage(input: OfferImageInput, key: string, signal: AbortS
   const response = await (config.request ?? beePartnersRequest)('images/generations', {
     model: 'qwen-image',
     prompt: prompt + '\nНаправление: ' + directions[input.variant % directions.length]
-      + '\nДанные оффера: ' + JSON.stringify({ category: input.category, title: input.title }),
+      + (input.description ? '\nВ узкой витрине квадрат кадрируется по центру до 16:9. Главный предмет должен целиком помещаться в центральные 54% высоты квадрата.' : '')
+      + '\nДанные оффера: ' + JSON.stringify({ category: input.category, title: input.title, description: input.description }),
     size: '1328x1328',
   }, key, signal)
   if (response.status === 429) throw new BeePartnersBusy()
@@ -100,7 +101,7 @@ export function createOfferImage(config: Config) {
     try {
       const form = await c.req.formData()
       const raw = form.get('input')
-      if (typeof raw !== 'string' || raw.length > 2048) throw new Error('Invalid input')
+      if (typeof raw !== 'string' || raw.length > 16_384) throw new Error('Invalid input')
       const parsed: unknown = JSON.parse(raw)
       if (!isOfferImageInput(parsed)) throw new Error('Invalid input')
       input = parsed
@@ -112,9 +113,8 @@ export function createOfferImage(config: Config) {
     if (config.provider === 'demo' && !config.production) {
       try {
         const catalog = JSON.parse(readFileSync(new URL('catalog.json', publicRoot), 'utf8')) as Catalog
-        const group = Object.values(catalog).find(group => group.categories.some(word => input.category.toLowerCase().includes(word.toLowerCase())))
-        if (!group?.files.length) return c.json({ message: 'Для этой сферы ещё нет демо-вариантов. Загрузите своё фото или подключите генерацию' }, 409)
-        const file = group.files[input.variant % group.files.length]
+        const file = demoOfferVariant(catalog, input)
+        if (!file) return c.json({ message: 'Для этой сферы ещё нет демо-вариантов. Загрузите своё фото или подключите генерацию' }, 409)
         if (!/^[a-z0-9][a-z0-9-]*\.png$/.test(file)) throw new Error('Invalid catalog path')
         const bytes = readFileSync(new URL(file, publicRoot))
         if (!validOfferPng(bytes)) throw new Error('Invalid demo asset')

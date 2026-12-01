@@ -117,6 +117,29 @@ paths:
       responses:
         '200': { description: Результат генерации, content: { application/json: { schema: { $ref: '#/components/schemas/OfferAiResponse' } } } }
         default: { $ref: '#/components/responses/Error' }
+  /mvp/offer-image:
+    post:
+      summary: Создать изображение для витрины по описанию партнёра
+      security: [{ mvpSession: [] }]
+      operationId: generatePartnerOfferImage
+      parameters:
+        - { name: X-Mvp-Account, in: header, required: true, schema: { type: string, format: email } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [input]
+              properties:
+                input: { type: string, description: 'JSON с полями category, title, description (до 2000 символов) и variant' }
+      responses:
+        '200':
+          description: Изображение для карточки оффера
+          headers:
+            X-Offer-Image-Source: { schema: { type: string, enum: [demo, api] } }
+          content: { image/png: { schema: { type: string, format: binary } } }
+        default: { $ref: '#/components/responses/Error' }
   /mvp/poster-sources:
     get:
       operationId: listPartnerPosterSources
@@ -1429,6 +1452,7 @@ components:
         adReviewed: { type: boolean }
         audienceReviewed: { type: boolean }
         sourceReady: { type: boolean }
+        creativeSource: { type: string, maxLength: 2000, description: Исходный текст о предложении для подготовки изображения }
         imported:
           type: object
           required: [website, values]
@@ -1503,6 +1527,7 @@ components:
           properties:
             name: { type: string, maxLength: 255 }
             src: { type: string, maxLength: 550000, description: Сжатое изображение PNG или WebP в формате data URL }
+            variant: { type: integer, minimum: 0, maximum: 999999, description: Номер сгенерированного варианта }
     OfferAiPatch:
       type: object
       additionalProperties: false

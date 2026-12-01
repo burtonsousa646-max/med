@@ -13,6 +13,7 @@ import { PreviewInbox } from './preview-inbox.ts'
 const testDir = mkdtempSync(join(tmpdir(),'partner-platform-'))
 process.env.DB_PATH = join(testDir,'test.sqlite')
 process.env.ANTHROPIC_API_KEY = ''
+process.env.OFFER_IMAGE_PROVIDER = 'demo'
 after(() => { db.close(); rmSync(testDir,{recursive:true,force:true}) })
 const { createMvp } = await import('./mvp.ts')
 const { db } = await import('./db.ts')
@@ -355,6 +356,28 @@ test('public deployment serves platform API without exposing prototype actions o
     assert.equal((await app.request('/api/health')).status,200)
     assert.equal((await app.request('/api/market/offers')).status,200)
     assert.equal((await app.request('/api/mvp/session')).status,401)
+    const worker = 'image-staff@example.test'
+    const partnerEmail = 'image-partner@example.test'
+    db.prepare('insert into v4_staff_members values (?,?,?)').run(worker,Date.now(),'fixture')
+    const employee = await login(worker), partner = await login(partnerEmail)
+    const input = { category:'Кофейня', title:'На кофе и завтрак', description:'Капучино и круассаны', variant:0 }
+    const imageRequest = (path:string, cookie = '', value:unknown = input, account = '') => {
+      const body = new FormData()
+      body.set('input',JSON.stringify(value))
+      return app.request(path,{method:'POST',headers:{cookie,...(account && {'X-Mvp-Account':account})},body})
+    }
+    const imagePath = '/api/mvp/offer-image'
+    assert.equal((await imageRequest(imagePath)).status,401)
+    assert.equal((await imageRequest(imagePath,employee)).status,403)
+    assert.equal((await imageRequest(imagePath,partner)).status,409)
+    assert.equal((await imageRequest(imagePath,partner,input,worker)).status,409)
+    assert.equal((await imageRequest(imagePath,partner,{...input,description:'я'.repeat(2001)},partnerEmail)).status,400)
+    const image = await imageRequest(imagePath,partner,input,partnerEmail)
+    assert.equal(image.status,200)
+    assert.equal(image.headers.get('X-Offer-Image-Source'),'demo')
+    assert.equal(image.headers.get('Content-Type'),'image/png')
+    assert.ok((await image.arrayBuffer()).byteLength > 0)
+    assert.equal((await imageRequest('/api/v4/offer-image',partner)).status,404)
     assert.equal((await app.request('/api/v4/staff/submissions/search',post({}))).status,401)
     for (const path of ['/api/session','/api/catalog','/api/v4/staff/code','/api/v4/staff/verify']) {
       const res = await app.request(path,path.includes('/staff/') ? post({}) : {})

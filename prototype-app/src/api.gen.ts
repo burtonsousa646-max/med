@@ -127,6 +127,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mvp/offer-image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Создать изображение для витрины по описанию партнёра */
+        post: operations["generatePartnerOfferImage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mvp/poster-sources": {
         parameters: {
             query?: never;
@@ -1489,6 +1506,8 @@ export interface components {
             adReviewed: boolean;
             audienceReviewed: boolean;
             sourceReady: boolean;
+            /** @description Исходный текст о предложении для подготовки изображения */
+            creativeSource?: string;
             imported?: {
                 website: string;
                 values: {
@@ -1569,6 +1588,8 @@ export interface components {
                 name: string;
                 /** @description Сжатое изображение PNG или WebP в формате data URL */
                 src: string;
+                /** @description Номер сгенерированного варианта */
+                variant?: number;
             };
         };
         OfferAiPatch: {
@@ -2654,6 +2675,37 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    generatePartnerOfferImage: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Mvp-Account": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description JSON с полями category, title, description (до 2000 символов) и variant */
+                    input: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Изображение для карточки оффера */
+            200: {
+                headers: {
+                    "X-Offer-Image-Source"?: "demo" | "api";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
             };
             default: components["responses"]["Error"];
         };

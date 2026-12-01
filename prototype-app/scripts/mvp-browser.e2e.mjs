@@ -177,6 +177,24 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   assert.equal(await audienceStep.getAttribute('aria-current'),'step')
   await page.setViewportSize({width:1157,height:900})
   await adStep.click()
+  const imagePath='**/api/mvp/offer-image'
+  const imageError='Не удалось сгенерировать фото. Попробуйте ещё раз.'
+  const photoGroup=page.getByRole('group',{name:'Фото для карточки',exact:true})
+  const generate=photoGroup.getByRole('button',{name:'Сгенерировать',exact:true})
+  const imageStatus=photoGroup.getByRole('status').or(photoGroup.getByRole('alert'))
+  const readImageForm=request=>new Response(request.postDataBuffer(),{headers:{'content-type':request.headers()['content-type']}}).formData()
+  await page.route(imagePath,route=>route.fulfill({status:503,json:{message:imageError}}),{times:2})
+  async function assertSourceAfterReload(detail){
+    await page.getByText('Сохранено',{exact:true}).waitFor()
+    await page.reload()
+    const [request]=await Promise.all([page.waitForRequest(imagePath),generate.click()])
+    const input=JSON.parse((await readImageForm(request)).get('input'))
+    assert.ok(input.description.indexOf(detail)>100,input.description)
+    await imageStatus.filter({hasText:imageError}).waitFor()
+  }
+  const sourceLead='Инструменты для профессионалов и бизнеса. В магазине есть наборы для работы с деревом и металлом, принадлежности для монтажа и ремонта.'
+  const pastedDetail='В комплекте есть сменные насадки из титана.'
+  const siteDetail='В продаже наборы со съёмной рукояткой из бука.'
   let imports=0
   await page.route('**/api/mvp/site-assets',route=>{
     imports++
@@ -185,7 +203,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
     }
     // A 32 px blue PNG in an ICO container, as served by a site's favicon endpoint.
     const icon='AAABAAEAICAAAAEAGABfAAAAFgAAAIlQTkcNChoKAAAADUlIRFIAAAAgAAAAIAgCAAAA/BjtowAAACZJREFUeJztzbEJAAAIwLD+/7Re4SAEsqeaYwKBQCAQCAQCgeBJsDpL/C5u/s2OAAAAAElFTkSuQmCC'
-    return route.fulfill({json:{profile:{subject:'На наборы инструментов',name:'Магазин инструмента',description:'Скидка 25% по промокоду TOOL25'},
+    return route.fulfill({json:{profile:{subject:'На наборы инструментов',name:'Магазин инструмента',description:`Скидка 25% по промокоду TOOL25. ${sourceLead} ${siteDetail}`},
       assets:[{kind:'logo',source:'icon',type:'image/x-icon',base64:icon}]}})
   })
   const websiteInput=page.getByLabel('Сайт компании или страница предложения')
@@ -201,18 +219,18 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await page.getByText(/Сайт отклонил запрос на чтение/).waitFor()
   assert.equal(await websiteInput.inputValue(),'https://www.vseinstrumenti.ru/')
   await page.getByText('Вставить текст предложения',{exact:true}).click()
-  await page.getByLabel('Текст со страницы').fill('Инструменты для профессионалов и бизнеса')
+  await page.getByLabel('Текст со страницы').fill(`${sourceLead} ${pastedDetail}`)
   await page.getByRole('button',{name:'Заполнить из текста'}).click()
   const brand=page.getByRole('region',{name:'Бренд партнёра'})
   await brand.getByRole('button',{name:'Добавить'}).click()
   assert.equal(await brand.getByLabel('Название бренда').inputValue(),'')
   await brand.getByRole('button',{name:'Готово'}).click()
-  assert.equal(await page.getByLabel('условие для клиента').inputValue(),'Инструменты для профессионалов и бизнеса')
+  assert.equal(await page.getByLabel('условие для клиента').inputValue(),sourceLead.slice(0,60))
   assert.equal(await page.getByLabel('скидка, %').inputValue(),'')
   assert.equal(await page.getByLabel('промокод',{exact:true}).inputValue(),'')
   assert.equal(await repeatImport.count(),0)
   assert.equal(await suggestText.count(),0)
-  await page.getByText('Сохранено',{exact:true}).waitFor()
+  await assertSourceAfterReload(pastedDetail)
   await page.goto(base+'/app/campaigns/new')
   await page.route('**/api/mvp/site-search',route=>route.fulfill({json:{company:{brandName:'ВсеИнструменты.ру',activity:'Инструменты для профессионалов и бизнеса'}}}))
   await websiteInput.fill('https://www.vseinstrumenti.ru/')
@@ -234,6 +252,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   assert.equal(await page.getByLabel('скидка, %').inputValue(),'25')
   assert.equal(await repeatImport.count(),0)
   assert.equal(await suggestText.count(),0)
+  await assertSourceAfterReload(siteDetail)
   const importsAfterPrefill=imports
   await page.getByLabel('промокод',{exact:true}).fill('SKIPPED20')
   await brand.getByText('Магазин инструмента',{exact:true}).waitFor()
@@ -574,7 +593,6 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   assert.notEqual(expectedLogo,importedLogo)
   await brand.getByRole('button',{name:'Готово'}).click()
   assert.equal(await brand.getByRole('img').getAttribute('src'),expectedLogo)
-  const photoGroup=page.getByRole('group',{name:'Фото для карточки',exact:true})
   assert.equal(await photoGroup.locator('legend').innerText(),'Фото для карточки')
   const photo = photoGroup.locator('input[type=file]')
   await photo.setInputFiles({name:'sample.txt',mimeType:'text/plain',buffer:Buffer.from('text')})
@@ -582,13 +600,104 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const creativePhoto = draftCard.locator('.catalog-offer__art img')
   assert.equal(await creativePhoto.count(),0)
   assert.equal(await exampleCard.locator('.catalog-offer__art img').count(),0)
-  await photo.setInputFiles('public/img/offer-variants/coffee-teal.png')
+  const imageRequests=[]
+  const imageFixtures=await Promise.all(['coffee-teal','coffee-takeaway'].map(name=>readFile(`public/img/offer-variants/${name}.png`)))
+  await page.route(imagePath,async route=>{
+    const request=route.request()
+    const form=await readImageForm(request)
+    const index=imageRequests.push({method:request.method(),account:request.headers()['x-mvp-account'],input:JSON.parse(form.get('input')),hasImage:form.has('image')})-1
+    if(index===2)return route.fulfill({status:503,json:{message:imageError}})
+    await route.fulfill({contentType:'image/png',body:imageFixtures[index%imageFixtures.length]})
+  })
+  const regenerate=photoGroup.getByRole('button',{name:'Сгенерировать ещё',exact:true})
+  const fitsMobile=el=>{
+    const rect=el.getBoundingClientRect()
+    return rect.left>=0 && rect.right<=innerWidth && rect.width>=44 && rect.height>=44
+  }
+  await page.setViewportSize({width:320,height:743})
+  assert.ok(await generate.evaluate(fitsMobile))
+  await generate.focus()
+  assert.ok(await generate.evaluate(el=>el===document.activeElement))
+  await page.keyboard.press('Enter')
+  await regenerate.waitFor()
+  assert.ok(await regenerate.evaluate(fitsMobile))
+  const photoThumbnail=photoGroup.getByRole('img',{name:'Текущее изображение оффера'})
+  const firstGenerated=await photoThumbnail.getAttribute('src')
+  assert.match(firstGenerated,/^data:image\//)
+  await page.getByRole('button',{name:'Предпросмотр оффера',exact:true}).click()
   await creativePhoto.waitFor()
-  const firstUpload = await creativePhoto.getAttribute('src')
-  assert.match(firstUpload,/^data:image\//)
+  assert.equal(await creativePhoto.getAttribute('src'),firstGenerated)
+  await page.getByRole('button',{name:'Вернуться к офферу',exact:true}).click()
+  await page.setViewportSize({width:1659,height:900})
+  await page.getByText('Сохранено',{exact:true}).waitFor()
+  await page.reload()
+  await creativePhoto.waitFor()
+  assert.equal(await creativePhoto.getAttribute('src'),firstGenerated)
+  await examples.locator('summary').click()
+  await examples.getByRole('radio',{name:'Витрины партнёров'}).check()
+  await regenerate.click()
+  const nextGenerated=await page.waitForFunction(previous=>{
+    const image=document.querySelector('.mvp-live-preview > .market-card-preview .catalog-offer__art img')
+    return image?.naturalWidth && image.getAttribute('src')!==previous && image.getAttribute('src')
+  },firstGenerated).then(result=>result.jsonValue())
+  assert.equal(await photoThumbnail.getAttribute('src'),nextGenerated)
+  await regenerate.click()
+  await imageStatus.filter({hasText:imageError}).waitFor()
+  assert.equal(await creativePhoto.getAttribute('src'),nextGenerated)
+  assert.equal(await exampleCard.locator('.catalog-offer__art img').getAttribute('src'),nextGenerated)
+  assert.equal(imageRequests.length,3)
+  const offerCondition='На завтрак по выходным'
+  const offerCategory='Продажа ручного инструмента'
+  for (const [index,{method,account,input,hasImage}] of imageRequests.entries()) {
+    assert.equal(method,'POST')
+    assert.equal(account,email)
+    assert.equal(input.category,offerCategory)
+    assert.equal(input.title,offerCondition)
+    assert.ok(input.description.includes(offerCondition) && input.description.includes(offerCategory))
+    assert.doesNotMatch(input.description,/на наборы инструментов|скидка 25% по промокоду/i)
+    assert.ok(!input.description.includes(siteDetail))
+    assert.equal(hasImage,false)
+    assert.equal(input.variant,index)
+  }
+  const releaseImage=Promise.withResolvers()
+  const lateImage=Promise.withResolvers()
+  await page.route(imagePath,async route=>{
+    await releaseImage.promise
+    await route.fulfill({contentType:'image/png',body:imageFixtures[0]}).then(lateImage.resolve,lateImage.reject)
+  },{times:1})
+  try {
+    const [request]=await Promise.all([page.waitForRequest(imagePath),regenerate.click()])
+    await imageStatus.filter({hasText:'Создаём изображение для витрины…'}).waitFor()
+    assert.ok(await photo.isDisabled())
+    assert.equal(await photoThumbnail.getAttribute('src'),nextGenerated)
+    const aborted=page.waitForEvent('requestfailed',{predicate:failed=>failed===request})
+    await photoGroup.getByRole('button',{name:'Отменить',exact:true}).click()
+    await imageStatus.filter({hasText:'Генерация отменена.'}).waitFor()
+    assert.equal((await aborted).failure()?.errorText,'net::ERR_ABORTED')
+  } finally {releaseImage.resolve()}
+  await lateImage.promise
+  assert.ok(await regenerate.isEnabled())
+  assert.equal(await photoThumbnail.getAttribute('src'),nextGenerated)
+  assert.equal(await creativePhoto.getAttribute('src'),nextGenerated)
+  await page.getByText('Сохранено',{exact:true}).waitFor()
+  await page.reload()
+  await creativePhoto.waitFor()
+  assert.equal(await creativePhoto.getAttribute('src'),nextGenerated)
+  await photoGroup.getByRole('button',{name:'Убрать фото',exact:true}).click()
+  await creativePhoto.waitFor({state:'detached'})
+  await page.getByText('Сохранено',{exact:true}).waitFor()
+  await page.reload()
+  await generate.waitFor()
+  assert.equal(await creativePhoto.count(),0)
+  await generate.click()
+  await creativePhoto.waitFor()
+  const generatedBeforeUpload=await creativePhoto.getAttribute('src')
+  await page.unroute(imagePath)
+  await examples.locator('summary').click()
+  await examples.getByRole('radio',{name:'Витрины партнёров'}).check()
   await page.getByLabel('Заменить фото').setInputFiles('public/img/offer-variants/coffee-ivory.png')
-  await page.getByRole('group',{name:'Фото для карточки'}).getByText('coffee-ivory.png',{exact:true}).waitFor()
-  assert.notEqual(await creativePhoto.getAttribute('src'),firstUpload)
+  await photoGroup.getByText('coffee-ivory.png',{exact:true}).waitFor()
+  assert.notEqual(await creativePhoto.getAttribute('src'),generatedBeforeUpload)
   const expectedPhoto=await creativePhoto.getAttribute('src')
   assert.equal(await exampleCard.locator('.catalog-offer__art img').getAttribute('src'),expectedPhoto)
   await examples.getByRole('radio',{name:'Подарки и акции'}).check()
@@ -763,6 +872,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await page.getByRole('link',{name:'новая кампания',exact:true}).click()
   await page.getByRole('button',{name:/промокод на покупку/}).click()
   await page.getByRole('button',{name:'Заполнить вручную'}).click()
+  assert.ok(await generate.isDisabled())
   const lookups=[]
   const collectLookups=request=>{
     if(['/api/mvp/contracts/defaults','/api/autocomplete/inn'].includes(new URL(request.url()).pathname))lookups.push(request.url())

@@ -51,11 +51,12 @@ describe('конфигурация доставки приглашений Partn
       deliveryUnconfirmedIntervalMs: 10_000,
     })
 
-    for (const [key, value] of [
+    const invalid: [string, string][] = [
       ['PARTNERS_NOTIFICATIONS_GRPC_TARGET', 'https://notifications:50055'],
       ['PARTNERS_DELIVERY_POLL_INTERVAL_MS', '0'],
       ['PARTNERS_INVITATION_ORIGIN', 'http://partners.example.test'],
-    ]) {
+    ]
+    for (const [key, value] of invalid) {
       expect(() => readPartnersConfig({ ...base, NODE_ENV: 'production', [key]: value })).toThrow(
         key,
       )

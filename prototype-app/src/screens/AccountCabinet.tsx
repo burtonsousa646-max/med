@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { ChartColumn, Bell, BookOpen, Building2, Check, ChevronRight, FileText, Megaphone, Menu, PanelLeftClose, PanelLeftOpen, PanelsTopLeft, Search, Settings2, Store, Sun, Moon, MailOpen, UserRound, Users, X, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, ChartColumn, Bell, BookOpen, Building2, Check, ChevronRight, FileText, Megaphone, Menu, PanelLeftClose, PanelLeftOpen, PanelsTopLeft, Search, Settings2, Store, Sun, Moon, MailOpen, UserRound, Users, X, type LucideIcon } from 'lucide-react'
 import logo from '../../../design-system/assets/beeline-logo.svg'
+import aiAssistantsArt from '../assets/ai-assistants-w.webp'
 import { Brand } from '../ui'
+import { analytics } from '../analytics'
 import { CampaignNotifications, useCampaignNotifications } from './CampaignNotifications'
 import { mvpRequest, useMvpSession } from './MvpSession'
 import { campaignRowPath, useCabinetData } from './cabinet-data'
@@ -73,6 +75,26 @@ export function CabinetEvents({items,staff,close,seen}:{items:DashboardEvent[];s
   </li>)}</ol>
 }
 
+type BannerPlacement = 'partner_cabinet_sidebar' | 'partner_cabinet_mobile_menu'
+
+function AiAssistantsBanner({placement}: {placement: BannerPlacement}) {
+  const titleId = useId()
+  const url = new URL('https://beeline.ru/business/analiz-dannyh/ai-assistants/')
+  url.search = new URLSearchParams({
+    utm_source: 'beeline', utm_medium: 'banner', utm_campaign: 'ai_assistants', utm_content: placement,
+  }).toString()
+  const trackClick = () => analytics.event('mvp_ai_assistants_click', {placement})
+  return <section className="crm-assistants-banner" aria-labelledby={titleId}>
+    <img src={aiAssistantsArt} alt="" width="900" height="900" decoding="async" />
+    <h2 id={titleId}>ИИ помощники для бизнеса</h2>
+    <a className="bl-btn bl-btn--dark" href={url.href} onClick={trackClick}
+      onAuxClick={e=>{if(e.button===1)trackClick()}}
+      target="_blank" rel="noopener noreferrer" aria-describedby={titleId} title="Откроется в новом окне">
+      начать <ArrowUpRight size={16} aria-hidden="true" />
+    </a>
+  </section>
+}
+
 export function AccountCabinet({children,logout}:{logout:ReactNode;children:ReactNode}) {
   const session=useMvpSession(), staff=!!session.role
   const [panel,setPanel]=useState<Panel|null>(null), [search,setSearch]=useState('')
@@ -134,6 +156,7 @@ export function AccountCabinet({children,logout}:{logout:ReactNode;children:Reac
     <a href="#cabinet-content" className="crm-skip" onClick={e=>{e.preventDefault();document.getElementById('cabinet-content')?.focus()}}>К содержимому</a>
     <aside className="crm-sidebar"><Brand to={home}/>{navigation()}
       <div className="crm-sidebar-bottom"><Link className="crm-navlink" to="/market/" title="витрина предложений" aria-label="витрина предложений"><Store size={19}/><span>витрина предложений</span></Link>
+      {!staff && <AiAssistantsBanner placement="partner_cabinet_sidebar"/>}
       <div className="crm-signout">{logout}</div></div>
     </aside>
     <div className="crm-workspace"><header className="crm-topbar">
@@ -151,7 +174,8 @@ export function AccountCabinet({children,logout}:{logout:ReactNode;children:Reac
     {panel && <CabinetDialog key={panel} close={close} variant={panel==='search'?'command':panel==='nav'?'mobile':'drawer'}
       title={{nav:label,search:'Поиск по кабинету',events:'Последние события',profile:'Профиль',settings:'Настройки интерфейса',guide:'С чего начать'}[panel]}>
       {panel==='nav' && <>{navigation()}<Link className="crm-navlink" to="/market/"><Store size={18}/>витрина предложений</Link>
-        <button className="crm-navlink" onClick={()=>setPanel('settings')}><Settings2 size={18}/>Настройки интерфейса</button></>}
+        <button className="crm-navlink" onClick={()=>setPanel('settings')}><Settings2 size={18}/>Настройки интерфейса</button>
+        {!staff && <AiAssistantsBanner placement="partner_cabinet_mobile_menu"/>}</>}
       {panel==='guide' && <CabinetGuide staff={staff} close={close}/>}
       {panel==='profile' && <div className="crm-profile"><span className="crm-profile-mark"><UserRound/></span><h3>{profile}</h3><p>{session.email}</p><p>{label}</p>
         {!staff && <Link to="/app/company" className="bl-btn" onClick={close}>данные компании</Link>}{logout}</div>}

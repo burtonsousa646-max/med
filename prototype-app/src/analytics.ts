@@ -14,7 +14,7 @@ const values = {
   action: ['add', 'remove', 'change', 'open', 'close'],
   generation: ['first', 'rebuild'],
   group: ['geography', 'gender', 'age', 'income', 'moment'],
-  placement: ['main', 'showcase', 'paid', 'rest'],
+  placement: ['main', 'showcase', 'paid', 'rest', 'partner_cabinet_sidebar', 'partner_cabinet_mobile_menu'],
 } as const
 type Choice = { [K in keyof typeof values]?: typeof values[K][number] }
 export type EventParams = Choice & {
@@ -27,7 +27,7 @@ export const goals = [
   'market_code_reveal', 'market_code_copy', 'market_partner_visit', 'market_signup_click',
   'staff_queue_view', 'staff_submission_view', 'staff_team_view', 'staff_review_saved', 'staff_offer_published', 'staff_offer_withdrawn',
   'mvp_landing_view', 'mvp_start_click', 'mvp_login_view', 'mvp_code_sent', 'mvp_email_verified', 'mvp_company_confirmed', 'mvp_cabinet_view', 'mvp_statistics_view',
-  'mvp_company_view', 'mvp_company_changed', 'mvp_formats_view', 'mvp_promo_view', 'mvp_audience_mode', 'mvp_upload_result', 'mvp_terms_accepted', 'mvp_submit_attempt', 'mvp_submit_error', 'mvp_campaign_submitted', 'mvp_receipt_view',
+  'mvp_company_view', 'mvp_company_changed', 'mvp_formats_view', 'mvp_promo_view', 'mvp_audience_mode', 'mvp_upload_result', 'mvp_terms_accepted', 'mvp_submit_attempt', 'mvp_submit_error', 'mvp_campaign_submitted', 'mvp_receipt_view', 'mvp_ai_assistants_click',
   'v4_landing_view', 'v4_business_view', 'v4_details_view', 'v4_offer_view', 'v4_audience_view', 'v4_email_view', 'v4_success_view',
   'v4_login_view', 'v4_document_view', 'v4_section_view', 'v4_cta_click', 'v4_navigation_click', 'v4_placement_select',
   'v4_flow_start', 'v4_field_error', 'v4_lookup_start', 'v4_lookup_result', 'v4_lookup_cancel', 'v4_identify_complete',
@@ -91,8 +91,9 @@ export function createFunnelTracker(deliver: Delivery, now = Date.now) {
   const pending: [Goal, EventParams][] = []
   const event = (goal: Goal, params: EventParams = {}) => {
     if (!goals.includes(goal)) return
-    if (!previous) { pending.push([goal, params]); return }
-    const step = previous.startsWith('/v4/create/') ? previous.split('/').at(-1) as EventParams['step'] : undefined
+    // The outbound banner also appears on cabinet screens without a funnel page view.
+    if (!previous && goal !== 'mvp_ai_assistants_click') { pending.push([goal, params]); return }
+    const step = previous?.startsWith('/v4/create/') ? previous.split('/').at(-1) as EventParams['step'] : undefined
     try { deliver('reachGoal', goal, { ...safeParams({ step, ...params }), product: goal.startsWith('market_') ? 'market' : goal.startsWith('staff_') ? 'staff' : goal.startsWith('mvp_') ? 'campaign_mvp' : 'campaign_v4' }) } catch { /* Analytics must never block setup. */ }
   }
   return {

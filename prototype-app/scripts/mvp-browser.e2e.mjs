@@ -133,6 +133,38 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const partialDraft=page.url()
   await page.getByRole('button',{name:'Сохранить и выйти'}).click()
   await page.waitForURL(base+'/app/campaigns')
+  const aiAssistantsPath='https://beeline.ru/business/analiz-dannyh/ai-assistants/'
+  await partner.route(url=>url.origin+url.pathname===aiAssistantsPath,route=>route.fulfill({body:'AI assistants'}))
+  const assistantClicks=()=>events.filter(e=>e.target==='mvp_ai_assistants_click')
+  const assistantLink=container=>container.getByRole('region',{name:'ИИ помощники для бизнеса'}).getByRole('link',{name:'начать',exact:true})
+  const checkAssistantClicks=async (link,placement)=>{
+    await link.waitFor()
+    const url=await link.getAttribute('href')
+    const expected={method:'reachGoal',target:'mvp_ai_assistants_click',params:{product:'campaign_mvp',schema:1,placement}}
+    for(const activate of [()=>link.click(),()=>link.press('Enter')]){
+      const before=assistantClicks().length
+      const [popup]=await Promise.all([page.waitForEvent('popup'),activate()])
+      await popup.waitForURL(url)
+      await popup.close()
+      assert.deepEqual(assistantClicks().slice(before),[expected])
+    }
+    const before=assistantClicks().length
+    // Chrome can start a background tab's navigation before Playwright can route it.
+    await page.evaluate(()=>window.addEventListener('auxclick',event=>event.preventDefault(),{once:true}))
+    await link.click({button:'middle'})
+    assert.deepEqual(assistantClicks().slice(before),[expected])
+  }
+  const sidebarAssistant=assistantLink(page.locator('.crm-sidebar'))
+  await sidebarAssistant.waitFor()
+  assert.deepEqual(assistantClicks(),[])
+  await checkAssistantClicks(sidebarAssistant,'partner_cabinet_sidebar')
+  await page.setViewportSize({width:320,height:743})
+  await page.getByRole('button',{name:'Открыть меню',exact:true}).click()
+  const menuAssistant=assistantLink(page.getByRole('dialog',{name:'кабинет партнёра'}))
+  await menuAssistant.waitFor()
+  assert.deepEqual(assistantClicks().map(e=>e.params.placement),Array(3).fill('partner_cabinet_sidebar'))
+  await checkAssistantClicks(menuAssistant,'partner_cabinet_mobile_menu')
+  await page.setViewportSize({width:1157,height:900})
   await page.goto(partialDraft)
   assert.equal(await page.getByLabel('ИНН компании или ИП').inputValue(),'7707')
   assert.equal(await page.getByLabel('Полное наименование').inputValue(),'ИП')
@@ -1333,12 +1365,14 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await metrics.goto(origin+'/?utm_source=fixture&offer=private-id&email=private-mail')
   const calls = await metrics.evaluate(async()=>{
     const {analytics}=await import('/src/analytics.ts')
+    analytics.event('mvp_ai_assistants_click',{placement:'partner_cabinet_sidebar'})
     analytics.view('/market/')
     analytics.event('market_offer_open')
     return window.received
   })
   assert.equal(calls[0][1],'init')
   assert.equal(calls[0][2].webvisor,false)
+  assert.deepEqual(calls[1],[123456789,'reachGoal','mvp_ai_assistants_click',{product:'campaign_mvp',schema:1,placement:'partner_cabinet_sidebar'}])
   assert.equal(calls.find(c=>c[1]==='hit')[2],origin+'/market/?utm_source=fixture')
   assert.ok(calls.some(c=>c[1]==='reachGoal' && c[2]==='market_offer_open' && c[3].product==='market'))
   assert.ok(!JSON.stringify(calls).includes('private-'))

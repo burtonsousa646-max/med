@@ -4,6 +4,8 @@ import { join } from 'node:path'
 import { chromium } from 'playwright'
 
 const origin='http://cabinet.example.test'
+const aiAssistantsUrl='https://beeline.ru/business/analiz-dannyh/ai-assistants/?utm_source=beeline&utm_medium=banner&utm_campaign=ai_assistants&utm_content='
+const aiAssistantsTitle='ИИ помощники для бизнеса'
 const now=Date.now(), day=Math.floor((now+10_800_000)/86_400_000)
 const records=Array.from({length:13},(_,i)=>({
   kind:'campaign',version:0,id:'fixture-'+i, code:'ТЕСТ'+i, name:'Компания '+i, title:'Предложение '+i, inn:'7707083893', email:'owner@example.test',
@@ -59,6 +61,20 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await page.getByRole('button',{name:'Повторить'}).click()
   const table=page.getByRole('table')
   await table.getByRole('link',{name:'ТЕСТ0',exact:true}).waitFor()
+  const sidebarBottom=page.locator('.crm-sidebar-bottom')
+  await sidebarBottom.getByText(aiAssistantsTitle,{exact:true}).waitFor()
+  const banner=sidebarBottom.getByRole('region',{name:aiAssistantsTitle})
+  assert.ok(await banner.locator('img').evaluate(async img=>{await img.decode();return img.naturalWidth>0}))
+  const start=sidebarBottom.getByRole('link',{name:'начать',exact:true})
+  const sidebarUrl=aiAssistantsUrl+'partner_cabinet_sidebar'
+  assert.equal(await start.getAttribute('href'),sidebarUrl)
+  assert.equal(await start.getAttribute('target'),'_blank')
+  assert.ok((await start.getAttribute('rel'))?.split(/\s+/).includes('noopener'))
+  await page.context().route(sidebarUrl,route=>route.fulfill({body:'AI assistants'}))
+  const [aiAssistantsPage]=await Promise.all([page.waitForEvent('popup'),start.click()])
+  await aiAssistantsPage.waitForURL(sidebarUrl)
+  assert.equal(await aiAssistantsPage.evaluate(()=>window.opener),null)
+  await aiAssistantsPage.close()
   assert.equal(await page.getByRole('region',{name:'Воронка по этапам'}).count(),0)
   assert.equal(await page.getByRole('progressbar',{name:'Авторизация'}).count(),0)
   assert.equal(await page.getByRole('option',{name:'Авторизация'}).count(),0)
@@ -181,7 +197,13 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await page.keyboard.press('Escape')
   await page.setViewportSize({width:320,height:844})
   await page.getByRole('button',{name:'Открыть меню'}).click()
-  await page.getByRole('dialog').getByRole('link',{name:'компания',exact:true}).click()
+  const mobileMenu=page.getByRole('dialog')
+  const mobileBanner=mobileMenu.getByRole('region',{name:aiAssistantsTitle})
+  const mobileStart=mobileBanner.getByRole('link',{name:'начать',exact:true})
+  await mobileStart.waitFor()
+  assert.equal(await mobileStart.getAttribute('href'),aiAssistantsUrl+'partner_cabinet_mobile_menu')
+  assert.equal(await mobileStart.getAttribute('target'),'_blank')
+  await mobileMenu.getByRole('link',{name:'компания',exact:true}).click()
   await page.getByRole('heading',{name:'Компания',exact:true}).waitFor()
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   noLaunches=true
@@ -199,6 +221,10 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   assert.equal(await page.getByLabel('Фильтр по статусу').count(),0)
   staff=true
   await page.goto(origin+'/app/staff/')
+  await page.getByRole('button',{name:'Открыть меню'}).click()
+  await mobileMenu.waitFor()
+  assert.equal(await mobileMenu.getByText(aiAssistantsTitle,{exact:true}).count(),0)
+  await page.keyboard.press('Escape')
   await guide.click()
   assert.equal(await guideDialog.getByRole('link',{name:/Проверить кампанию/}).getAttribute('href'),'/app/staff?view=list&status=review')
   assert.ok(await guideDialog.evaluate(el=>el.scrollWidth<=el.clientWidth))
@@ -228,5 +254,8 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
     assert.equal(await material(),'none')
   }
   await media.detach()
+  await page.setViewportSize({width:1440,height:920})
+  await sidebarBottom.waitFor()
+  assert.equal(await sidebarBottom.getByText(aiAssistantsTitle,{exact:true}).count(),0)
   assert.deepEqual(errors,[])
 })

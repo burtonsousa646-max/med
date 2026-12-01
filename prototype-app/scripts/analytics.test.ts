@@ -44,6 +44,18 @@ test('SPA views deduplicate StrictMode and rerenders but count genuine returns',
   assert.equal(tracker.view('/v4/create/business'), true)
 })
 
+test('a banner click on direct cabinet entry is sent immediately and only once', () => {
+  const calls: unknown[][] = []
+  const tracker = createFunnelTracker((...args) => calls.push(args))
+  const goal = 'mvp_ai_assistants_click'
+  tracker.event(goal, { placement: 'partner_cabinet_sidebar' })
+  assert.deepEqual(calls, [
+    ['reachGoal', goal, { product: 'campaign_mvp', schema: 1, placement: 'partner_cabinet_sidebar' }],
+  ])
+  tracker.view('/app/campaigns')
+  assert.equal(calls.filter(call => call[1] === goal).length, 1)
+})
+
 test('success views and reloads never generate completion conversions', () => {
   const calls: unknown[][] = []
   for (let reload = 0; reload < 2; reload++) {

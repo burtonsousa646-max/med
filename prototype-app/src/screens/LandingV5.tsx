@@ -1,92 +1,106 @@
 import { useEffect, useRef, useState } from 'react'
 import LandingV4 from './LandingV4'
-import { createAudienceNetwork } from './audience-network'
+import cityMap from '../assets/audience/moscow.webp'
+import districtMap from '../assets/audience/district.webp'
+import shopMap from '../assets/audience/shop.webp'
 import './landing-v5.css'
 
 const chapters = [
-  { name: 'Клиенты', at: 0, caption: 'Каждая точка — клиент билайна.' },
-  { name: 'Связи', at: .51, caption: 'Кофейня «Зерно» ищет гостей для утренней акции. У каждого клиента свой набор признаков.' },
-  { name: 'Совпадения', at: .96, caption: 'Для утренней акции кофейни «Зерно» подойдут те, кто любит кофе и бывает рядом по утрам.' },
+  { name: 'Абоненты', at: 0, map: cityMap, caption: 'Каждая точка — абонент билайна со своим набором признаков.' },
+  { name: 'Аудитория', at: .49, map: districtMap, caption: 'Жёлтым отмечены абоненты в районе магазина, у которых сегодня день рождения жены.' },
+  { name: 'Триггер', at: .98, map: shopMap, caption: 'В день рождения жены абонент получает предложение от цветочного магазина рядом.' },
 ]
 const staticScene = '(prefers-reduced-motion: reduce), (max-height: 560px)'
+
+function ramp(value: number, start: number, end: number) {
+  const t = Math.max(0, Math.min(1, (value - start) / (end - start)))
+  return t * t * (3 - 2 * t)
+}
 
 function AudienceScene() {
   const section = useRef<HTMLElement>(null)
   const track = useRef<HTMLDivElement>(null)
-  const canvas = useRef<HTMLCanvasElement>(null)
+  const field = useRef<HTMLDivElement>(null)
   const choose = useRef<(index: number) => void>(() => {})
   const [chapter, setChapter] = useState(0)
-  const [fallback, setFallback] = useState(false)
 
   useEffect(() => {
-    const root = section.current!, runway = track.current!, surface = canvas.current!
-    const context = surface.getContext('2d')
-    if (window.location.hash === '#audience') root.scrollIntoView({ behavior: 'instant' })
-    if (!context) { setFallback(true); setChapter(2); return }
-
-    const style = getComputedStyle(root)
-    const draw = createAudienceNetwork(context, style.getPropertyValue('--color-brand-primary').trim(), style.getPropertyValue('--network-paper').trim())
+    const root = section.current!, runway = track.current!, scene = field.current!
+    const maps = Array.from(scene.querySelectorAll<HTMLElement>('.v5-map-layer'))
+    const notes = Array.from(scene.querySelectorAll<HTMLElement>('.v5-map-note'))
+    const message = scene.querySelector<HTMLElement>('.v5-message')!
     const preference = window.matchMedia(staticScene)
-    let still = 1, visible = false, frame = 0, disposed = false
-    let lastProgress = -1, lastWidth = 0, lastHeight = 0, lastDpr = 0, activeChapter = -1
-    function render() {
+    let visible = false, frame = 0, previousTime = 0, shown = -1, active = -1, still = 0
+    let inset = 0, distance = 0
+    function paint(p: number) {
+      const firstZoom = ramp(p, .035, .46), secondZoom = ramp(p, .50, .86)
+      const district = ramp(p, .23, .42), shop = ramp(p, .65, .82)
+      const trigger = ramp(p, .78, .87), offer = ramp(p, .86, .95)
+      const scales = [1 + firstZoom * 1.9, 1 + .21 * firstZoom + secondZoom * 1.65, 1 + .16 * secondZoom]
+      const alphas = [district === 1 ? 0 : 1, shop === 1 ? 0 : district, shop]
+      maps.forEach((map, i) => {
+        map.style.opacity = String(alphas[i])
+        map.style.transform = `scale(${scales[i]})`
+      })
+      const noteAlphas = [1 - ramp(p, .13, .27), district * (1 - ramp(p, .55, .66)), trigger]
+      notes.forEach((note, i) => { note.style.opacity = String(noteAlphas[i]) })
+      message.style.opacity = String(offer)
+      message.style.transform = `translateY(${(1 - offer) * 14}px)`
+      message.setAttribute('aria-hidden', String(offer === 0))
+      const next = p < .33 ? 0 : p < .765 ? 1 : 2
+      if (next !== active) { active = next; setChapter(next) }
+    }
+    function render(time: number) {
       frame = 0
-      if (!visible || disposed) return
-      const width = surface.clientWidth, height = surface.clientHeight
-      if (!width || !height) return
-      const dpr = Math.min(window.devicePixelRatio || 1, 2)
-      const distance = runway.offsetHeight
-      const top = parseFloat(getComputedStyle(root).getPropertyValue('--network-top'))
-      const progress = preference.matches || !distance ? still
-        : Math.max(0, Math.min(1, (top - root.getBoundingClientRect().top) / distance))
-      const resized = width !== lastWidth || height !== lastHeight || dpr !== lastDpr
-      if (!resized && progress === lastProgress) return
-      if (resized) {
-        surface.width = Math.round(width * dpr)
-        surface.height = Math.round(height * dpr)
-        context!.setTransform(surface.width / width, 0, 0, surface.height / height, 0, 0)
-      }
-      lastWidth = width; lastHeight = height; lastDpr = dpr; lastProgress = progress
-      draw(width, height, progress)
-      const nextChapter = progress < .33 ? 0 : progress < .68 ? 1 : 2
-      if (nextChapter !== activeChapter) { activeChapter = nextChapter; setChapter(nextChapter) }
+      if (!visible) return
+      const target = preference.matches || !distance ? still :
+        Math.max(0, Math.min(1, (inset - root.getBoundingClientRect().top) / distance))
+      // Time-based damping follows wheel, touch and scrollbar without a frame-rate dependency.
+      const dt = previousTime ? Math.min(time - previousTime, 80) : 16
+      previousTime = time
+      shown = preference.matches || shown < 0 || Math.abs(target - shown) < .0004
+        ? target : shown + (target - shown) * (1 - Math.exp(-dt / 52))
+      paint(shown)
+      if (shown !== target) schedule()
+      else previousTime = 0
     }
     function schedule() {
-      if (visible && !disposed && !frame) frame = requestAnimationFrame(render)
+      if (visible && !frame) frame = requestAnimationFrame(render)
     }
-    function invalidate() { lastProgress = -1; schedule() }
-    function modeChanged() { still = 1; invalidate() }
+    function measure() {
+      inset = parseFloat(getComputedStyle(root).getPropertyValue('--network-top'))
+      distance = runway.offsetHeight
+      schedule()
+    }
+    function modeChanged() { still = chapters[Math.max(0, active)].at; measure() }
     choose.current = index => {
       const to = chapters[index].at
       if (preference.matches) { still = to; schedule(); return }
-      const inset = parseFloat(getComputedStyle(root).getPropertyValue('--network-top'))
-      const top = window.scrollY + root.getBoundingClientRect().top - inset + runway.offsetHeight * to
-      window.scrollTo({ top, behavior: 'smooth' })
+      window.scrollTo({ top: window.scrollY + root.getBoundingClientRect().top - inset + distance * to, behavior: 'smooth' })
     }
+    if (window.location.hash === '#audience') root.scrollIntoView({ behavior: 'instant' })
     const visibility = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting
+      if (!visible) { shown = -1; previousTime = 0 }
       schedule()
-    }, { rootMargin: '160px 0px' })
+    }, { rootMargin: '250px 0px' })
     visibility.observe(root)
-    const resize = new ResizeObserver(invalidate)
-    resize.observe(surface)
-    resize.observe(root)
+    const resize = new ResizeObserver(measure)
+    resize.observe(runway)
+    resize.observe(scene)
+    measure()
     window.addEventListener('scroll', schedule, { passive: true })
-    window.addEventListener('resize', schedule)
     preference.addEventListener('change', modeChanged)
-    void document.fonts.ready.then(invalidate)
     return () => {
-      disposed = true
       cancelAnimationFrame(frame)
       visibility.disconnect(); resize.disconnect()
       window.removeEventListener('scroll', schedule)
-      window.removeEventListener('resize', schedule)
       preference.removeEventListener('change', modeChanged)
       choose.current = () => {}
     }
   }, [])
 
-  return <section id="audience" className="v5-audience" ref={section} data-fallback={fallback || undefined} aria-labelledby="v5-title">
+  return <section id="audience" className="v5-audience" ref={section} aria-labelledby="v5-title">
     <div className="v5-track" ref={track} aria-hidden="true"/>
     <div className="v5-frame">
       <header className="v5-heading">
@@ -97,16 +111,36 @@ function AudienceScene() {
         </dl>
       </header>
       <figure className="v5-figure">
-        <div className="v5-field">
-          <canvas ref={canvas} aria-hidden="true"/>
-          {fallback && <ol className="v5-fallback-chain"><li>клиент</li><li>кофе</li><li>рядом</li><li>утром</li></ol>}
+        <div className="v5-field" ref={field}>
+          {chapters.map(({ map, name }) => <div key={name} className="v5-map-layer" aria-hidden="true">
+            <img src={map} alt="" decoding="async" loading="lazy" />
+          </div>)}
+          <div className="v5-map-note v5-city-note" aria-hidden="true">
+            <span className="v5-map-location">Москва</span>
+            <span className="v5-map-pin"><span>Замоскворечье</span></span>
+          </div>
+          <div className="v5-map-note v5-district-note" aria-hidden="true">
+            <span className="v5-map-location">Замоскворечье</span>
+            <span className="v5-map-pin"><span>Цветы «Ирис»</span></span>
+            <span className="v5-map-key">Сегодня день рождения жены</span>
+          </div>
+          <div className="v5-map-note v5-shop-note" aria-hidden="true">
+            <span className="v5-map-location">Цветы «Ирис»</span>
+            <span className="v5-map-pin"><span><small>Сработал триггер</small>Сегодня день<br/>рождения жены</span></span>
+          </div>
+          <article className="v5-message" aria-hidden="true">
+            <header><span className="v5-flower" aria-hidden="true">✿</span><div>Ирис<small>Цветочный магазин</small></div><small>сейчас</small></header>
+            <h3>Букет со скидкой 15%</h3>
+            <p>Загляните за цветами сегодня и назовите промокод.</p>
+            <div className="v5-promo">Промокод <strong>BUKET15</strong></div>
+          </article>
         </div>
         <figcaption className="v5-footer">
           <p>{chapters[chapter].caption}</p>
-          {!fallback && <div role="group" aria-label="Этапы подбора аудитории" className="v5-chapters">
+          <div role="group" aria-label="Этапы подбора аудитории" className="v5-chapters">
             {chapters.map((item, index) => <button type="button" key={item.name} aria-pressed={chapter === index}
               onClick={() => choose.current(index)}>{item.name}</button>)}
-          </div>}
+          </div>
         </figcaption>
       </figure>
     </div>

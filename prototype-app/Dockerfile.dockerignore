@@ -1,10 +1,15 @@
 **
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!web/
+!web/packages/
+!web/packages/design-system/
+!web/packages/design-system/*.tgz
 !design-system/
 !design-system/**
 !prototype-app/
 !prototype-app/package.json
-!prototype-app/package-lock.json
-!prototype-app/.npmrc
 !prototype-app/index.html
 !prototype-app/tsconfig.json
 !prototype-app/vite.config.ts

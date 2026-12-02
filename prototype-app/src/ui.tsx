@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEventHandler, type ReactNode } f
 import { Link, useLocation, useNavigate } from 'react-router'
 import { animate, motion, useInView, useReducedMotion, AnimatePresence } from 'motion/react'
 import { Check as CheckIcon, X } from 'lucide-react'
+import { Checkbox, Switch as CarnicaSwitch } from '@carnica/ui-kit'
 import { platformName } from '../shared/brand'
 import logoUrl from '../../design-system/assets/beeline-logo.svg'
 import { $api, act, queryClient, useCampaigns, useCatalog, useCompany, type S } from './api'
@@ -43,21 +44,15 @@ export function FlowHead({ step, id }: { step: number; id: number }) {
 type Field = { checked: boolean; onChange: (v: boolean) => void; label: ReactNode; sub?: ReactNode; disabled?: boolean }
 export function Check({ checked, onChange, label, sub, disabled }: Field) {
   return (
-    <label className="bl-check" style={disabled ? { cursor: 'default' } : undefined}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={e => onChange(e.target.checked)} />
-      <span className="bl-check__box" />
+    <Checkbox checked={checked} disabled={disabled} onChange={onChange}>
       <span>{label}{sub && <span className="bl-caption" style={{ display: 'block' }}>{sub}</span>}</span>
-    </label>
+    </Checkbox>
   )
 }
 
-export function Switch({ checked, onChange, label }: Field) {
+export function Switch({ checked, onChange, label, disabled }: Field) {
   return (
-    <label className="bl-switch">
-      <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
-      <span className="bl-switch__track" />
-      <span>{label}</span>
-    </label>
+    <CarnicaSwitch checked={checked} disabled={disabled} onChange={onChange}>{label}</CarnicaSwitch>
   )
 }
 

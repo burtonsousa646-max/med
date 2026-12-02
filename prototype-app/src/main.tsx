@@ -6,9 +6,11 @@ import { migratePrototypeUrl } from './legacy-routes'
 import { platformName } from '../shared/brand'
 import { analytics, pages, type AnalyticsPage } from './analytics'
 import { QueryClientProvider } from '@tanstack/react-query'
+import { ThemeProvider } from '@carnica/ui-kit'
 import '../../design-system/tokens.css'
 import '../../design-system/components.css'
 import './app.css'
+import './carnica.css'
 import { queryClient, useCampaigns } from './api'
 // каждый экран — своим файлом сборки: лендинг не тянет кабинет и графики
 const Landing = lazy(() => import('./screens/Landing'))
@@ -124,7 +126,7 @@ window.addEventListener('hashchange', () => {
   }
 })
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>
+  <StrictMode><ThemeProvider initialTheme="light" className="carnica-theme">
     <QueryClientProvider client={queryClient}>
       <MotionConfig reducedMotion="user">
         <BrowserRouter>
@@ -185,5 +187,5 @@ createRoot(document.getElementById('root')!).render(
         </BrowserRouter>
       </MotionConfig>
     </QueryClientProvider>
-  </StrictMode>,
+  </ThemeProvider></StrictMode>,
 )

@@ -4,7 +4,50 @@
   color: var(--color-text-secondary);
   opacity: 1;
 }
-.cabinet-entry .mvp-code {
+
+/* Компоненты Carnica сохраняют оформление и размеры исходной формы. */
+.cabinet-entry .cabinet-login-title > h1 { font: var(--type-h1); }
+.cabinet-entry .cabinet-login-hint { margin: 0; font: var(--type-body); }
+.cabinet-entry .cabinet-login-status { margin: 0; font: var(--type-caption); }
+.cabinet-entry .cabinet-login-field > label {
+  margin-bottom: var(--space-xs);
+  font: var(--type-caption);
+  color: var(--color-text-secondary);
+}
+.cabinet-entry .cabinet-login-field input {
+  width: 100%;
+  min-height: 56px;
+  padding: 16px var(--space-m);
+  border: 1.5px solid transparent;
+  border-radius: var(--radius-400);
+  font: var(--type-body);
+  color: var(--color-text-primary);
+  background: var(--bl-contrast);
+  caret-color: var(--color-brand-primary);
+  outline: none;
+  transition: border-color var(--transition-fast), background-color var(--transition-fast);
+}
+.cabinet-entry .cabinet-login-field input:hover { border-color: var(--color-border-secondary); }
+.cabinet-entry .cabinet-login-field input:focus {
+  border-color: var(--color-border-primary);
+  background: var(--color-background-secondary);
+}
+.cabinet-entry .cabinet-login-field input[aria-invalid=true] { border-color: var(--color-error-primary); }
+.cabinet-entry .cabinet-login-field input:disabled { color: var(--color-text-tertiary); cursor: not-allowed; }
+.cabinet-entry .cabinet-login-submit { min-height: 56px; padding: 18px var(--space-l); }
+.cabinet-entry .cabinet-login-submit > p,
+.cabinet-entry .cabinet-login-ghost > span { font: var(--type-label); }
+.cabinet-entry .cabinet-login-ghost { padding-block: 12px; }
+.cabinet-login-back { display: inline-flex; align-items: center; gap: var(--space-xs); }
+.cabinet-entry .cabinet-login-role {
+  --button-inline-color-primary: var(--color-text-link);
+  --button-inline-color-primary-action: var(--color-link-tertiary);
+  align-self: flex-start;
+}
+.cabinet-entry .cabinet-login-role > span { font: var(--type-body); }
+
+.cabinet-entry .mvp-code input {
+  font-size: 28px;
   font-variant-numeric: tabular-nums;
   letter-spacing: .22em;
 }

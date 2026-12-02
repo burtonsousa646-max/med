@@ -4,10 +4,10 @@ import { fillMissingContractFields, contractPageText } from './contract-fixture.
 import { join } from 'node:path'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { build } from 'vite'
+import { build, preview as previewBuild } from 'vite'
 import { chromium } from 'playwright'
 
-const origin = 'https://ad.napovtor.ru'
+const liveOrigin = 'https://ad.napovtor.ru'
 const live = process.env.DEMO_LIVE === '1'
 test('built partner demo: email, INN, campaign, reload and re-entry without API calls', { timeout:120_000 }, async t => {
   const demoDir=live ? '' : await mkdtemp(join(tmpdir(),'partner-demo-build-'))
@@ -15,19 +15,23 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
     t.after(()=>rm(demoDir,{recursive:true,force:true}))
     await build({mode:'partner-demo',logLevel:'error',build:{outDir:demoDir}})
   }
-  const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH})
+  // Вложенный OCR-воркер загружает файлы напрямую, минуя Playwright route.fulfill.
+  const server = live ? null : await previewBuild({mode:'partner-demo',logLevel:'error',build:{outDir:demoDir},preview:{host:'127.0.0.1',port:0,allowedHosts:['ad.napovtor.ru']}})
+  if(server)t.after(()=>new Promise(resolve=>server.httpServer.close(resolve)))
+  const origin = server ? 'http://ad.napovtor.ru:'+server.httpServer.address().port : liveOrigin
+  const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    args:live?[]:['--host-resolver-rules=MAP ad.napovtor.ru 127.0.0.1','--unsafely-treat-insecure-origin-as-secure='+origin]})
   t.after(()=>browser.close())
   const context = await browser.newContext({viewport:{width:1157,height:900},reducedMotion:'reduce'})
   const unexpected = []
   await context.route('**/*',async route => {
     const req = route.request(), url = new URL(req.url())
+    if (!['http:','https:'].includes(url.protocol)) return route.continue()
     if (url.origin !== origin || !['GET','HEAD'].includes(req.method()) || url.pathname.startsWith('/api/')) {
       unexpected.push(req.method()+' '+url.pathname)
       return route.abort()
     }
-    if (live) return route.continue()
-    const file = url.pathname === '/' || /^\/(?:app|market)(?:\/|$)/.test(url.pathname) ? 'index.html' : url.pathname
-    return route.fulfill({path:join(demoDir,file)})
+    return route.continue()
   })
   const page = await context.newPage()
   page.on('pageerror',error=>unexpected.push(error.message))

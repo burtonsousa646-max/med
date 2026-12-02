@@ -29,11 +29,12 @@ V4 сохраняет введённые данные и файлы в IndexedDB
 Если API стоит за nginx, разрешите тело запроса до 11 МиБ для двух изображений.
 
 
-Нужен Node 22.18 или новее: в нём есть встроенная SQLite и запуск TypeScript без сборки (`nvm use` возьмёт версию из `.nvmrc`).
+Для установки используйте Node 26 и pnpm 12.16.1 из конфигурации корневого workspace. Запустите команды из корня репозитория. pnpm возьмёт пакеты Carnica из `web/packages/design-system`.
 
 ```bash
-npm install
-npm run dev
+nvm use
+pnpm --filter ad-platform-prototype install --frozen-lockfile
+pnpm --filter ad-platform-prototype dev
 ```
 
 `npm run dev` поднимает интерфейс на http://127.0.0.1:5173, API на порту 8787 и Autocomplete на порту 8788. Vite направляет запросы к нужному сервису.

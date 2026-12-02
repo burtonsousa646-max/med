@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { Button, Input, Text, Title } from '@carnica/ui-kit'
 import { Link, Navigate, Outlet, useLocation, useOutletContext } from 'react-router'
 import { useEffect, useId, useRef, useState } from 'react'
 import { ArrowLeft, Building2 } from 'lucide-react'
@@ -102,7 +103,6 @@ function rememberLogin(value: PendingLogin | null) {
 const previewOrigin = 'http://127.0.0.1:5184'
 const previewAccounts = {partner:'partner@example.test',staff:'staff@example.test'} as const
 
-const perks = ['без пароля: код придёт на почту', 'после входа выберите тип кампании', 'сначала оффер и аудитория, затем договор']
 export function MvpLogin() {
   const localPreview = location.origin === previewOrigin || location.origin === 'http://localhost:5184'
   const previewRole = localPreview || partnerDemo ? new URLSearchParams(location.search).get('preview') : null
@@ -121,6 +121,7 @@ export function MvpLogin() {
   const [codeRejected,setCodeRejected] = useState(false)
   const [resent,setResent] = useState(false)
   const codeField=useRef<HTMLInputElement>(null)
+  const emailId=useId(), codeId=useId()
   const hintId=useId(), errorId=useId()
   const pending = useRef(false)
   const step = challenge ? 'code' : 'email'
@@ -166,28 +167,30 @@ export function MvpLogin() {
   },[codeRejected,resent])
   const requestLabel = partnerDemo ? 'Получить тестовый код' : openTestLogin ? 'Перейти к тестовому входу' : 'получить код'
   return <div className="login cabinet-entry"><div className="login__form">
-    <header className="login__head"><Brand to="/"/><Link className="bl-btn bl-btn--ghost" to="/"><ArrowLeft size={18}/>на главную</Link></header>
+    <header className="login__head"><Brand to="/"/><Button tagName={Link} to="/" mode="inline" view="primary" className="cabinet-login-ghost"><span className="cabinet-login-back"><ArrowLeft size={18}/>на главную</span></Button></header>
     <main key={step} className="login__body bl-stack ym-hide-content ym-disable-keys" data-step={step}>
       <ol className="mvp-dots" aria-label={'шаг ' + (['email','code'].indexOf(step)+1) + ' из 2'}>
         {['email','code'].map((s,i) => <li key={s} className={i <= ['email','code'].indexOf(step) ? 'is-on' : ''}/>)}</ol>
-      <h1 className="bl-h1">{{ email: 'вход в кабинет', code: partnerDemo ? 'тестовый код' : 'проверьте почту' }[step]}</h1>
-      <p id={hintId} className="bl-body bl-secondary">{{ email: partnerDemo ? (staffDemo ? 'Демо-вход сотрудника. ' : 'Демо-вход партнёра. ')+'Тестовый код появится на следующем шаге.' : 'Пришлём одноразовый код на вашу рабочую почту.', code: partnerDemo ? 'Введите тестовый код '+demoCode : localPreview ? 'Код для ' + email + ' доступен в тестовой почте и действует 10 минут.' : 'Отправили код на ' + email + '. Он действует 10 минут.' }[step]}</p>
+      <Title className="cabinet-login-title" title={{email:'вход в кабинет',code:partnerDemo?'тестовый код':'проверьте почту'}[step]} titleTagName="h1" size="l" align="left"/>
+      <Text tagName="p" id={hintId} className="cabinet-login-hint" variant="body-small" color="secondary">{{ email: partnerDemo ? (staffDemo ? 'Демо-вход сотрудника. ' : 'Демо-вход партнёра. ')+'Тестовый код появится на следующем шаге' : 'Пришлём одноразовый код на вашу рабочую почту.', code: partnerDemo ? 'Введите тестовый код '+demoCode : localPreview ? 'Код для ' + email + ' доступен в тестовой почте и действует 10 минут.' : 'Отправили код на ' + email + '. Он действует 10 минут.' }[step]}</Text>
       <form className="bl-stack" onSubmit={e => { e.preventDefault(); if (allowed) void submit() }}>
-        {step === 'email' && <label className="bl-field"><span className="bl-field__label">рабочая почта</span><input className="bl-input" type="email" autoComplete="email" readOnly={partnerDemo} required maxLength={254} autoFocus disabled={busy} value={email}
-          aria-invalid={invalidEmail||undefined} aria-describedby={invalidEmail?errorId:hintId} onBlur={()=>setEmailTouched(true)}
-          onChange={e => { setEmail(e.target.value.trim()); setError('') }}/></label>}
-        {step === 'code' && <label className="bl-field"><span className="bl-field__label">{partnerDemo ? 'код для демо-входа' : 'код из письма'}</span><input className="bl-input mvp-code" ref={codeField} autoComplete="one-time-code" inputMode="numeric" autoFocus disabled={busy} value={code}
-          aria-invalid={codeRejected||undefined} aria-describedby={error?hintId+' '+errorId:hintId}
-          onChange={e => {setCode(e.target.value.replace(/\D/g,'').slice(0,6));setError('');setCodeRejected(false);setResent(false)}}/></label>}
-        {localPreview && step === 'code' && <a className="bl-btn bl-btn--ghost" target="_blank" rel="noopener noreferrer" href={'/local-inbox?challenge='+encodeURIComponent(challenge)}>Открыть тестовую почту</a>}
-        {(error || invalidEmail) && <p role="alert" id={errorId} className="bl-caption bl-error">{error || 'Введите почту в формате name@company.ru.'}</p>}
-        {resent && <p role="status" className="bl-caption">Новый код отправлен. Введите код из последнего письма.</p>}
-        <button className="bl-btn bl-btn--primary bl-btn--l" disabled={!allowed || busy}>{busy ? 'Подождите…' : step === 'email' ? requestLabel : 'подтвердить'}</button>
-        {step === 'code' && !partnerDemo && <div className="bl-row"><button type="button" disabled={busy} className="bl-btn" onClick={() => void submit(true)}>Получить новый код</button>
-          <button type="button" disabled={busy} className="bl-btn bl-btn--ghost" onClick={() => { rememberLogin(null); setChallenge(''); setCode(''); setError('');setResent(false);setCodeRejected(false) }}>Изменить почту</button></div>}
+        {step === 'email' && <Input id={emailId} label="рабочая почта" view="default" withMobileOffset={false} wrapperProps={{className:'cabinet-login-field'}} type="email" autoComplete="email" readOnly={partnerDemo} required maxLength={254} autoFocus disabled={busy} value={email}
+          error={invalidEmail} aria-describedby={invalidEmail?errorId:hintId} onBlur={()=>setEmailTouched(true)}
+          onChange={value => { setEmail((value ?? '').trim()); setError('') }}/>}
+        {step === 'code' && <Input id={codeId} label={partnerDemo ? 'код для демо-входа' : 'код из письма'} view="default" withMobileOffset={false} wrapperProps={{className:'cabinet-login-field'}} className="mvp-code" ref={codeField} autoComplete="one-time-code" inputMode="numeric" autoFocus disabled={busy} value={code}
+          error={codeRejected} aria-describedby={error?hintId+' '+errorId:hintId}
+          onChange={value => {setCode((value ?? '').replace(/\D/g,'').slice(0,6));setError('');setCodeRejected(false);setResent(false)}}/>}
+        {localPreview && step === 'code' && <Button tagName="a" mode="inline" view="primary" className="cabinet-login-ghost" target="_blank" rel="noopener noreferrer" href={'/local-inbox?challenge='+encodeURIComponent(challenge)}>Открыть тестовую почту</Button>}
+        {(error || invalidEmail) && <Text tagName="p" role="alert" id={errorId} className="cabinet-login-status" variant="caption-medium" color="error-primary">{error || 'Введите почту в формате name@company.ru.'}</Text>}
+        {resent && <Text tagName="p" role="status" className="cabinet-login-status" variant="caption-medium" color="secondary">Новый код отправлен. Введите код из последнего письма.</Text>}
+        <Button type="submit" view="primary" size="l" width="full" className="cabinet-login-submit" loading={busy} disabled={!allowed || busy}>{busy ? 'Подождите…' : step === 'email' ? requestLabel : 'подтвердить'}</Button>
+        {step === 'code' && !partnerDemo && <div className="bl-row"><Button type="button" disabled={busy} view="secondary-on-primary" onClick={() => void submit(true)}>Получить новый код</Button>
+          <Button type="button" disabled={busy} mode="inline" view="primary" className="cabinet-login-ghost" onClick={() => { rememberLogin(null); setChallenge(''); setCode(''); setError('');setResent(false);setCodeRejected(false) }}>Изменить почту</Button></div>}
       </form>
-      {partnerDemo && step === 'email' && <a href={'/app/?preview='+(staffDemo ? 'partner' : 'staff')}>{staffDemo ? 'Войти как партнёр' : 'Войти как сотрудник'}</a>}
-    </main></div><LoginAside perks={partnerDemo ? ['тестовый вход и компания','кампании сохраняются в этом браузере'] : perks}/></div>
+      {partnerDemo && step === 'email' && <Button tagName="a" mode="inline" view="primary" className="cabinet-login-role" href={'/app/?preview='+(staffDemo ? 'partner' : 'staff')}>{staffDemo ? 'Войти как партнёр' : 'Войти как сотрудник'}</Button>}
+    </main></div>
+    <LoginAside />
+  </div>
 }
 
 type CompanyDraft = Pick<ContractInput,'inn'|'companyName'>

@@ -2,26 +2,67 @@ syntax = "proto3";
 
 package platform.offers.preview.v1;
 
-// Черновик: выпуск токена и проверка доступны только доверенным сервисам.
-// Полномочия регистрации, безопасный канал и правила отзыва уточняются в дизайне.
+// Предварительный внутренний контракт. Внешние и административные запросы
+// проходят через Gateway; полномочия администратора и доверие к вызывающим
+// сервисам должны быть определены до перевода контракта в основную версию.
 service OfferSourcesPreviewService {
-  rpc RegisterOfferSource(RegisterOfferSourceRequest) returns (RegisterOfferSourceResponse);
+  // Администратор непосредственно создаёт источник и получает ссылку приглашения.
+  rpc CreateOfferSource(CreateOfferSourceRequest) returns (CreateOfferSourceResponse);
+  // Внешний источник подаёт заявку на подключение; состав данных заявки уточняется.
+  rpc SubmitOfferSourceApplication(SubmitOfferSourceApplicationRequest) returns (SubmitOfferSourceApplicationResponse);
+  // Администратор одобряет заявку: создаётся источник и ссылка приглашения.
+  rpc ApproveOfferSourceApplication(ApproveOfferSourceApplicationRequest) returns (ApproveOfferSourceApplicationResponse);
+  // Администратор отклоняет заявку; источник и токен не создаются.
+  rpc RejectOfferSourceApplication(RejectOfferSourceApplicationRequest) returns (RejectOfferSourceApplicationResponse);
+  // Предъявитель одноразового секрета получает токен источника один раз.
+  rpc RedeemOfferSourceInvitation(RedeemOfferSourceInvitationRequest) returns (RedeemOfferSourceInvitationResponse);
+  // Доверенный конвейер проверяет токен запросов внешнего источника.
   rpc VerifyOfferSourceToken(VerifyOfferSourceTokenRequest) returns (VerifyOfferSourceTokenResponse);
 }
 
-message RegisterOfferSourceRequest {
-  string name = 1;
+message CreateOfferSourceRequest {
+  string name = 1; // Предварительный состав; обязательность уточняется.
 }
 
-message RegisterOfferSourceResponse {
+message CreateOfferSourceResponse {
   string source_id = 1;
-  // Секрет передаётся при создании, запрещён в логах и сообщениях очереди.
-  string token = 2;
+  // Секретная одноразовая ссылка; нельзя включать в логи и сообщения очереди.
+  string invitation_url = 2;
+}
+
+message SubmitOfferSourceApplicationRequest {
+  string name = 1; // Остальные данные заявки пока не определены.
+}
+
+message SubmitOfferSourceApplicationResponse {
+  string application_id = 1;
+}
+
+message ApproveOfferSourceApplicationRequest {
+  string application_id = 1;
+}
+
+message ApproveOfferSourceApplicationResponse {
+  string source_id = 1;
+  string invitation_url = 2; // Секрет, не логируется.
+}
+
+message RejectOfferSourceApplicationRequest {
+  string application_id = 1;
+}
+
+message RejectOfferSourceApplicationResponse {}
+
+message RedeemOfferSourceInvitationRequest {
+  string invitation_secret = 1; // Предъявляется один раз, не логируется.
+}
+
+message RedeemOfferSourceInvitationResponse {
+  string token = 1; // Многоразовый токен последующих запросов, не логируется.
 }
 
 message VerifyOfferSourceTokenRequest {
-  // Секрет передаётся только по защищённому внутреннему каналу, не логируется.
-  string token = 1;
+  string token = 1; // Только по защищённому каналу, не логируется и не попадает в очередь.
 }
 
 message VerifyOfferSourceTokenResponse {

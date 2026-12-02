@@ -1,0 +1,31 @@
+openapi: 3.1.0
+info:
+  title: Вход и партнёры
+  version: 1.0.0
+  description: Кандидат операций Auth и Partners для единого API платформы.
+servers:
+  - url: /api
+tags:
+  - name: auth
+  - name: partners
+paths:
+  /v1/auth/email:
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1auth~1email
+  /v1/auth/sessions:
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1auth~1sessions
+  /v1/auth/sessions/refresh:
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1auth~1sessions~1refresh
+  /v1/partners/profile:
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1partners~1profile
+  /v1/partners/invitations/{invitationId}:
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1partners~1invitations~1{invitationId}
+components:
+  securitySchemes:
+    Access:
+      type: apiKey
+      in: cookie
+      name: access_token
+    Refresh:
+      type: apiKey
+      in: cookie
+      name: refresh_token

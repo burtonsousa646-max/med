@@ -1,0 +1,371 @@
+{
+  "consumer": {
+    "name": "api-gateway"
+  },
+  "interactions": [
+    {
+      "description": "завершить сессию",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage RevokeSessionResponse {\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "37aa6d9524d4d085355c1481793088ee",
+          "expectations": {
+            "request": {
+              "refresh_token": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+            },
+            "response": {}
+          },
+          "service": ".platform.auth.v1.AuthService/RevokeSession"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "сессия активна"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CitycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJy",
+          "contentType": "application/protobuf;message=.platform.auth.v1.RevokeSessionRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.auth.v1.RevokeSessionRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": ""
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.auth.v1.RevokeSessionResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "запросить проверочный код",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage RequestEmailCodeResponse {\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "37aa6d9524d4d085355c1481793088ee",
+          "expectations": {
+            "request": {
+              "email": "person@example.test"
+            },
+            "response": {}
+          },
+          "service": ".platform.auth.v1.AuthService/RequestEmailCode"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "адрес готов к выпуску кода"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "ChNwZXJzb25AZXhhbXBsZS50ZXN0",
+          "contentType": "application/protobuf;message=.platform.auth.v1.RequestEmailCodeRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.auth.v1.RequestEmailCodeRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": ""
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.auth.v1.RequestEmailCodeResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "обновить сессию",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage RefreshSessionResponse {\n    string access_token = 1;\n    message .google.protobuf.Timestamp access_expires_at = 2;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "37aa6d9524d4d085355c1481793088ee",
+          "expectations": {
+            "request": {
+              "refresh_token": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+            },
+            "response": {
+              "access_expires_at": {
+                "nanos": "matching(type, 0)",
+                "seconds": "matching(type, '1800000000')"
+              },
+              "access_token": "matching(regex, '^[A-Za-z0-9_-]{43}$', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')"
+            }
+          },
+          "service": ".platform.auth.v1.AuthService/RefreshSession"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "сессия активна"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CitycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJy",
+          "contentType": "application/protobuf;message=.platform.auth.v1.RefreshSessionRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.auth.v1.RefreshSessionRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CithYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhEggIgKSn2gYQAA==",
+            "contentType": "application/protobuf;message=.platform.auth.v1.RefreshSessionResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "matchingRules": {
+            "body": {
+              "$.access_expires_at.nanos": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "type"
+                  }
+                ]
+              },
+              "$.access_expires_at.seconds": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "type"
+                  }
+                ]
+              },
+              "$.access_token": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "regex",
+                    "regex": "^[A-Za-z0-9_-]{43}$"
+                  }
+                ]
+              }
+            }
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.auth.v1.RefreshSessionResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "подтвердить проверочный код",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage VerifyEmailCodeResponse {\n    message .platform.auth.v1.SessionTokens tokens = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "37aa6d9524d4d085355c1481793088ee",
+          "expectations": {
+            "request": {
+              "code": "123456",
+              "email": "person@example.test"
+            },
+            "response": {
+              "tokens": {
+                "access_expires_at": {
+                  "nanos": "matching(type, 0)",
+                  "seconds": "matching(type, '1800000000')"
+                },
+                "access_token": "matching(regex, '^[A-Za-z0-9_-]{43}$', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')",
+                "refresh_token": "matching(regex, '^[A-Za-z0-9_-]{43}$', 'rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr')"
+              }
+            }
+          },
+          "service": ".platform.auth.v1.AuthService/VerifyEmailCode"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "проверочный код действителен"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "ChNwZXJzb25AZXhhbXBsZS50ZXN0EgYxMjM0NTY=",
+          "contentType": "application/protobuf;message=.platform.auth.v1.VerifyEmailCodeRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.auth.v1.VerifyEmailCodeRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CmQKK2FhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWESK3JycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnJycnIaCAiApKfaBhAA",
+            "contentType": "application/protobuf;message=.platform.auth.v1.VerifyEmailCodeResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "matchingRules": {
+            "body": {
+              "$.tokens.access_expires_at.nanos": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "type"
+                  }
+                ]
+              },
+              "$.tokens.access_expires_at.seconds": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "type"
+                  }
+                ]
+              },
+              "$.tokens.access_token": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "regex",
+                    "regex": "^[A-Za-z0-9_-]{43}$"
+                  }
+                ]
+              },
+              "$.tokens.refresh_token": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "regex",
+                    "regex": "^[A-Za-z0-9_-]{43}$"
+                  }
+                ]
+              }
+            }
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.auth.v1.VerifyEmailCodeResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "проверить сессию",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage ValidateSessionResponse {\n    string user_id = 1;\n    string verified_email = 2;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "37aa6d9524d4d085355c1481793088ee",
+          "expectations": {
+            "request": {
+              "access_token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "user_activity": true
+            },
+            "response": {
+              "user_id": "018f4ca0-f068-7762-8a00-000000000002",
+              "verified_email": "person@example.test"
+            }
+          },
+          "service": ".platform.auth.v1.AuthService/ValidateSession"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "сессия активна"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CithYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhEAE=",
+          "contentType": "application/protobuf;message=.platform.auth.v1.ValidateSessionRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.auth.v1.ValidateSessionRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDAwMDISE3BlcnNvbkBleGFtcGxlLnRlc3Q=",
+            "contentType": "application/protobuf;message=.platform.auth.v1.ValidateSessionResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.auth.v1.ValidateSessionResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    }
+  ],
+  "metadata": {
+    "pact-js": {
+      "version": "17.1.4"
+    },
+    "pactRust": {
+      "ffi": "0.5.8",
+      "mockserver": "0.5.8",
+      "models": "1.3.16"
+    },
+    "pactSpecification": {
+      "version": "4.0"
+    },
+    "plugins": [
+      {
+        "configuration": {
+          "37aa6d9524d4d085355c1481793088ee": {
+            "protoDescriptors": "Cv8BCh9nb29nbGUvcHJvdG9idWYvdGltZXN0YW1wLnByb3RvEg9nb29nbGUucHJvdG9idWYiOwoJVGltZXN0YW1wEhgKB3NlY29uZHMYASABKANSB3NlY29uZHMSFAoFbmFub3MYAiABKAVSBW5hbm9zQoUBChNjb20uZ29vZ2xlLnByb3RvYnVmQg5UaW1lc3RhbXBQcm90b1ABWjJnb29nbGUuZ29sYW5nLm9yZy9wcm90b2J1Zi90eXBlcy9rbm93bi90aW1lc3RhbXBwYvgBAaICA0dQQqoCHkdvb2dsZS5Qcm90b2J1Zi5XZWxsS25vd25UeXBlc2IGcHJvdG8zCpIgCgphdXRoLnByb3RvEhBwbGF0Zm9ybS5hdXRoLnYxGh9nb29nbGUvcHJvdG9idWYvdGltZXN0YW1wLnByb3RvIp8BCg1TZXNzaW9uVG9rZW5zEiEKDGFjY2Vzc190b2tlbhgBIAEoCVILYWNjZXNzVG9rZW4SIwoNcmVmcmVzaF90b2tlbhgCIAEoCVIMcmVmcmVzaFRva2VuEkYKEWFjY2Vzc19leHBpcmVzX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFIPYWNjZXNzRXhwaXJlc0F0Ii8KF1JlcXVlc3RFbWFpbENvZGVSZXF1ZXN0EhQKBWVtYWlsGAEgASgJUgVlbWFpbCIaChhSZXF1ZXN0RW1haWxDb2RlUmVzcG9uc2UiQgoWVmVyaWZ5RW1haWxDb2RlUmVxdWVzdBIUCgVlbWFpbBgBIAEoCVIFZW1haWwSEgoEY29kZRgCIAEoCVIEY29kZSJSChdWZXJpZnlFbWFpbENvZGVSZXNwb25zZRI3CgZ0b2tlbnMYASABKAsyHy5wbGF0Zm9ybS5hdXRoLnYxLlNlc3Npb25Ub2tlbnNSBnRva2VucyJgChZWYWxpZGF0ZVNlc3Npb25SZXF1ZXN0EiEKDGFjY2Vzc190b2tlbhgBIAEoCVILYWNjZXNzVG9rZW4SIwoNdXNlcl9hY3Rpdml0eRgCIAEoCFIMdXNlckFjdGl2aXR5IlkKF1ZhbGlkYXRlU2Vzc2lvblJlc3BvbnNlEhcKB3VzZXJfaWQYASABKAlSBnVzZXJJZBIlCg52ZXJpZmllZF9lbWFpbBgCIAEoCVINdmVyaWZpZWRFbWFpbCI8ChVSZWZyZXNoU2Vzc2lvblJlcXVlc3QSIwoNcmVmcmVzaF90b2tlbhgBIAEoCVIMcmVmcmVzaFRva2VuIoMBChZSZWZyZXNoU2Vzc2lvblJlc3BvbnNlEiEKDGFjY2Vzc190b2tlbhgBIAEoCVILYWNjZXNzVG9rZW4SRgoRYWNjZXNzX2V4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wUg9hY2Nlc3NFeHBpcmVzQXQiOwoUUmV2b2tlU2Vzc2lvblJlcXVlc3QSIwoNcmVmcmVzaF90b2tlbhgBIAEoCVIMcmVmcmVzaFRva2VuIhcKFVJldm9rZVNlc3Npb25SZXNwb25zZTKPBAoLQXV0aFNlcnZpY2USaQoQUmVxdWVzdEVtYWlsQ29kZRIpLnBsYXRmb3JtLmF1dGgudjEuUmVxdWVzdEVtYWlsQ29kZVJlcXVlc3QaKi5wbGF0Zm9ybS5hdXRoLnYxLlJlcXVlc3RFbWFpbENvZGVSZXNwb25zZRJmCg9WZXJpZnlFbWFpbENvZGUSKC5wbGF0Zm9ybS5hdXRoLnYxLlZlcmlmeUVtYWlsQ29kZVJlcXVlc3QaKS5wbGF0Zm9ybS5hdXRoLnYxLlZlcmlmeUVtYWlsQ29kZVJlc3BvbnNlEmYKD1ZhbGlkYXRlU2Vzc2lvbhIoLnBsYXRmb3JtLmF1dGgudjEuVmFsaWRhdGVTZXNzaW9uUmVxdWVzdBopLnBsYXRmb3JtLmF1dGgudjEuVmFsaWRhdGVTZXNzaW9uUmVzcG9uc2USYwoOUmVmcmVzaFNlc3Npb24SJy5wbGF0Zm9ybS5hdXRoLnYxLlJlZnJlc2hTZXNzaW9uUmVxdWVzdBooLnBsYXRmb3JtLmF1dGgudjEuUmVmcmVzaFNlc3Npb25SZXNwb25zZRJgCg1SZXZva2VTZXNzaW9uEiYucGxhdGZvcm0uYXV0aC52MS5SZXZva2VTZXNzaW9uUmVxdWVzdBonLnBsYXRmb3JtLmF1dGgudjEuUmV2b2tlU2Vzc2lvblJlc3BvbnNlStgUCgYSBAAAQyAKCAoBAhIDAgAZCgkKAgMAEgMEACkKCgoCBAASBBcAGwEKCgoDBAABEgMXCBUKCwoEBAACABIDGAIaCgwKBQQAAgABEgMYCRUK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",
+            "protoFile": "syntax = \"proto3\";\n\npackage platform.auth.v1;\n\nimport \"google/protobuf/timestamp.proto\";\n\n// Доверенный клиент — Gateway. Токены в ответах предназначены только ему.\n// INVALID_ARGUMENT — неверный формат, UNAUTHENTICATED — неверный код или токен,\n// RESOURCE_EXHAUSTED — лимит, UNAVAILABLE — временный сбой. При истечении\n// только access token машинный код access_expired допускает тихое обновление.\nservice AuthService {\n  // Gateway проверил лимит посетителя. Для принятого запроса письмо поставлено на доставку.\n  rpc RequestEmailCode(RequestEmailCodeRequest) returns (RequestEmailCodeResponse);\n  // Проверяет код для адреса, завершает регистрацию и создаёт сессию.\n  rpc VerifyEmailCode(VerifyEmailCodeRequest) returns (VerifyEmailCodeResponse);\n  // Проверяет срок и отзыв. Признак активности выставляет Gateway по назначению операции.\n  rpc ValidateSession(ValidateSessionRequest) returns (ValidateSessionResponse);\n  // При живой сессии выдаёт новый токен доступа. Время пользовательской активности сохраняется.\n  rpc RefreshSession(RefreshSessionRequest) returns (RefreshSessionResponse);\n  // Завершает сессию вместе со всеми токенами доступа. Повтор безопасен.\n  rpc RevokeSession(RevokeSessionRequest) returns (RevokeSessionResponse);\n}\n\nmessage SessionTokens {\n  string access_token = 1;\n  string refresh_token = 2;\n  google.protobuf.Timestamp access_expires_at = 3;\n}\n\nmessage RequestEmailCodeRequest {\n  string email = 1;\n}\n\nmessage RequestEmailCodeResponse {}\n\nmessage VerifyEmailCodeRequest {\n  string email = 1;\n  string code = 2;\n}\n\nmessage VerifyEmailCodeResponse {\n  SessionTokens tokens = 1;\n}\n\nmessage ValidateSessionRequest {\n  string access_token = 1;\n  bool user_activity = 2;\n}\n\nmessage ValidateSessionResponse {\n  string user_id = 1;\n  string verified_email = 2;\n}\n\nmessage RefreshSessionRequest {\n  string refresh_token = 1;\n}\n\nmessage RefreshSessionResponse {\n  string access_token = 1;\n  google.protobuf.Timestamp access_expires_at = 2;\n}\n\nmessage RevokeSessionRequest {\n  string refresh_token = 1;\n}\n\nmessage RevokeSessionResponse {}\n"
+          }
+        },
+        "name": "protobuf",
+        "version": "0.8.1"
+      }
+    ]
+  },
+  "provider": {
+    "name": "auth-service"
+  }
+}

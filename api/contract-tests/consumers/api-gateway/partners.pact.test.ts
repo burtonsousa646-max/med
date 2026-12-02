@@ -1,0 +1,120 @@
+import { fileURLToPath } from 'node:url'
+import { PactV4 } from '@pact-foundation/pact'
+import { describe, expect, it } from 'vitest'
+import { PartnersGrpcClient } from '@server/apps/api-gateway/src/partners'
+import { RequestScope } from '@server/apps/api-gateway/src/grpc'
+
+const directory = fileURLToPath(new URL('../../../pacts/grpc', import.meta.url))
+const proto = fileURLToPath(new URL('../../../proto/partners/v1/partners.proto', import.meta.url))
+const email = 'person@example.test'
+const userId = '018f4ca0-f068-7762-8a00-000000001002'
+const invitationId = '018f4ca0-f068-7762-8a00-000000001003'
+
+describe('Контракт Gateway → Partners', () => {
+  it('вызывает операции профиля и приглашений', async () => {
+    const pact = new PactV4({
+      consumer: 'api-gateway',
+      provider: 'partners-service',
+      dir: directory,
+    })
+    const interactions = [
+      {
+        name: 'прочитать профиль',
+        state: 'профиль существует',
+        method: 'GetUserProfile',
+        request: { user_id: userId },
+        response: { profile: { user_id: userId, can_invite: false } },
+        call: (client: PartnersGrpcClient) =>
+          client.getUserProfile({ userId }, new RequestScope(3000)),
+      },
+      {
+        name: 'создать приглашение',
+        state: 'первый представитель может пригласить',
+        method: 'CreateInvitation',
+        request: { actor_user_id: userId, recipient_email: email, idempotency_key: invitationId },
+        response: {
+          invitation: {
+            invitation_id: invitationId,
+            expires_at: { seconds: "matching(type, '1800000000')", nanos: 'matching(type, 0)' },
+          },
+        },
+        call: (client: PartnersGrpcClient) =>
+          client.createInvitation(
+            { actorUserId: userId, recipientEmail: email, idempotencyKey: invitationId },
+            new RequestScope(3000),
+          ),
+      },
+      {
+        name: 'принять приглашение',
+        state: 'приглашение ожидает получателя',
+        method: 'AcceptInvitation',
+        request: { actor_user_id: userId, verified_email: email, invitation_id: invitationId },
+        response: {},
+        call: (client: PartnersGrpcClient) =>
+          client.acceptInvitation(
+            { actorUserId: userId, verifiedEmail: email, invitationId },
+            new RequestScope(3000),
+          ),
+      },
+      {
+        name: 'отозвать приглашение',
+        state: 'приглашение ожидает отзыва создателем',
+        method: 'RevokeInvitation',
+        request: { actor_user_id: userId, invitation_id: invitationId },
+        response: {},
+        call: (client: PartnersGrpcClient) =>
+          client.revokeInvitation({ actorUserId: userId, invitationId }, new RequestScope(3000)),
+      },
+    ]
+    for (const item of interactions) {
+      const transport = pact
+        .addSynchronousInteraction(item.name)
+        .given(item.state)
+        .usingPlugin({ plugin: 'protobuf', version: '0.8.1' })
+        .withPluginContents(
+          JSON.stringify({
+            'pact:proto': proto,
+            'pact:proto-service': `PartnersService/${item.method}`,
+            'pact:content-type': 'application/protobuf',
+            request: item.request,
+            response: item.response,
+          }),
+          'application/grpc',
+        )
+        .startTransport('grpc', '127.0.0.1')
+      const execute = async (port: number) => {
+        const client = new PartnersGrpcClient('127.0.0.1:' + String(port), 3000)
+        try {
+          expect(await item.call(client)).toBeDefined()
+        } finally {
+          client.close()
+        }
+      }
+      if (Object.keys(item.response).length === 0) {
+        // Pact JS пытается прочитать пустое protobuf-сообщение до запуска callback.
+        // Используем тот же mock-сервер и его проверку, не меняя контракт пустого ответа.
+        const native = transport as unknown as {
+          port: number
+          pact: {
+            mockServerMatchedSuccessfully(port: number): boolean
+            mockServerMismatches(port: number): unknown
+            writePactFileForPluginServer(port: number, path: string, overwrite: boolean): void
+            cleanupMockServer(port: number): void
+            cleanupPlugins(): void
+          }
+          cleanupFn(): void
+        }
+        try {
+          await execute(native.port)
+          expect(native.pact.mockServerMismatches(native.port)).toEqual([])
+          expect(native.pact.mockServerMatchedSuccessfully(native.port)).toBe(true)
+          native.pact.writePactFileForPluginServer(native.port, directory, true)
+        } finally {
+          native.pact.cleanupMockServer(native.port)
+          native.pact.cleanupPlugins()
+          native.cleanupFn()
+        }
+      } else await transport.executeTest(async ({ port }) => execute(port))
+    }
+  })
+})

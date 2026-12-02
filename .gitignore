@@ -11,3 +11,9 @@ prototype-app/backups/
 .impeccable/
 .playwright-mcp/
 platform/
+var/
+coverage/
+*.tsbuildinfo
+test-results/
+playwright-report/
+storybook-static/

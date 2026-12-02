@@ -2,9 +2,9 @@ syntax = "proto3";
 
 package platform.offers.preview.v1;
 
-// Предварительный внутренний контракт. Внешние и административные запросы
-// проходят через Gateway; полномочия администратора и доверие к вызывающим
-// сервисам должны быть определены до перевода контракта в основную версию.
+import "google/protobuf/timestamp.proto";
+
+// Архив обсуждения. Актуальная схема — api/proto/offers/v1/offer_sources.proto.
 service OfferSourcesPreviewService {
   // Администратор непосредственно создаёт источник и получает ссылку приглашения.
   rpc CreateOfferSource(CreateOfferSourceRequest) returns (CreateOfferSourceResponse);
@@ -28,6 +28,7 @@ message CreateOfferSourceResponse {
   string source_id = 1;
   // Секретная одноразовая ссылка; нельзя включать в логи и сообщения очереди.
   string invitation_url = 2;
+  google.protobuf.Timestamp expires_at = 3;
 }
 
 message SubmitOfferSourceApplicationRequest {
@@ -45,6 +46,7 @@ message ApproveOfferSourceApplicationRequest {
 message ApproveOfferSourceApplicationResponse {
   string source_id = 1;
   string invitation_url = 2; // Секрет, не логируется.
+  google.protobuf.Timestamp expires_at = 3;
 }
 
 message RejectOfferSourceApplicationRequest {
@@ -54,7 +56,9 @@ message RejectOfferSourceApplicationRequest {
 message RejectOfferSourceApplicationResponse {}
 
 message RedeemOfferSourceInvitationRequest {
-  string invitation_secret = 1; // Предъявляется один раз, не логируется.
+  // Предъявляется один раз, не логируется. Получение секрета должно быть
+  // атомарным: два конкурентных запроса не могут оба получить токен.
+  string invitation_secret = 1;
 }
 
 message RedeemOfferSourceInvitationResponse {

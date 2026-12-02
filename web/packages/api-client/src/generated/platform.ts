@@ -4,6 +4,106 @@
  */
 
 export interface paths {
+    "/v1/offer-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Создать источник и выпустить приглашение
+         * @description Требуется действующая сессия администратора платформы.
+         */
+        post: operations["createOfferSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/offer-sources/{sourceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Изменить активность или лимит источника
+         * @description Требуется действующая сессия администратора платформы.
+         */
+        patch: operations["updateOfferSource"];
+        trace?: never;
+    };
+    "/v1/offer-source-applications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Получить ожидающие решения заявки
+         * @description Требуется действующая сессия администратора платформы.
+         */
+        get: operations["listPendingOfferSourceApplications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/offer-source-applications/{applicationId}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Одобрить заявку и выпустить приглашение
+         * @description Требуется действующая сессия администратора платформы.
+         */
+        post: operations["approveOfferSourceApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/offer-source-applications/{applicationId}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Отклонить заявку
+         * @description Требуется действующая сессия администратора платформы.
+         */
+        post: operations["rejectOfferSourceApplication"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/partners/profile": {
         parameters: {
             query?: never;
@@ -208,6 +308,53 @@ export interface components {
         AppFeatureFlags: Record<string, never>;
         /** @description Белый список флагов бэкофиса. */
         BackofficeFeatureFlags: Record<string, never>;
+        OfferSourceCreateSource: {
+            name: string;
+            /** @description Максимум запросов одного источника в минуту. */
+            rateLimit: number;
+        };
+        OfferSource: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            isActive: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Максимум запросов одного источника в минуту. */
+            rateLimit: number;
+        };
+        OfferSourceInvitation: {
+            source: components["schemas"]["OfferSource"];
+            /** Format: uri */
+            invitationUrl: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        AuthPartnersError: {
+            code: string;
+            message: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        OfferSourceChangeSource: {
+            isActive?: boolean;
+            /** @description Максимум запросов одного источника в минуту. */
+            rateLimit?: number;
+        };
+        OfferSourceApplication: {
+            /** Format: uuid */
+            applicationId: string;
+            name: string;
+        };
+        OfferSourcePage: {
+            items: components["schemas"]["OfferSourceApplication"][];
+            nextCursor?: string;
+        };
+        OfferSourceApprove: {
+            /** @description Максимум запросов одного источника в минуту. */
+            rateLimit: number;
+        };
         Organization: {
             /** Format: uuid */
             organizationId: string;
@@ -222,13 +369,6 @@ export interface components {
             phone?: string;
             organization?: components["schemas"]["Organization"];
             canInvite: boolean;
-        };
-        AuthPartnersError: {
-            code: string;
-            message: string;
-            details?: {
-                [key: string]: unknown;
-            };
         };
         InvitationRequest: {
             /** Format: email */
@@ -377,48 +517,8 @@ export interface components {
                 "application/json": components["schemas"]["AuthPartnersError"];
             };
         };
-        /** @description Ресурс отсутствует или недоступен пользователю. */
-        NotFound: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Внутренняя ошибка. */
-        Internal: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Временная недоступность зависимости или истечение дедлайна. */
-        Unavailable: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
         /** @description Действие запрещено или источник запроса не прошёл проверку. */
         Forbidden: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Конфликт состояния приглашения, членства или повтор ключа с другими данными. */
-        Conflict: {
             headers: {
                 "Cache-Control"?: "no-store";
                 [name: string]: unknown;
@@ -449,6 +549,46 @@ export interface components {
         };
         /** @description Превышено ограничение частоты или числа попыток. */
         Limited: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Внутренняя ошибка. */
+        Internal: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Временная недоступность зависимости или истечение дедлайна. */
+        Unavailable: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Ресурс отсутствует или недоступен пользователю. */
+        NotFound: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Конфликт состояния приглашения, членства или повтор ключа с другими данными. */
+        Conflict: {
             headers: {
                 "Cache-Control"?: "no-store";
                 [name: string]: unknown;
@@ -545,6 +685,171 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    createOfferSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferSourceCreateSource"];
+            };
+        };
+        responses: {
+            /** @description Создать источник и выпустить приглашение. */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferSourceInvitation"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["TooLarge"];
+            415: components["responses"]["Unsupported"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateOfferSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sourceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferSourceChangeSource"];
+            };
+        };
+        responses: {
+            /** @description Изменить активность или лимит источника. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferSource"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["TooLarge"];
+            415: components["responses"]["Unsupported"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listPendingOfferSourceApplications: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Получить ожидающие решения заявки. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferSourcePage"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    approveOfferSourceApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfferSourceApprove"];
+            };
+        };
+        responses: {
+            /** @description Одобрить заявку и выпустить приглашение. */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfferSourceInvitation"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            415: components["responses"]["Unsupported"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    rejectOfferSourceApplication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                applicationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Отклонить заявку. */
+            204: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     getOwnPartnerProfile: {
         parameters: {
             query?: never;

@@ -6,6 +6,8 @@ info:
 servers:
   - url: /api
 tags:
+  - name: offer-sources
+    description: Подключение источников офферов.
   - name: suggestions
     description: Справочные подсказки.
   - name: feature-flags
@@ -15,6 +17,16 @@ tags:
   - name: partners
     description: Профиль и приглашения партнёра.
 paths:
+  /v1/offer-sources:
+    $ref: ../openapi-shared/offer-sources.yaml#/pathItems/createOfferSource
+  /v1/offer-sources/{sourceId}:
+    $ref: ../openapi-shared/offer-sources.yaml#/pathItems/updateOfferSource
+  /v1/offer-source-applications:
+    $ref: ../openapi-shared/offer-sources.yaml#/pathItems/listPendingOfferSourceApplications
+  /v1/offer-source-applications/{applicationId}/approve:
+    $ref: ../openapi-shared/offer-sources.yaml#/pathItems/approveOfferSourceApplication
+  /v1/offer-source-applications/{applicationId}/reject:
+    $ref: ../openapi-shared/offer-sources.yaml#/pathItems/rejectOfferSourceApplication
   /v1/partners/profile:
     $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1partners~1profile
   /v1/partners/invitations/{invitationId}:

@@ -23,6 +23,11 @@ service PartnersService {
   rpc AcceptInvitation(AcceptInvitationRequest) returns (AcceptInvitationResponse);
   // Создатель отзывает ожидающее приглашение. Повтор отзыва им же идемпотентен.
   rpc RevokeInvitation(RevokeInvitationRequest) returns (RevokeInvitationResponse);
+  // Актуальные данные организации и запрошенных точек, включая неактивные.
+  // Запрос только от доверенных сервисов; контакты представителя не выдаются.
+  rpc GetOfferOrganization(GetOfferOrganizationRequest) returns (GetOfferOrganizationResponse);
+  // Проверяет принадлежность точки организации и активность для новой кампании.
+  rpc CheckSalesPointOrganization(CheckSalesPointOrganizationRequest) returns (CheckSalesPointOrganizationResponse);
 }
 
 message Organization {
@@ -104,3 +109,43 @@ message RevokeInvitationRequest {
 }
 
 message RevokeInvitationResponse {}
+
+// INVALID_ARGUMENT при неверном UUID или повторяющихся идентификаторах точек;
+// NOT_FOUND, если организация или хотя бы одна запрошенная точка не найдена
+// либо не принадлежит организации. Пустой список точек допустим.
+message GetOfferOrganizationRequest {
+  string organization_id = 1;
+  repeated string sales_point_ids = 2;
+}
+
+message GetOfferOrganizationResponse {
+  OfferOrganization organization = 1;
+  repeated OfferSalesPoint sales_points = 2;
+}
+
+message OfferOrganization {
+  string organization_id = 1;
+  string inn = 2;
+  string name = 3;
+  optional string website = 4;
+}
+
+// Поле активности не возвращается при получении данных для витрины.
+message OfferSalesPoint {
+  string sales_point_id = 1;
+  string name = 2;
+  string address = 3;
+}
+
+// INVALID_ARGUMENT при неверном UUID; NOT_FOUND, если организация или точка
+// не найдена либо точка принадлежит другой организации.
+message CheckSalesPointOrganizationRequest {
+  string organization_id = 1;
+  string sales_point_id = 2;
+}
+
+message CheckSalesPointOrganizationResponse {
+  bool belongs_to_organization = 1;
+  // При успешном ответе оба поля true для точки, доступной новой кампании.
+  bool is_active = 2;
+}

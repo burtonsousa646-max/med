@@ -5,14 +5,15 @@ package platform.offers.preview.v1;
 import "google/protobuf/timestamp.proto";
 import "offers/v1/offers.proto";
 
-// Черновик сообщений очереди: структура и маршрутизация не согласованы.
-// Поле source_id не является доказательством идентичности отправителя;
-// токены и секреты в сообщениях очереди не передаются.
+// Архив обсуждения. Актуальная схема — api/proto/offers/v1/offers_exchange.proto.
 message OfferCommand {
   string command_id = 1;
   string source_id = 2;
   string offer_id = 3;
   // Номер назначается источником на оффер; обработка строго по порядку.
+  // Пропущенный номер задерживает более поздние команды. Окончательный отказ
+  // учитывается как обработанный номер, временный сбой — нет. Повторы не должны
+  // повторно менять состояние; конфликт данных под тем же ID отклоняется.
   uint64 sequence = 4;
   oneof action {
     PublishOffer publish = 5;

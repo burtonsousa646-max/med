@@ -1,0 +1,456 @@
+pathItems:
+  createOfferSource:
+    post:
+      operationId: createOfferSource
+      summary: Создать источник и выпустить приглашение
+      tags:
+      - offer-sources
+      security:
+      - Access: []
+      description: Требуется действующая сессия администратора платформы.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferSourceCreateSource'
+      responses:
+        '201':
+          description: Создать источник и выпустить приглашение.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferSourceInvitation'
+        '400':
+          $ref: ./auth-partners.yaml#/components/responses/AuthPartnersInvalidRequest
+        '401':
+          $ref: ./auth-partners.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./auth-partners.yaml#/components/responses/Forbidden
+        '413':
+          $ref: ./auth-partners.yaml#/components/responses/TooLarge
+        '415':
+          $ref: ./auth-partners.yaml#/components/responses/Unsupported
+        '429':
+          $ref: ./auth-partners.yaml#/components/responses/Limited
+        '500':
+          $ref: ./auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ./auth-partners.yaml#/components/responses/Unavailable
+  updateOfferSource:
+    patch:
+      operationId: updateOfferSource
+      summary: Изменить активность или лимит источника
+      tags:
+      - offer-sources
+      security:
+      - Access: []
+      description: Требуется действующая сессия администратора платформы.
+      parameters:
+      - name: sourceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferSourceChangeSource'
+      responses:
+        '200':
+          description: Изменить активность или лимит источника.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferSource'
+        '400':
+          $ref: ./auth-partners.yaml#/components/responses/AuthPartnersInvalidRequest
+        '401':
+          $ref: ./auth-partners.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./auth-partners.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./auth-partners.yaml#/components/responses/NotFound
+        '413':
+          $ref: ./auth-partners.yaml#/components/responses/TooLarge
+        '415':
+          $ref: ./auth-partners.yaml#/components/responses/Unsupported
+        '429':
+          $ref: ./auth-partners.yaml#/components/responses/Limited
+        '500':
+          $ref: ./auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ./auth-partners.yaml#/components/responses/Unavailable
+  listPendingOfferSourceApplications:
+    get:
+      operationId: listPendingOfferSourceApplications
+      summary: Получить ожидающие решения заявки
+      tags:
+      - offer-sources
+      security:
+      - Access: []
+      description: Требуется действующая сессия администратора платформы.
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          minLength: 1
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Получить ожидающие решения заявки.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferSourcePage'
+        '400':
+          $ref: ./auth-partners.yaml#/components/responses/AuthPartnersInvalidRequest
+        '401':
+          $ref: ./auth-partners.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./auth-partners.yaml#/components/responses/Forbidden
+        '429':
+          $ref: ./auth-partners.yaml#/components/responses/Limited
+        '500':
+          $ref: ./auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ./auth-partners.yaml#/components/responses/Unavailable
+  approveOfferSourceApplication:
+    post:
+      operationId: approveOfferSourceApplication
+      summary: Одобрить заявку и выпустить приглашение
+      tags:
+      - offer-sources
+      security:
+      - Access: []
+      description: Требуется действующая сессия администратора платформы.
+      parameters:
+      - name: applicationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferSourceApprove'
+      responses:
+        '201':
+          description: Одобрить заявку и выпустить приглашение.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferSourceInvitation'
+        '400':
+          $ref: ./auth-partners.yaml#/components/responses/AuthPartnersInvalidRequest
+        '401':
+          $ref: ./auth-partners.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./auth-partners.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./auth-partners.yaml#/components/responses/NotFound
+        '409':
+          $ref: ./auth-partners.yaml#/components/responses/Conflict
+        '413':
+          $ref: ./auth-partners.yaml#/components/responses/TooLarge
+        '415':
+          $ref: ./auth-partners.yaml#/components/responses/Unsupported
+        '429':
+          $ref: ./auth-partners.yaml#/components/responses/Limited
+        '500':
+          $ref: ./auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ./auth-partners.yaml#/components/responses/Unavailable
+  rejectOfferSourceApplication:
+    post:
+      operationId: rejectOfferSourceApplication
+      summary: Отклонить заявку
+      tags:
+      - offer-sources
+      security:
+      - Access: []
+      description: Требуется действующая сессия администратора платформы.
+      parameters:
+      - name: applicationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Отклонить заявку.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+        '400':
+          $ref: ./auth-partners.yaml#/components/responses/AuthPartnersInvalidRequest
+        '401':
+          $ref: ./auth-partners.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./auth-partners.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./auth-partners.yaml#/components/responses/NotFound
+        '409':
+          $ref: ./auth-partners.yaml#/components/responses/Conflict
+        '429':
+          $ref: ./auth-partners.yaml#/components/responses/Limited
+        '500':
+          $ref: ./auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ./auth-partners.yaml#/components/responses/Unavailable
+  submitOfferSourceApplication:
+    post:
+      operationId: submitOfferSourceApplication
+      summary: Подать заявку на подключение источника
+      tags:
+      - offer-sources
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferSourceApply'
+      responses:
+        '201':
+          description: Подать заявку на подключение источника.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferSourceSubmitted'
+        '400':
+          $ref: ./auth-partners.yaml#/components/responses/AuthPartnersInvalidRequest
+        '413':
+          $ref: ./auth-partners.yaml#/components/responses/TooLarge
+        '415':
+          $ref: ./auth-partners.yaml#/components/responses/Unsupported
+        '429':
+          $ref: ./auth-partners.yaml#/components/responses/Limited
+        '500':
+          $ref: ./auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ./auth-partners.yaml#/components/responses/Unavailable
+  redeemOfferSourceInvitation:
+    post:
+      operationId: redeemOfferSourceInvitation
+      summary: Однократно получить токен по секрету приглашения
+      tags:
+      - offer-sources
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OfferSourceSecret'
+      responses:
+        '200':
+          description: Однократно получить токен по секрету приглашения.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferSourceToken'
+        '400':
+          $ref: ./auth-partners.yaml#/components/responses/AuthPartnersInvalidRequest
+        '404':
+          $ref: ./auth-partners.yaml#/components/responses/NotFound
+        '413':
+          $ref: ./auth-partners.yaml#/components/responses/TooLarge
+        '415':
+          $ref: ./auth-partners.yaml#/components/responses/Unsupported
+        '429':
+          $ref: ./auth-partners.yaml#/components/responses/Limited
+        '500':
+          $ref: ./auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ./auth-partners.yaml#/components/responses/Unavailable
+components:
+  schemas:
+    OfferSource:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      - isActive
+      - createdAt
+      - rateLimit
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        rateLimit:
+          type: integer
+          minimum: 1
+          maximum: 4294967295
+          description: Максимум запросов одного источника в минуту.
+    OfferSourceCreateSource:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - rateLimit
+      properties:
+        name:
+          type: string
+          minLength: 1
+        rateLimit:
+          type: integer
+          minimum: 1
+          maximum: 4294967295
+          description: Максимум запросов одного источника в минуту.
+    OfferSourceApply:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+    OfferSourceApprove:
+      type: object
+      additionalProperties: false
+      required:
+      - rateLimit
+      properties:
+        rateLimit:
+          type: integer
+          minimum: 1
+          maximum: 4294967295
+          description: Максимум запросов одного источника в минуту.
+    OfferSourceChangeSource:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        isActive:
+          type: boolean
+        rateLimit:
+          type: integer
+          minimum: 1
+          maximum: 4294967295
+          description: Максимум запросов одного источника в минуту.
+    OfferSourceInvitation:
+      type: object
+      additionalProperties: false
+      required:
+      - source
+      - invitationUrl
+      - expiresAt
+      properties:
+        source:
+          $ref: '#/components/schemas/OfferSource'
+        invitationUrl:
+          type: string
+          format: uri
+        expiresAt:
+          type: string
+          format: date-time
+    OfferSourceSecret:
+      type: object
+      additionalProperties: false
+      required:
+      - invitationSecret
+      properties:
+        invitationSecret:
+          type: string
+          minLength: 1
+    OfferSourceToken:
+      type: object
+      additionalProperties: false
+      required:
+      - token
+      properties:
+        token:
+          type: string
+          minLength: 1
+    OfferSourceSubmitted:
+      type: object
+      additionalProperties: false
+      required:
+      - applicationId
+      properties:
+        applicationId:
+          type: string
+          format: uuid
+    OfferSourceApplication:
+      type: object
+      additionalProperties: false
+      required:
+      - applicationId
+      - name
+      properties:
+        applicationId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+    OfferSourcePage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OfferSourceApplication'
+        nextCursor:
+          type: string
+          minLength: 1

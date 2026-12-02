@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package platform.offers.preview.v1;
+
+import "google/protobuf/timestamp.proto";
+import "offers/v1/offers.proto";
+
+// Черновик сообщений очереди: структура и маршрутизация не согласованы.
+// Поле source_id не является доказательством идентичности отправителя;
+// токены и секреты в сообщениях очереди не передаются.
+message OfferCommand {
+  string command_id = 1;
+  string source_id = 2;
+  string offer_id = 3;
+  // Номер назначается источником на оффер; обработка строго по порядку.
+  uint64 sequence = 4;
+  oneof action {
+    PublishOffer publish = 5;
+    ChangeOfferEnd change_end = 6;
+    StopOffer stop = 7;
+    ResumeOffer resume = 8;
+  }
+}
+
+message PublishOffer {
+  string campaign_id = 1;
+  string organization_id = 2;
+  repeated string sales_point_ids = 3;
+  // Идентификатор подтверждённого решения источника; сам по себе не доказывает доверие.
+  string approval_id = 4;
+  string title = 5;
+  optional string subtitle = 6;
+  OfferStart starts_at = 7;
+  OfferEnd ends_at = 8;
+  string promo_code = 9;
+  uint32 discount_percent = 10; // Строго больше нуля.
+  string terms = 11;
+  optional string activation_url = 12;
+  OfferVisual visual = 13;
+}
+
+// Если начало не задано, им становится момент сохранения публикации.
+message OfferStart {
+  oneof value {
+    string date = 1; // YYYY-MM-DD; начало дня по московскому времени.
+    google.protobuf.Timestamp instant = 2;
+  }
+}
+
+message ChangeOfferEnd { OfferEnd ends_at = 1; }
+message StopOffer {}
+message ResumeOffer {}
+
+message OfferCommandResult {
+  string command_id = 1;
+  string source_id = 2;
+  string offer_id = 3;
+  uint64 sequence = 4;
+  OfferCommandResultStatus status = 5;
+  optional string rejection_code = 6;
+}
+
+enum OfferCommandResultStatus {
+  OFFER_COMMAND_RESULT_STATUS_UNSPECIFIED = 0;
+  OFFER_COMMAND_RESULT_STATUS_ACCEPTED = 1;
+  OFFER_COMMAND_RESULT_STATUS_REJECTED = 2;
+}
+
+message OfferCommandResultAcknowledgement {
+  string command_id = 1;
+  string source_id = 2;
+}

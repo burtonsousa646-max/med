@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package platform.partners.preview.v1;
+
+// Черновик для обсуждения; не является действующим контрактом платформы.
+// Доступен только доверенным сервисам. Права и механизм идентификации
+// потребителей, ограничения списка и семантика ошибок уточняются в дизайне.
+service PartnersOffersPreviewService {
+  // Получает актуальные сведения организации и указанных точек для оффера.
+  rpc GetOfferOrganization(GetOfferOrganizationRequest) returns (GetOfferOrganizationResponse);
+  // Проверяет, принадлежит ли точка продаж указанной организации.
+  rpc CheckSalesPointOrganization(CheckSalesPointOrganizationRequest) returns (CheckSalesPointOrganizationResponse);
+}
+
+message GetOfferOrganizationRequest {
+  string organization_id = 1;
+  repeated string sales_point_ids = 2;
+}
+
+message GetOfferOrganizationResponse {
+  OfferOrganization organization = 1;
+  repeated OfferSalesPoint sales_points = 2;
+}
+
+message OfferOrganization {
+  string organization_id = 1;
+  string inn = 2;
+  string name = 3;
+  optional string website = 4;
+}
+
+// Признак активности и контактные данные представителя не включены.
+message OfferSalesPoint {
+  string sales_point_id = 1;
+  string name = 2;
+  string address = 3;
+}
+
+message CheckSalesPointOrganizationRequest {
+  string organization_id = 1;
+  string sales_point_id = 2;
+}
+
+message CheckSalesPointOrganizationResponse {
+  bool belongs_to_organization = 1;
+  // Новая кампания может выбрать точку, только если оба признака истинны.
+  // Уже опубликованная кампания продолжает выдавать выбранную точку.
+  bool is_active = 2;
+}

@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package platform.offers.preview.v1;
+
+// Черновик: выпуск токена и проверка доступны только доверенным сервисам.
+// Полномочия регистрации, безопасный канал и правила отзыва уточняются в дизайне.
+service OfferSourcesPreviewService {
+  rpc RegisterOfferSource(RegisterOfferSourceRequest) returns (RegisterOfferSourceResponse);
+  rpc VerifyOfferSourceToken(VerifyOfferSourceTokenRequest) returns (VerifyOfferSourceTokenResponse);
+}
+
+message RegisterOfferSourceRequest {
+  string name = 1;
+}
+
+message RegisterOfferSourceResponse {
+  string source_id = 1;
+  // Секрет передаётся при создании, запрещён в логах и сообщениях очереди.
+  string token = 2;
+}
+
+message VerifyOfferSourceTokenRequest {
+  // Секрет передаётся только по защищённому внутреннему каналу, не логируется.
+  string token = 1;
+}
+
+message VerifyOfferSourceTokenResponse {
+  string source_id = 1;
+}

@@ -16,6 +16,7 @@ const SHARED = [
   '@tanstack/react-store',
   '@platform/api-client',
   '@platform/web-feature-flags',
+  '@platform/web-session-context',
 ]
 
 /**
@@ -23,7 +24,7 @@ const SHARED = [
  * @param {string} options.name имя сборки в Module Federation: `<app>_host` или `<app>_<module>`, например `cabinet_host`, `cabinet_campaigns`
  * @param {number} options.port порт dev-сервера
  * @param {Record<string, string>} [options.exposes] что отдаёт module, например корневой компонент
- * @param {Record<string, string>} [options.remotes] module, которые загружает host
+ * @param {Record<string, string | {type: 'module', name: string, entry: string}>} [options.remotes] module, которые загружает host
  * @param {import('vite').UserConfig} [options.overrides] дополнительные настройки приложения
  * @returns {import('vite').UserConfig}
  */

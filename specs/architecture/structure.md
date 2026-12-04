@@ -319,9 +319,10 @@ web/apps/<app>/host/
     providers/                QueryClientProvider, ApiProvider, общий store, feature toggles, RouterProvider
     routes/                   маршруты host — файловый роутинг
     routeTree.gen.ts          дерево маршрутов — генерируется плагином роутера, руками не правится
-    components/               общие компоненты приложения: оболочка, навигация, ошибки — у каждого stories
-    store/                    общий store приложения
-    api/                      клиент API приложения и публичный index.ts
+    components/               папка компонента с реализацией, типами, локальными хуками, stories, тестами и index.ts
+    hooks/                    общие хуки SPA, папка на набор с типами, тестами и index.ts
+    store/                    общий store SPA и файлы его логических частей, отдельно состояние сессии
+    api/                      клиент API приложения, функции запросов к серверу и публичный index.ts
     router/                   экземпляр роутера и публичный index.ts
     main.tsx                  точка монтирования
   index.html

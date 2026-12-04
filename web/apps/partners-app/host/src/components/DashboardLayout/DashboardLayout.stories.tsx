@@ -1,22 +1,17 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { SessionProvider } from '@platform/web-session-context'
-import type { SessionState } from '@platform/web-session-context'
-import { api } from '../../api'
-import { DashboardLayout } from './DashboardLayout'
+import { DashboardLayoutView } from './DashboardLayoutView'
 
-const state: SessionState = { api, status: 'checking', user: null }
-const store = { get: () => state, subscribe: () => ({ unsubscribe: () => undefined }) }
 const meta = {
   title: 'Оболочка/Личный кабинет',
-  component: DashboardLayout,
-  decorators: [
-    (Story) => (
-      <SessionProvider store={store} actions={{ onAuthenticated: () => Promise.resolve() }}>
-        <Story />
-      </SessionProvider>
-    ),
-  ],
-} satisfies Meta<typeof DashboardLayout>
+  component: DashboardLayoutView,
+  args: { onRetry: () => undefined, children: 'Содержимое кабинета' },
+} satisfies Meta<typeof DashboardLayoutView>
 export default meta
 type Story = StoryObj<typeof meta>
-export const Checking: Story = {}
+export const Checking: Story = { args: { status: 'checking', user: null } }
+export const Unavailable: Story = { args: { status: 'error', user: null } }
+export const Authenticated: Story = {
+  args: { status: 'authenticated', user: { userId: 'user-1' } },
+}
+export const Refreshing: Story = { args: { status: 'refreshing', user: { userId: 'user-1' } } }
+export const RefreshUnavailable: Story = { args: { status: 'error', user: { userId: 'user-1' } } }

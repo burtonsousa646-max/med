@@ -305,7 +305,7 @@ web/
 - **host** — оболочка web-приложения, по одному на приложение. Инициализирует общее для приложения: клиент API, `QueryClient`, общий store, провайдер feature toggles и другие провайдеры, — и загружает module.
 - **module** — функциональная часть web-приложения: кампании, баланс, документы. Получает клиент API, `QueryClient`, store и провайдеры от host и не создаёт своих.
 
-Host использует имя `@platform/<app>-host`. Модули кабинета используют `@partners-app/<module-name>`, модули витрины — `@partners-showcase/<module-name>` по [ADR 0013](adr/0013-partner-spa-routing.md). Для прочих приложений действует `@platform/<app>-<module>`. Подробные правила — `ai/rules/frontend.md`.
+Host использует имя `@platform/<app>-host`. Модули кабинета используют `@partners-app/<module-name>`, модули витрины — `@partners-showcase/<module-name>` по [ADR 0013](adr/0013-partner-spa-routing.md). Для прочих приложений действует `@platform/<app>-<module>`. В `ai/rules/frontend.md` сохраняется старый общий шаблон имени; необходимо обновить правило под эти исключения отдельным изменением `ai/`.
 
 ### Кабинет партнёра
 

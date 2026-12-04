@@ -316,12 +316,13 @@ Host использует имя `@platform/<app>-host`. Модули кабин
 ```
 web/apps/<app>/host/
   src/
-    providers/                QueryClientProvider, ApiProvider, общий store, feature toggles, граница ошибок
+    providers/                QueryClientProvider, ApiProvider, общий store, feature toggles, RouterProvider
     routes/                   маршруты host — файловый роутинг
     routeTree.gen.ts          дерево маршрутов — генерируется плагином роутера, руками не правится
     components/               общие компоненты приложения: оболочка, навигация, ошибки — у каждого stories
     store/                    общий store приложения
-    api.ts                    единственный экземпляр клиента API приложения
+    api/                      клиент API приложения и публичный index.ts
+    router/                   экземпляр роутера и публичный index.ts
     main.tsx                  точка монтирования
   index.html
   tsconfig.json
@@ -349,7 +350,7 @@ web/apps/<app>/modules/<module>/
 ```
 
 ```ts
-// host: src/api.ts
+// host: src/api/client.ts
 import { createApi } from '@platform/api-client'
 import type { paths } from '@platform/api-client/generated/platform'
 export const api = createApi<paths>()
@@ -375,12 +376,17 @@ Module встраивается в host через Module Federation: module о�
 
 ```
 components/CampaignCard/
+  index.ts                    публичные именованные экспорты компонента
   CampaignCard.tsx            компонент
+  CampaignCard.types.ts       типы и интерфейсы компонента, если нужны
+  useCampaignCard.ts          хук компонента, если нужен
   CampaignCard.css.ts         стили — Vanilla Extract
   CampaignCard.stories.tsx    stories — разработка в Storybook и визуальные тесты
   CampaignCard.test.tsx       модульные тесты
   snapshots/                  эталонные скриншоты stories: <имя экспорта story>.png
 ```
+
+Импорт извне папки компонента идёт через её `index.ts`. Каждый компонент составного интерфейса находится в собственном файле; его публичные части и нужные потребителю типы и хуки экспортируются через `index.ts` внешней папки. Внутренние импорты могут указывать на соседние файлы. Хуки компонента размещаются рядом с ним или в его `hooks/`, типы — в отдельном файле.
 
 Компоненты разрабатываются в Storybook. Визуальные тесты: Playwright открывает каждую story собранного Storybook, снимает скриншот и сравнивает с эталоном в `snapshots/` папки компонента.
 

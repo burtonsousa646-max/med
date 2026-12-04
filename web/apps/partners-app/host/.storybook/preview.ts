@@ -1,1 +1,3 @@
-export { default } from '@platform/web-config/storybook/preview'
+import { preview } from '@platform/web-config/storybook/preview'
+
+export default preview

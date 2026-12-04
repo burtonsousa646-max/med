@@ -8,7 +8,7 @@ export interface AppConfigOptions {
   /** Что отдаёт module, например корневой компонент. */
   exposes?: Record<string, string>
   /** Module, которые загружает host. */
-  remotes?: Record<string, string>
+  remotes?: Record<string, string | { type: 'module'; name: string; entry: string }>
   /** Дополнительные настройки приложения. */
   overrides?: UserConfig
 }

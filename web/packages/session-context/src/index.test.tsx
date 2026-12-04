@@ -1,3 +1,5 @@
+import { Store } from '@tanstack/react-store'
+import type { AppState } from './index'
 import type { Client } from '@platform/api-client'
 import type { paths } from '@platform/api-client/generated/platform'
 import { act, render, screen } from '@testing-library/react'
@@ -20,8 +22,8 @@ describe('контекст сессии', () => {
     let state: SessionState = {
       api: {} as Client<paths>,
       status: 'checking',
-      user: null,
     }
+    const appStore = new Store<AppState>({ user: null })
     const listeners = new Set<(value: SessionState) => void>()
     const store = {
       get: () => state,
@@ -32,13 +34,14 @@ describe('контекст сессии', () => {
     }
     const onAuthenticated = vi.fn().mockResolvedValue(undefined)
     render(
-      <SessionProvider store={store} actions={{ onAuthenticated }}>
+      <SessionProvider appStore={appStore} store={store} actions={{ onAuthenticated }}>
         <Consumer />
       </SessionProvider>,
     )
     expect(screen.getByRole('button', { name: 'checking' })).toBeInTheDocument()
     act(() => {
-      state = { ...state, status: 'authenticated', user: { userId: 'user-1' } }
+      state = { ...state, status: 'authenticated' }
+      appStore.setState(() => ({ user: { userId: 'user-1' } }))
       for (const listener of listeners) listener(state)
     })
     await userEvent.click(screen.getByRole('button', { name: 'user-1' }))

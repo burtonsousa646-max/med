@@ -1,0 +1,44 @@
+{
+  "name": "@platform/partners-app-host",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "test:federation": "playwright test --config test/federation.config.ts",
+    "build": "vite build",
+    "storybook": "storybook dev -p 6006 --ci",
+    "test:visual": "storybook build --quiet -o storybook-static && platform-visual",
+    "test:visual:update": "storybook build --quiet -o storybook-static && platform-visual --update-snapshots"
+  },
+  "dependencies": {
+    "@carnica/graphics": "2.0.0-carnica-3830.0",
+    "@carnica/themes": "2.0.0-carnica-3830.0",
+    "@carnica/ui-kit": "2.0.0-carnica-3830.0",
+    "@carnica/utils": "2.0.0-carnica-3830.0",
+    "@platform/api-client": "workspace:*",
+    "@platform/web-feature-flags": "workspace:*",
+    "@platform/web-session-context": "workspace:*",
+    "@tanstack/react-query": "^5.107.1",
+    "@tanstack/react-router": "^1.170.46",
+    "@tanstack/react-store": "^0.11.2",
+    "@vanilla-extract/css": "^1.21.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@platform/web-config": "workspace:*",
+    "@playwright/test": "^1.65.0",
+    "@storybook/react-vite": "^10.6.6",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "storybook": "^10.6.6",
+    "typescript": "~6.0.3",
+    "vite": "^8.3.6",
+    "vitest": "^5.1.0"
+  }
+}

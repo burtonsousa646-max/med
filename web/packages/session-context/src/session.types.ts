@@ -8,12 +8,15 @@ export type SessionStatus =
 export interface SessionState {
   api: Client<paths>
   status: SessionStatus
+}
+
+export interface AppState {
   user: { userId: string } | null
 }
 
-export interface SessionStore {
-  get: () => SessionState
-  subscribe: (listener: (state: SessionState) => void) => { unsubscribe: () => void }
+export interface SessionStore<T = SessionState> {
+  get: () => T
+  subscribe: (listener: (state: T) => void) => { unsubscribe: () => void }
 }
 
 export interface SessionActions {
@@ -22,6 +25,7 @@ export interface SessionActions {
 
 export interface SessionContextValue {
   store: SessionStore
+  appStore: SessionStore<AppState>
   actions: SessionActions
 }
 

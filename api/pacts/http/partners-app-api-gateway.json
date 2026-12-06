@@ -4,6 +4,28 @@
   },
   "interactions": [
     {
+      "description": "запрос профиля партнёра",
+      "providerStates": [
+        {
+          "name": "сессия активна"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/partners/profile"
+      },
+      "response": {
+        "body": {
+          "canInvite": false,
+          "userId": "018f4ca0-f068-7762-8a00-000000000002"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
       "description": "запрос флагов кабинета",
       "providerStates": [
         {
@@ -20,6 +42,21 @@
           "Content-Type": "application/json"
         },
         "status": 200
+      }
+    },
+    {
+      "description": "обновление сессии кабинета",
+      "providerStates": [
+        {
+          "name": "refresh cookie действительна"
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/auth/sessions/refresh"
+      },
+      "response": {
+        "status": 204
       }
     }
   ],

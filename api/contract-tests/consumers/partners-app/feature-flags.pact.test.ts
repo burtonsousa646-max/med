@@ -1,7 +1,7 @@
 import { PactV3 } from '@pact-foundation/pact'
 import { createApi } from '../../../../web/packages/api-client/src/client'
 import type { paths } from '../../../../web/packages/api-client/src/generated/platform'
-import { loadFlags } from '../../../../web/apps/partners-app/host/src/feature-flags/loadFlags'
+import { loadFlags } from '../../../../web/apps/partners-app/host/src/api'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 

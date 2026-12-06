@@ -1,1 +1,6 @@
 export { api } from './client'
+export { queryClient } from './queryClient'
+export { installSessionMiddleware } from './sessionApi'
+export type { SessionApiCallbacks, SessionApiDependencies } from './sessionApi.types'
+export { loadFlags } from './loadFlags'
+export { profileQuery } from './sessionRequests'

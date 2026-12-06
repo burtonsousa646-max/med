@@ -26,16 +26,17 @@ export function useSessionOperations() {
   return useMemo(() => operations, [])
 }
 
-export function useSessionActions(): SessionActions {
+export function useSessionActions(
+  navigateAfterLogin: (href: string) => Promise<void>,
+): SessionActions {
   return useMemo(
     () => ({
       onAuthenticated: async () => {
         await operations.checkSession()
         void queryClient.invalidateQueries({ queryKey: featureFlagsQueryKey })
-        const { router } = await import('../../router')
-        await router.navigate({ href: takeReturnPath(context) })
+        await navigateAfterLogin(takeReturnPath(context))
       },
     }),
-    [],
+    [navigateAfterLogin],
   )
 }

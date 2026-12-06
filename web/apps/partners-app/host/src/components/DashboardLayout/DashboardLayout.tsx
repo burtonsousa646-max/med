@@ -1,12 +1,16 @@
 import { Outlet } from '@tanstack/react-router'
-import { DashboardLayoutView } from './DashboardLayoutView'
-import { useDashboardSession } from './useDashboardSession'
+import type { DashboardLayoutProps } from './DashboardLayout.types'
 
-export function DashboardLayout() {
-  const { status, user, retry } = useDashboardSession()
+export function DashboardLayout({ children }: DashboardLayoutProps) {
   return (
-    <DashboardLayoutView status={status} user={user} onRetry={retry}>
-      <Outlet />
-    </DashboardLayoutView>
+    <>
+      <aside aria-label="Навигация личного кабинета">
+        <nav aria-label="Разделы" />
+      </aside>
+      <main>
+        <h1>Личный кабинет</h1>
+        {children ?? <Outlet />}
+      </main>
+    </>
   )
 }

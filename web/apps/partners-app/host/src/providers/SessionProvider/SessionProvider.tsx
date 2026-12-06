@@ -1,10 +1,11 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect } from 'react'
 import { SessionProvider as SharedSessionProvider } from '@platform/web-session-context'
 import { appStore, sessionStore } from '../../store'
 import { useSessionActions, useSessionOperations } from '../../hooks/session'
+import type { SessionProviderProps } from './SessionProvider.types'
 
-export function SessionProvider({ children }: { children: ReactNode }) {
-  const actions = useSessionActions()
+export function SessionProvider({ children, navigateAfterLogin }: SessionProviderProps) {
+  const actions = useSessionActions(navigateAfterLogin)
   const { checkSession } = useSessionOperations()
   useEffect(() => {
     void checkSession().catch(() => undefined)

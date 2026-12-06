@@ -316,14 +316,15 @@ Host использует имя `@platform/<app>-host`. Модули кабин
 ```
 web/apps/<app>/host/
   src/
-    providers/                QueryClientProvider, ApiProvider, общий store, feature toggles, RouterProvider
+    providers/                QueryClientProvider, ApiProvider, общий store, feature toggles
+      RouterProvider/         провайдер и экземпляр роутера, публичный index.ts
     routes/                   маршруты host — файловый роутинг
     routeTree.gen.ts          дерево маршрутов — генерируется плагином роутера, руками не правится
     components/               папка компонента с реализацией, типами, локальными хуками, stories, тестами и index.ts
+    HOC/                      общие HOC host, каждый в отдельной папке с типами и index.ts
     hooks/                    общие хуки SPA, папка на набор с типами, тестами и index.ts
     store/                    общий store SPA и файлы его логических частей, отдельно состояние сессии
     api/                      клиент API приложения, функции запросов к серверу и публичный index.ts
-    router/                   экземпляр роутера и публичный index.ts
     main.tsx                  точка монтирования
   index.html
   tsconfig.json

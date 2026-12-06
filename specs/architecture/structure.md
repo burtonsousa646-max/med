@@ -301,23 +301,28 @@ web/
 ```
 
 Термины:
-- **web-приложение** — отдельный продукт для своих пользователей. У каждого свой файл OpenAPI `api/openapi/platform.yaml` и один экземпляр клиента API; клиент ходит только в API Gateway.
+- **web-приложение** — отдельный продукт для своих пользователей. Все используют единый OpenAPI `api/openapi/platform.yaml`, у каждого один экземпляр клиента API; клиент ходит только в API Gateway.
 - **host** — оболочка web-приложения, по одному на приложение. Инициализирует общее для приложения: клиент API, `QueryClient`, общий store, провайдер feature toggles и другие провайдеры, — и загружает module.
 - **module** — функциональная часть web-приложения: кампании, баланс, документы. Получает клиент API, `QueryClient`, store и провайдеры от host и не создаёт своих.
 
-Пакеты: `@platform/<app>-host`, `@platform/<app>-<module>`. Подробные правила — `ai/rules/frontend.md`.
+Host использует имя `@platform/<app>-host`. Модули кабинета используют `@partners-app/<module-name>`, модули витрины — `@partners-showcase/<module-name>` по [ADR 0013](adr/0013-partner-spa-routing.md). Для прочих приложений действует `@platform/<app>-<module>`. В `ai/rules/frontend.md` сохраняется старый общий шаблон имени; необходимо обновить правило под эти исключения отдельным изменением `ai/`.
+
+### Кабинет партнёра
+
+`web/apps/partners-app/host` — `@platform/partners-app-host`. Первый модуль — `web/apps/partners-app/modules/auth`, пакет `@partners-app/auth-module`. Host создаёт общий store, API-клиент, QueryClient и роутер, подключает провайдеры и управляет layout. `/app/auth` открывает layout авторизации с модулем входа, `/app/dashboard` и вложенные маршруты — layout кабинета с сайдбаром и соответствующим маршруту модулем. Модули получают данные через consumer общих провайдеров. Неизвестные маршруты показывают Empty State. Старые ссылки приглашений `/app/invitations/<invitationId>` переходят на `/app/dashboard/invitations/<invitationId>`. Модель сессии и интеграция — в [дизайне 005](../features/005-email-auth/design.md#интеграция-входа-в-spa-кабинета).
 
 ### Host
 
 ```
 web/apps/<app>/host/
   src/
-    providers/                QueryClientProvider, ApiProvider, общий store, feature toggles, граница ошибок
+    providers/                QueryClientProvider, ApiProvider, общий store, feature toggles, RouterProvider
     routes/                   маршруты host — файловый роутинг
     routeTree.gen.ts          дерево маршрутов — генерируется плагином роутера, руками не правится
     components/               общие компоненты приложения: оболочка, навигация, ошибки — у каждого stories
     store/                    общий store приложения
-    api.ts                    единственный экземпляр клиента API приложения
+    api/                      клиент API приложения и публичный index.ts
+    router/                   экземпляр роутера и публичный index.ts
     main.tsx                  точка монтирования
   index.html
   tsconfig.json
@@ -345,7 +350,7 @@ web/apps/<app>/modules/<module>/
 ```
 
 ```ts
-// host: src/api.ts
+// host: src/api/client.ts
 import { createApi } from '@platform/api-client'
 import type { paths } from '@platform/api-client/generated/platform'
 export const api = createApi<paths>()
@@ -371,12 +376,17 @@ Module встраивается в host через Module Federation: module о�
 
 ```
 components/CampaignCard/
+  index.ts                    публичные именованные экспорты компонента
   CampaignCard.tsx            компонент
+  CampaignCard.types.ts       типы и интерфейсы компонента, если нужны
+  useCampaignCard.ts          хук компонента, если нужен
   CampaignCard.css.ts         стили — Vanilla Extract
   CampaignCard.stories.tsx    stories — разработка в Storybook и визуальные тесты
   CampaignCard.test.tsx       модульные тесты
   snapshots/                  эталонные скриншоты stories: <имя экспорта story>.png
 ```
+
+Импорт извне папки компонента идёт через её `index.ts`. Каждый компонент составного интерфейса находится в собственном файле; его публичные части и нужные потребителю типы и хуки экспортируются через `index.ts` внешней папки. Внутренние импорты могут указывать на соседние файлы. Хуки компонента размещаются рядом с ним или в его `hooks/`, типы — в отдельном файле.
 
 Компоненты разрабатываются в Storybook. Визуальные тесты: Playwright открывает каждую story собранного Storybook, снимает скриншот и сравнивает с эталоном в `snapshots/` папки компонента.
 

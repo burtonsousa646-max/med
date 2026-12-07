@@ -29,13 +29,20 @@ export default ({ mode }: { mode: string }) => {
               entry: 'http://127.0.0.1:5200/partners_app_session_fixture/remoteEntry.js',
             },
           }
-        : {},
+        : {
+            auth_module: {
+              type: 'module',
+              name: 'partners_app_auth',
+              entry: '/partners_app_auth/remoteEntry.js',
+            },
+          },
     overrides: {
       base: '/app/',
       plugins: [rejectMissingApi],
       server: {
         host: '127.0.0.1',
         proxy: {
+          '/partners_app_auth/': { target: 'http://127.0.0.1:5202', changeOrigin: true },
           ...(VITE_API_PROXY_TARGET ? { '/api': { target: VITE_API_PROXY_TARGET } } : {}),
           ...(mode === 'federation-test'
             ? { '/partners_app_session_fixture/': { target: 'http://127.0.0.1:5201' } }

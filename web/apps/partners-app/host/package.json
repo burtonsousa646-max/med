@@ -26,7 +26,9 @@
     "@tanstack/react-store": "^0.11.2",
     "@vanilla-extract/css": "^1.21.3",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "@platform/shared-components": "workspace:*",
+    "@carnica/layout": "2.0.0-carnica-3830.0"
   },
   "devDependencies": {
     "@platform/web-config": "workspace:*",

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 328" preserveAspectRatio="none">
+<defs><pattern id="blocks" width="67" height="67" patternUnits="userSpaceOnUse"><rect x="5" y="5" width="54" height="51" rx="7" fill="#e5e9ed"/></pattern></defs>
+<rect width="520" height="328" fill="#eef0f2"/><rect width="520" height="328" fill="url(#blocks)"/>
+<path d="M0 28 Q110 0 212 38 T440 12 L520 18" fill="none" stroke="#d5e9fb" stroke-width="22"/>
+<path d="M-10 91 Q150 65 250 159 T530 190 M70 -10 L125 338 M310 -10 Q300 170 332 340 M-10 294 L530 250" fill="none" stroke="white" stroke-width="8"/>
+<g fill="#2885ed" fill-opacity=".08" stroke="#1687ff" stroke-width="1.5" stroke-dasharray="5 5"><circle cx="188" cy="174" r="85"/><circle cx="366" cy="110" r="85"/></g>
+<circle cx="151" cy="141" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="160" cy="160" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="136" cy="180" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="166" cy="197" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="178" cy="132" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="198" cy="140" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="207" cy="157" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="222" cy="169" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="236" cy="190" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="225" cy="207" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="203" cy="225" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="177" cy="231" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="149" cy="210" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="132" cy="196" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="243" cy="149" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="199" cy="243" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="152" cy="174" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="216" cy="184" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="330" cy="69" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="345" cy="86" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="357" cy="58" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="380" cy="56" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="396" cy="74" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="414" cy="103" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="427" cy="120" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="409" cy="146" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="387" cy="153" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="359" cy="157" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="336" cy="142" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="316" cy="116" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="332" cy="110" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="354" cy="126" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="382" cy="120" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="402" cy="119" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="367" cy="79" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<circle cx="393" cy="91" r="2.5" fill="#1687ff" fill-opacity=".45"/>
+<g fill="#202731"><circle cx="188" cy="174" r="13"/><circle cx="366" cy="110" r="13"/></g><g fill="white"><circle cx="188" cy="174" r="5"/><circle cx="366" cy="110" r="5"/><rect x="126" y="133" width="124" height="22" rx="11"/><rect x="304" y="69" width="124" height="22" rx="11"/></g>
+<g text-anchor="middle" font-size="11" fill="#252e40"><text x="188" y="148">Покровка, 12</text><text x="366" y="84">Плющиха, 22</text></g><rect x="423" y="265" width="100" height="80" rx="12" fill="#c9f4e2"/>
+</svg>

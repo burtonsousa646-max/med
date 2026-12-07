@@ -2,11 +2,11 @@ import { IconArrowsLeft } from '@carnica/graphics'
 import { Flex } from '@carnica/layout'
 import { Logo } from '@platform/shared-components'
 import { Button, ThemeProvider } from '@carnica/ui-kit'
+import { loadAuth } from '../../modules'
 import { RemoteBoundary } from '../RemoteBoundary'
 import * as styles from './AuthLayout.css'
 import { AuthAside } from '../AuthAside'
 
-const loadAuth = () => import('auth_module/Module')
 export function AuthLayout() {
   return (
     <ThemeProvider>

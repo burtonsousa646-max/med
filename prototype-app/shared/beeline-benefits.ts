@@ -26,7 +26,9 @@ function benefitLogo(id: number) {
   return logoIds.has(id) ? '/logos/benefits/logo-' + id + '.png' : ''
 }
 
-export const beelineOffers: MarketOffer[] = snapshot.items.map(item => {
+// «Апельсин» снят с витрины, пока страница получения недоступна.
+const publishedItems = snapshot.items.filter(item => item.id !== 4311)
+export const beelineOffers: MarketOffer[] = publishedItems.map(item => {
   const detail = item.detail
   const sections = detail.additionalInformation.map(section => {
     const links = section.attachments.map(a => ({name:a.name,url:httpsLink(a.link)}))

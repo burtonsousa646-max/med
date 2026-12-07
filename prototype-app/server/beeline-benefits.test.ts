@@ -12,8 +12,8 @@ const { db } = await import('./db.ts')
 after(()=>db.close())
 
 test('snapshot keeps unique source IDs, original banners, conditions and safe links without invented codes', () => {
-  assert.equal(beelineOffers.length,16)
-  assert.equal(new Set(beelineOffers.map(o=>o.id)).size,16)
+  assert.equal(beelineOffers.length,15)
+  assert.equal(new Set(beelineOffers.map(o=>o.id)).size,beelineOffers.length)
   for (const o of beelineOffers) {
     assert.ok(existsSync(new URL('../public'+o.image,import.meta.url)))
     assert.equal(o.offer.layout,'artwork')
@@ -32,7 +32,7 @@ test('snapshot keeps unique source IDs, original banners, conditions and safe li
 test('explicit expired offer stays in the snapshot but disappears from feed, detail and search', async () => {
   const expired = beelineOffers.find(o=>o.id.endsWith('2781'))!
   assert.equal(expired.offer.until,'2025-12-31')
-  assert.equal(activeBeelineOffers('2026-11-22').length,15)
+  assert.equal(activeBeelineOffers('2026-11-22').length,14)
   const feed = await (await market.request('/offers')).json()
   assert.ok(feed.items.length > 0)
   assert.equal(feed.items.some((o:{id:string})=>o.id===expired.id),false)
@@ -41,6 +41,15 @@ test('explicit expired offer stays in the snapshot but disappears from feed, det
   const results = (await search.json()).items
   assert.ok(results.some((o:{offer:{title:string}})=>o.offer.title.includes('Флаувау')))
   assert.equal(results.some((o:{id:string})=>o.id===expired.id),false)
+})
+
+test('снятый «Апельсин» недоступен в каталоге, поиске и по прямой ссылке', async () => {
+  const id = 'beef0000-0000-5000-8000-000000004311'
+  const { items } = await (await market.request('/offers')).json()
+  assert.ok(!items.some((offer: { id: string }) => offer.id === id))
+  const { searchMarket } = await import('./market-catalog.ts')
+  assert.ok(!searchMarket('Апельсин', 0).items.some(offer => offer.id === id))
+  assert.equal((await market.request('/offers/' + id)).status, 404)
 })
 
 test('category, offset and offer detail use the same imported catalogue', async () => {

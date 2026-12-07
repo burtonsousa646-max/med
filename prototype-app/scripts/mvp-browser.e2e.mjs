@@ -576,6 +576,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const exampleCard=examples.locator('.catalog-offer')
   const copySelector='.catalog-offer__brand,.catalog-offer__benefit,.catalog-offer__main p'
   await preview.getByRole('heading',{name:'На витрине «Лучшее рядом»'}).waitFor()
+  await nextStep.click({trial:true})
   await primaryPreview.locator('figcaption').getByText(/Полное наименование из реестра/).waitFor()
   assert.equal(await preview.getByRole('radio',{name:'Главная'}).count(),0)
   const draftCard=primaryPreview.locator('.catalog-offer')
@@ -604,6 +605,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   }
   const desktopAppearance=await draftCard.evaluate(cardAppearance)
   await examples.locator('summary').click()
+  await nextStep.click({trial:true})
   await examples.getByRole('radio',{name:'Витрины партнёров'}).check()
   const conditionInput=page.getByLabel('условие для клиента')
   await conditionInput.fill('Только для второго заказа')

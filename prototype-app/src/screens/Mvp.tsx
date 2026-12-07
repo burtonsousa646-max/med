@@ -514,13 +514,16 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
           <OfferLocations value={p} showErrors={validationRequested} onChange={patch=>setP(current=>({...current,...patch}))}/>
         </div>
 
-        <aside className="bl-section mvp-sheet mvp-live-preview">
-          <h2 className="bl-h4">На витрине «Лучшее рядом»</h2>
-          {cardPreview}
-          <details className="mvp-other-surfaces"><summary>Примеры других размещений</summary>
-            <OfferSurfaces compact inlinePlaces>{cardPreview}</OfferSurfaces>
-          </details>
-        </aside><div className="mvp-next-row"><button className="bl-btn bl-btn--primary" type="submit" disabled={uploading||siteBusy}>Далее</button></div>
+        <div className="mvp-preview-column">
+          <aside className="bl-section mvp-sheet mvp-live-preview">
+            <h2 className="bl-h4">На витрине «Лучшее рядом»</h2>
+            {cardPreview}
+            <details className="mvp-other-surfaces"><summary>Примеры других размещений</summary>
+              <OfferSurfaces compact inlinePlaces>{cardPreview}</OfferSurfaces>
+            </details>
+          </aside>
+        </div>
+        <div className="mvp-next-row"><button className="bl-btn bl-btn--primary" type="submit" disabled={uploading||siteBusy}>Далее</button></div>
         <OfferTermsDialog dialog={termsDialog} brand={summaryFor(marketCard).brand} offer={marketCard.offer}/>
       </form>}
       {step===2 && <form className="mvp-card-stack mvp-setup-sheet" noValidate onSubmit={e=>{e.preventDefault();selectStep(3)}}>

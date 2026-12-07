@@ -25,7 +25,7 @@ export function useCodeForm({ email }: CodeFormProps) {
   function handleCodeChange(value?: string) {
     setState((current) => ({
       ...current,
-      code: (value ?? '').replace(/\D/g, '').slice(0, 6),
+      code: (value ?? '').replace(/[^\d_]/g, '').slice(0, 6),
       error: '',
       resent: false,
     }))

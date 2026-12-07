@@ -43,7 +43,7 @@ describe('Вход по email', () => {
     await user.type(screen.getByRole('textbox', { name: 'рабочая почта' }), 'user@example.test')
     await user.click(submit)
     expect(post).toHaveBeenCalledWith('/v1/auth/email', { body: { email: 'user@example.test' } })
-    await user.type(await screen.findByRole('textbox', { name: 'код из письма' }), '123456')
+    await user.type(await screen.findByRole('spinbutton', { name: 'Поле для ввода кода номер 1' }), '123456')
     await user.click(screen.getByRole('button', { name: 'подтвердить' }))
     expect(post).toHaveBeenLastCalledWith('/v1/auth/email', {
       body: { email: 'user@example.test', code: '123456' },
@@ -76,7 +76,7 @@ describe('Вход по email', () => {
     renderForm(post)
     await user.type(screen.getByRole('textbox', { name: 'рабочая почта' }), 'user@example.test')
     await user.click(screen.getByRole('button', { name: 'получить код' }))
-    await user.type(await screen.findByRole('textbox', { name: 'код из письма' }), '123456')
+    await user.type(await screen.findByRole('spinbutton', { name: 'Поле для ввода кода номер 1' }), '123456')
     await user.click(screen.getByRole('button', { name: 'подтвердить' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Неверный или истёкший код')
     await user.click(screen.getByRole('button', { name: 'Получить код повторно' }))
@@ -93,7 +93,7 @@ describe('Вход по email', () => {
     onAuthenticated.mockRejectedValueOnce(new Error('Ошибка сети')).mockResolvedValueOnce(undefined)
     await user.type(screen.getByRole('textbox', { name: 'рабочая почта' }), 'user@example.test')
     await user.click(screen.getByRole('button', { name: 'получить код' }))
-    await user.type(await screen.findByRole('textbox', { name: 'код из письма' }), '123456')
+    await user.type(await screen.findByRole('spinbutton', { name: 'Поле для ввода кода номер 1' }), '123456')
     await user.click(screen.getByRole('button', { name: 'подтвердить' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось проверить профиль')
     await user.click(screen.getByRole('button', { name: 'подтвердить' }))

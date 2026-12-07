@@ -4,6 +4,7 @@ import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin'
 import react from '@vitejs/plugin-react'
 import { defineConfig, mergeConfig } from 'vite'
+import { carnicaStyles } from './carnica.js'
 
 // Библиотеки, которые host и module web-приложения делят в одном экземпляре.
 // Сюда входят пакеты, через контекст которых host передаёт module клиент API, store и провайдеры,
@@ -33,6 +34,7 @@ export function defineAppConfig({ name, port, exposes = {}, remotes = {}, overri
     defineConfig({
       base: `/${name}/`,
       plugins: [
+        carnicaStyles(),
         // Файловый роутинг: маршруты — src/routes/, дерево маршрутов — src/routeTree.gen.ts (генерируется).
         // Должен стоять перед плагином React.
         tanstackRouter({

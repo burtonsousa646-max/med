@@ -1,7 +1,9 @@
 import { Flex } from '@carnica/layout'
 import { Button, Input, Text, Title } from '@carnica/ui-kit'
+import * as formStyles from '../AuthForm.css'
 import type { EmailFormProps } from './EmailForm.types'
 import { useEmailForm } from './useEmailForm'
+import * as styles from './EmailForm.css'
 
 export function EmailForm(props: EmailFormProps) {
   const {
@@ -16,11 +18,18 @@ export function EmailForm(props: EmailFormProps) {
   } = useEmailForm(props)
   return (
     <Flex tagName="form" direction="column" gap={20} onSubmit={handleSubmit} noValidate>
-      <Title title="вход в кабинет" titleTagName="h1" align="left" size="l" />
-      <Text variant="body-large" color="secondary">
+      <Title
+        className={formStyles.title}
+        title="вход в кабинет"
+        titleTagName="h1"
+        align="left"
+        size="l"
+      />
+      <Text size={16} lineHeight="24px" weight="regular" color="secondary">
         Пришлём одноразовый код на вашу рабочую почту.
       </Text>
       <Input
+        className={styles.input}
         label="рабочая почта"
         aria-label="рабочая почта"
         type="email"

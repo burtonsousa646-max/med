@@ -10,7 +10,7 @@ import { MarketBookmarks, MarketDock } from './MarketBookmarks'
 import { MarketBrandShelf, MarketPreferencesPanel, matchesMarketInterest, useMarketPreferences } from './MarketPreferences'
 import { MarketAssistant, MarketAssistantLauncher } from './MarketDiscovery'
 import { DistrictMap } from './DistrictMap'
-import { distanceText, districtPoint, inRadius } from './market-nearby'
+import { distanceText, districtPoint, inRadius, marketMapEnabled } from './market-nearby'
 import { partnerDemo } from './mvp-demo'
 import { marketRequest } from './market-request'
 import { OfferExposureScope, OfferExposureHidden } from './OfferExposure'
@@ -38,6 +38,20 @@ function offerCount(total:number) {
   return total+' '+(form==='one' ? 'предложение' : form==='few' ? 'предложения' : 'предложений')
 }
 export default function Market() {
+  const {pathname, search, hash, state} = useLocation()
+  if (!marketMapEnabled && search) {
+    const query = new URLSearchParams(search)
+    const count = query.size
+    if (['map','nearby'].includes(query.get('view') ?? '')) query.delete('view')
+    if (query.get('panel') === 'city') query.delete('panel')
+    if (query.get('origin') === 'hamovniki') query.delete('origin')
+    query.delete('radius')
+    if (query.size !== count) return <Navigate replace to={{pathname, search:query.toString(), hash}} state={state}/>
+  }
+  return <MarketCatalog/>
+}
+
+function MarketCatalog() {
   const [category,setCategory] = useState('')
   const [params,setParams] = useSearchParams()
   const [activePromoId,setActivePromoId] = useState('')
@@ -223,7 +237,7 @@ export default function Market() {
           <MarketDayOffers offers={allOffers} onNavigate={element=>rememberControl(element.id)}/>
           <MarketBrandShelf offers={allOffers} brands={prefs.brands} onChoose={()=>changePanel('brands',true)} onNavigate={rememberControl}/>
         </OfferExposureHidden>}
-        {partnerDemo && <DistrictMap key={mapScope} items={scopeOffers} open={mapOpen} cityOpen={cityOpen} fromCenter={fromCenter} radius={nearbyPosition ? geoRadius : radius}
+        {marketMapEnabled && (partnerDemo ? <DistrictMap key={mapScope} items={scopeOffers} open={mapOpen} cityOpen={cityOpen} fromCenter={fromCenter} radius={nearbyPosition ? geoRadius : radius}
           position={nearbyPosition} onPosition={setNearbyPosition} onGeoRadius={setGeoRadius}
           loading={sourceLoading}
           error={sourceError}
@@ -232,14 +246,13 @@ export default function Market() {
           onRetry={retryCatalog}
           onOpenChange={open=>changeArea(radius,open)} onCityChange={changeCity}
           onAreaChange={(center,value)=>changeArea(value,mapOpen,center)}
-          onOffer={id=>{rememberControl('market-nearby'); void navigate(marketOfferPath(id),{state:{fromCatalog:true,fromMap:mapOpen}})}}/>}
-        {!partnerDemo &&
-          <PublishedNearby open={nearbyOpen} city={nearbyCity} category={category} categories={catalogCategories}
+          onOffer={id=>{rememberControl('market-nearby'); void navigate(marketOfferPath(id),{state:{fromCatalog:true,fromMap:mapOpen}})}}/>
+          : <PublishedNearby open={nearbyOpen} city={nearbyCity} category={category} categories={catalogCategories}
             position={nearbyPosition} onPosition={setNearbyPosition} onCity={setNearbyCity}
             onCategory={key=>{setCategory(key);analytics.event('market_filter')}}
             onOpen={()=>changeNearby(true)} onClose={()=>changeNearby(false)}
             returnTo={'/market/'+(params.size ? '?'+params.toString() : '')} restored={nearbyRow.current}
-            onNavigate={key=>{nearbyRow.current=key;rememberControl('market-nearby')}}/>}
+            onNavigate={key=>{nearbyRow.current=key;rememberControl('market-nearby')}}/>)}
         <div className="market-catalog-heading">
           <h1 className="bl-h1 market-catalog-lead" id="market-heading" tabIndex={-1}>предложения</h1>
           <button type="button" className="market-interest-edit" onClick={()=>changePanel('interests',true)}>мои интересы</button>

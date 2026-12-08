@@ -4,6 +4,9 @@ import { emptyOffer } from '../../shared/campaign-offer'
 import { marketGroups } from '../../shared/market-catalog'
 import { OFFERS } from './near-offers'
 
+// Карта витрины временно выключена. Для возврата соберите витрину с VITE_MARKET_MAP_ENABLED=true.
+export const marketMapEnabled = import.meta.env.VITE_MARKET_MAP_ENABLED === 'true'
+
 const demoId = (id: string) => 'near-' + id
 const examples = new Map(OFFERS.map(offer => [demoId(offer.id), offer]))
 export const districtOffers: MarketOffer[] = OFFERS.map(o => ({

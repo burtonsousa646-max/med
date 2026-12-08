@@ -48,7 +48,7 @@ test('Яндекс Карты — подключение, адреса, геол
   t.after(()=>browser.close())
   for (const configured of [false,true]) {
     const vite = await createServer({logLevel:'error', envFile:false, server:{port:0,host:'127.0.0.1',open:false,hmr:false},
-      define:{'import.meta.env.VITE_YANDEX_MAPS_API_KEY':JSON.stringify(configured ? 'local-sdk-double' : '')}})
+      define:{'import.meta.env.VITE_MARKET_MAP_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_YANDEX_MAPS_API_KEY':JSON.stringify(configured ? 'local-sdk-double' : '')}})
     await vite.listen()
     try {
       const base = 'http://127.0.0.1:'+vite.httpServer.address().port

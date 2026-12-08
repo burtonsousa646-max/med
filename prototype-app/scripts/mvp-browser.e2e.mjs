@@ -1221,6 +1221,24 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await skippedVisitor.getByRole('button',{name:'мои интересы'}).click()
   assert.equal(await interests(skippedVisitor).getByRole('button',{name:'кофе',exact:true}).getAttribute('aria-pressed'),'false')
   await skippedVisitor.close()
+  const mapRequests=[]
+  visitor.on('request',request=>{
+    const url=new URL(request.url())
+    if(url.pathname==='/api/market/nearby' || url.host==='tiles.example.test' || url.host==='api-maps.yandex.ru')
+      mapRequests.push(url.href)
+  })
+  for(const view of ['nearby','map']) {
+    await visitor.goto(base+'/market/?view='+view+'&panel=city&origin=hamovniki&radius=750&utm_source=fixture')
+    await visitor.waitForURL(base+'/market/?utm_source=fixture')
+    await visitor.getByRole('heading',{name:'предложения',exact:true}).waitFor()
+    assert.equal(await visitor.getByRole('region',{name:'рядом с вами',exact:true}).count(),0)
+    assert.equal(await visitor.getByRole('combobox',{name:'Город',exact:true}).count(),0)
+    assert.equal(await visitor.getByRole('button',{name:'Моё местоположение',exact:true}).count(),0)
+    assert.equal(await visitor.getByText('Пока нет предложений с адресами.',{exact:true}).count(),0)
+    assert.equal(await visitor.getByRole('button',{name:'Карта и адреса'}).count(),0)
+    assert.equal(await visitor.getByRole('dialog',{name:/рядом|карта предложений|выберите город/i}).count(),0)
+  }
+  assert.deepEqual(mapRequests,[])
   await visitor.getByRole('button',{name:'выбрать любимые бренды'}).click()
   const brandPicker=visitor.getByRole('dialog',{name:'выберите своих любимчиков'})
   await assertCenteredModal(brandPicker)
@@ -1597,12 +1615,20 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await visitor.getByRole('main').getByText(newCondition,{exact:true}).first().waitFor()
   await staff.getByRole('link',{name:'Закрыть редактор витрины'}).click()
   assert.equal(await page.getByRole('link',{name:'Открыть на витрине'}).getAttribute('href'),publicPath)
+  const mapCacheDir=await mkdtemp(join(tmpdir(),'mvp-vite-map-'))
+  t.after(()=>rm(mapCacheDir,{recursive:true,force:true}))
+  const mapVite=await createServer({cacheDir:mapCacheDir,logLevel:'error',envFile:false,
+    define:{'import.meta.env.VITE_MARKET_MAP_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_MAP_TILE_URL':JSON.stringify(tileUrl)},
+    server:{port:0,host:'127.0.0.1',open:false,watch:null,hmr:false,proxy:{'/api':backend}}})
+  await mapVite.listen()
+  t.after(()=>mapVite.close())
+  const mapBase='http://127.0.0.1:'+mapVite.httpServer.address().port
   const nearbyVisitor = await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'})
   nearbyVisitor.setDefaultTimeout(9000)
   await stubTiles(nearbyVisitor)
   const nearbyDialog = nearbyVisitor.getByRole('dialog',{name:/^рядом$/iu})
   const openNearby = async (firstVisit=false) => {
-    await nearbyVisitor.goto(base+'/market/')
+    await nearbyVisitor.goto(mapBase+'/market/')
     if (firstVisit) await skipFirstVisit(nearbyVisitor)
     await nearbyVisitor.getByRole('button',{name:'Карта и адреса'}).click()
   }

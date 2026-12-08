@@ -8,7 +8,7 @@ import { marketOfferPath, type MarketOffer } from '../../shared/market'
 import { marketArtworkUrl } from '../../shared/beeline-benefits'
 import { demoRank, marketQuestion, offerBudgetValue, refineMarketQuestion, searchWords } from '../../shared/market-search'
 import { matchesMarketInterest } from './MarketPreferences'
-import { withinBudget } from './market-nearby'
+import { marketMapEnabled, withinBudget } from './market-nearby'
 import { partnerDemo } from './mvp-demo'
 import { marketRequest } from './market-request'
 import { priceText, summaryFor } from './BenefitCard'
@@ -145,7 +145,7 @@ function Answer({turn,open,category,radius,onChoose}:{turn:Turn;open:boolean;cat
         <Match key={offer.id} offer={offer} visible={open} onChoose={onChoose}/>)}</ul>}
       {more && <button className="market-assistant-more" disabled={result.isFetchingNextPage} onClick={()=>void loadMore()}>
         {result.isFetchNextPageError ? 'Повторить загрузку' : 'Показать ещё'}</button>}
-      {marketQuestion(turn.query).nearby && <Link className="market-assistant-more" to={'/market/?'+nearbyParams}>Открыть карту</Link>}
+      {marketMapEnabled && marketQuestion(turn.query).nearby && <Link className="market-assistant-more" to={'/market/?'+nearbyParams}>Открыть карту</Link>}
     </>}
   </section>
 }

@@ -32,8 +32,8 @@ function installSdk() {
 
 for (const mode of ['без ключа','SDK','отказ SDK']) {
   test('демокарта — '+mode,{timeout:60_000},async t=>{
-    const server=await createServer({mode:'partner-demo',logLevel:'error',server:{host:'127.0.0.1',port:0},
-      define:{'import.meta.env.VITE_YANDEX_MAPS_API_KEY':JSON.stringify(mode==='без ключа'?'':'local-stub')}})
+    const server=await createServer({mode:'partner-demo',envFile:false,logLevel:'error',server:{host:'127.0.0.1',port:0},
+      define:{'import.meta.env.VITE_MARKET_MAP_ENABLED':JSON.stringify('true'),'import.meta.env.VITE_YANDEX_MAPS_API_KEY':JSON.stringify(mode==='без ключа'?'':'local-stub')}})
     await server.listen();t.after(()=>server.close())
     const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH});t.after(()=>browser.close())
     const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});page.setDefaultTimeout(10_000)

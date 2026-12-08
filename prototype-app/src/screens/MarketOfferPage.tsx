@@ -14,6 +14,7 @@ import { marketValidity, priceText, summaryFor } from './BenefitCard'
 import { useMarketReferral } from './OfferExposure'
 import { marketRequest, recordMarketAction, selectMarketOffer } from './market-request'
 import { OfferBookmarkButton } from './MarketBookmarks'
+import { marketMapEnabled } from './market-nearby'
 
 const dateLabel = (iso:string) => new Date(iso.slice(0,10)+'T12:00:00Z').toLocaleDateString('ru-RU', {
   day:'numeric', month:'long', year:'numeric', timeZone:'UTC',
@@ -165,9 +166,9 @@ export default function MarketOfferPage() {
   useMarketReferral(id)
   const {state} = useLocation()
   const fromAssistant = state?.fromCatalog && state?.fromAssistant
-  const fromMap = state?.fromCatalog && state?.fromMap
+  const fromMap = marketMapEnabled && state?.fromCatalog && state?.fromMap
   const fromBookmarks = state?.fromCatalog && state?.fromBookmarks
-  const fromNearby = state?.fromCatalog && typeof state.fromNearby === 'string' ? state.fromNearby : ''
+  const fromNearby = marketMapEnabled && state?.fromCatalog && typeof state.fromNearby === 'string' ? state.fromNearby : ''
   const navigate = useNavigate()
   const main = useRef<HTMLElement>(null)
   useEffect(()=>{main.current?.focus({preventScroll:true})},[id])
@@ -176,14 +177,15 @@ export default function MarketOfferPage() {
   return <main className="market-page" ref={main} tabIndex={-1}>
     <div className="market-page__toolbar">
       <Link className="market-page__back" to={fromNearby || (fromAssistant ? '/market/?view=search' : fromBookmarks ? '/market/?view=bookmarks' : fromMap ? '/market/?view=map' : '/market/')} onClick={event=>{
-        if (state?.fromCatalog && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+        const oldMapLink = !marketMapEnabled && (state?.fromMap || state?.fromNearby)
+        if (state?.fromCatalog && !oldMapLink && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
           event.preventDefault(); void navigate(-1)
         }
       }}><ArrowLeft size={18} aria-hidden="true"/>{fromNearby ? 'В раздел «Рядом»' : fromAssistant ? 'К диалогу beeGPT' : fromBookmarks ? 'В избранное' : fromMap ? 'К карте' : 'В каталог'}</Link>
       {!detail.error && detail.data && <OfferBookmarkButton id={id}/>}
     </div>
     {detail.error ? <h1 className="bl-h3" role="alert">{detail.error.message}</h1> : detail.data
-      ? <OfferContent key={id} offer={detail.data} selectedAddress={fromNearby && typeof state?.selectedAddress === 'string' ? state.selectedAddress : undefined}/>
+      ? <OfferContent key={id} offer={detail.data} selectedAddress={state?.fromCatalog && state.fromNearby && typeof state.selectedAddress === 'string' ? state.selectedAddress : undefined}/>
       : <p role="status">Загружаем предложение…</p>}
   </main>
 }

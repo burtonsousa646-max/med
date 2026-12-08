@@ -13,7 +13,7 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   const demoDir=live ? '' : await mkdtemp(join(tmpdir(),'partner-demo-build-'))
   if(!live){
     t.after(()=>rm(demoDir,{recursive:true,force:true}))
-    await build({mode:'partner-demo',logLevel:'error',build:{outDir:demoDir}})
+    await build({mode:'partner-demo',envFile:false,logLevel:'error',build:{outDir:demoDir}})
   }
   // Вложенный OCR-воркер загружает файлы напрямую, минуя Playwright route.fulfill.
   const server = live ? null : await previewBuild({mode:'partner-demo',logLevel:'error',build:{outDir:demoDir},preview:{host:'127.0.0.1',port:0,allowedHosts:['ad.napovtor.ru']}})
@@ -234,6 +234,12 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   if (live) await interests.or(searchLauncher).first().waitFor()
   if (!live || await interests.isVisible()) await interests.getByRole('button',{name:'пропустить'}).click()
   if (!live) {
+    await visitor.goto(origin+'/market/?view=map&panel=city&origin=hamovniki&radius=750&utm_source=fixture')
+    await visitor.waitForURL(origin+'/market/?utm_source=fixture')
+    await visitor.getByRole('heading',{name:'предложения',exact:true}).waitFor()
+    assert.equal(await visitor.getByRole('button',{name:'Открыть карту предложений'}).count(),0)
+    assert.equal(await visitor.getByRole('dialog',{name:/карта предложений|выберите город/i}).count(),0)
+    assert.equal(await visitor.locator('.mn-mini-stage').count(),0)
     const daily = visitor.getByRole('region',{name:'акции дня'}).getByRole('link')
     await daily.first().waitFor()
     assert.equal(await visitor.locator('.partner-call, .call-compact').count(),0)

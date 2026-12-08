@@ -138,13 +138,13 @@
 .market-assistant-dialog button, .market-assistant-launch { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 html:has(.market-assistant-dialog[open]) { overflow: hidden; }
 
-@media (min-width: 700px) {
+@media (min-width: 600px) {
   .market-assistant-dialog { margin: auto; border-radius: 30px; }
 }
 
 .market-assistant-grip { display: none; }
 
-@media (max-width: 699px) {
+@media (width < 600px) {
   .market-assistant-dialog {
     height: calc(var(--assistant-visible-height, 100dvh) - 49px);
     margin-bottom: var(--assistant-keyboard-inset, 0px);

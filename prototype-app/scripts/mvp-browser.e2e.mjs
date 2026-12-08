@@ -1117,18 +1117,113 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
     tab.setDefaultTimeout(9000)
   }
   observe(staff,staffEvents)
-  const visitor = await browser.newPage({viewport:{width:390,height:844}})
+  const mobileMarket={width:390,height:844}
+  const desktopMarket={width:1440,height:900}
+  const visitor = await browser.newPage({viewport:mobileMarket,reducedMotion:'reduce'})
   observe(visitor,marketEvents)
   await visitor.goto(base+'/#/near')
   await visitor.waitForURL(base+'/market/')
   const interests = tab=>tab.getByRole('dialog',{name:'что вам интересно?'})
   const skipFirstVisit = tab=>interests(tab).getByRole('button',{name:'пропустить'}).click()
-  await interests(visitor).getByRole('button',{name:'кофе',exact:true}).click()
-  await interests(visitor).getByRole('button',{name:'готово'}).click()
-  await interests(visitor).waitFor({state:'hidden'})
-  await visitor.emulateMedia({reducedMotion:'reduce'})
+  const intro=interests(visitor)
+  const interestGroup=intro.getByRole('group',{name:'интересы'})
+  const coffeeInterest=interestGroup.getByRole('button',{name:'кофе',exact:true})
+  const done=intro.getByRole('button',{name:'готово'})
+  async function assertCenteredModal(dialog) {
+    await dialog.waitFor()
+    const geometry=await dialog.evaluate(el=>{
+      const {left,right,top,bottom}=el.getBoundingClientRect()
+      return {left,right:innerWidth-right,top,bottom:innerHeight-bottom}
+    })
+    assert.ok(Math.min(...Object.values(geometry))>=16,JSON.stringify(geometry))
+    assert.ok(Math.abs(geometry.left-geometry.right)<=2 && Math.abs(geometry.top-geometry.bottom)<=2,JSON.stringify(geometry))
+  }
+  async function assertMobileInterests() {
+    assert.deepEqual(await intro.evaluate(el=>{
+      const {left,top,width,height}=el.getBoundingClientRect()
+      return [left,top,width-innerWidth,height-innerHeight]
+    }),[0,0,0,0])
+    await assertInterestCircles(false)
+  }
+  async function assertInterestCircles(wide) {
+    const layout=await interestGroup.evaluate(group=>{
+      const bounds=group.getBoundingClientRect()
+      const dialog=group.closest('dialog').getBoundingClientRect()
+      const circles=Array.from(group.querySelectorAll('button'),button=>{
+        const {left,top,width,height}=button.getBoundingClientRect()
+        const style=getComputedStyle(button)
+        return {label:button.textContent.trim(),x:left+width/2,y:top+height/2,radius:width/2,
+          round:Math.abs(width-height)<=1 && ['borderTopLeftRadius','borderTopRightRadius',
+            'borderBottomLeftRadius','borderBottomRightRadius'].every(corner=>style[corner]==='50%')}
+      })
+      const outside=circles.filter(({x,y})=>x<bounds.left || x>bounds.right || y<bounds.top || y>bounds.bottom)
+      const overlaps=circles.flatMap((a,index)=>circles.slice(index+1)
+        .filter(b=>Math.hypot(a.x-b.x,a.y-b.y)<a.radius+b.radius-1)
+        .map(b=>[a.label,b.label]))
+      return {labels:circles.map(circle=>circle.label),nonCircular:circles.filter(circle=>!circle.round).map(circle=>circle.label),
+        outside:outside.map(circle=>circle.label),overlaps,wide:bounds.width>bounds.height && bounds.width>=dialog.width*.8}
+    })
+    assert.deepEqual(layout.labels,['еда','продукты','кофе','кино и сериалы','подписки','музыка','путешествия',
+      'отели','красота','книги и учёба','доставка','игры'])
+    assert.deepEqual(layout.nonCircular,[])
+    assert.deepEqual(layout.outside,[])
+    assert.deepEqual(layout.overlaps,[])
+    if(wide) assert.ok(layout.wide,'Группа интересов занимает ширину диалога')
+  }
+  await intro.getByRole('heading').and(visitor.locator(':focus')).waitFor()
+  await assertMobileInterests()
+  await coffeeInterest.click()
+  assert.equal(await coffeeInterest.getAttribute('aria-pressed'),'true')
+  await visitor.setViewportSize({width:599,height:844})
+  await assertMobileInterests()
+  for(const width of [600,768,desktopMarket.width]) {
+    await visitor.setViewportSize({width,height:844})
+    await assertCenteredModal(intro)
+    await assertInterestCircles(true)
+    assert.equal(await coffeeInterest.getAttribute('aria-pressed'),'true')
+  }
+  await coffeeInterest.press('Space')
+  assert.equal(await coffeeInterest.getAttribute('aria-pressed'),'false')
+  await coffeeInterest.press('Enter')
+  assert.equal(await coffeeInterest.getAttribute('aria-pressed'),'true')
+  const otherInterests=interestGroup.getByRole('button').filter({hasNotText:/^кофе$/})
+  for(const interest of await otherInterests.all()) await interest.click()
+  const selectedInterests=interestGroup.getByRole('button',{pressed:true})
+  for(const width of [600,desktopMarket.width]) {
+    await visitor.setViewportSize({width,height:desktopMarket.height})
+    await assertCenteredModal(intro)
+    await assertInterestCircles(true)
+    assert.equal(await selectedInterests.count(),12)
+  }
+  await visitor.setViewportSize(mobileMarket)
+  await assertMobileInterests()
+  assert.equal(await selectedInterests.count(),12)
+  await visitor.setViewportSize(desktopMarket)
+  for(const interest of await otherInterests.all()) await interest.click()
+  assert.equal(await selectedInterests.count(),1)
+  await done.press('Enter')
+  await intro.waitFor({state:'hidden'})
+  await visitor.reload()
+  const editInterests=visitor.getByRole('button',{name:'мои интересы'})
+  await editInterests.click()
+  await intro.getByRole('heading').and(visitor.locator(':focus')).waitFor()
+  assert.equal(await coffeeInterest.getAttribute('aria-pressed'),'true')
+  await visitor.keyboard.press('Escape')
+  await intro.waitFor({state:'hidden'})
+  await editInterests.and(visitor.locator(':focus')).waitFor()
+  const skippedVisitor=await browser.newPage({viewport:desktopMarket,reducedMotion:'reduce'})
+  skippedVisitor.setDefaultTimeout(9000)
+  await skippedVisitor.goto(base+'/market/')
+  await interests(skippedVisitor).getByRole('button',{name:'кофе',exact:true}).click()
+  await skipFirstVisit(skippedVisitor)
+  await interests(skippedVisitor).waitFor({state:'hidden'})
+  await skippedVisitor.reload()
+  await skippedVisitor.getByRole('button',{name:'мои интересы'}).click()
+  assert.equal(await interests(skippedVisitor).getByRole('button',{name:'кофе',exact:true}).getAttribute('aria-pressed'),'false')
+  await skippedVisitor.close()
   await visitor.getByRole('button',{name:'выбрать любимые бренды'}).click()
   const brandPicker=visitor.getByRole('dialog',{name:'выберите своих любимчиков'})
+  await assertCenteredModal(brandPicker)
   const voted=new Set()
   async function likeBrand() {
     const name=await brandPicker.locator('.mpref-brand-name').innerText()
@@ -1139,6 +1234,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   for (let i=0;i<5;i++) await likeBrand()
   const brandResult=visitor.getByRole('dialog',{name:'ваши бренды'})
   await brandResult.getByRole('heading',{name:'ваши 5 брендов'}).waitFor()
+  await assertCenteredModal(brandResult)
   await brandResult.getByRole('button',{name:'смотреть выгоды'}).click()
   await visitor.getByRole('button',{name:'добавить бренды'}).click()
   await likeBrand()
@@ -1146,6 +1242,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await brandResult.getByRole('heading',{name:'ваши 6 брендов'}).waitFor()
   await brandResult.getByRole('button',{name:'смотреть выгоды'}).click()
   await visitor.reload()
+  await visitor.setViewportSize(mobileMarket)
   const brandShelf=visitor.getByRole('region',{name:'ваши бренды'})
   await brandShelf.waitFor()
   assert.equal(await brandShelf.getByRole('link').count(),6)

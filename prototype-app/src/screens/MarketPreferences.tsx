@@ -92,7 +92,9 @@ function layoutBubbles(selected:string[], extraHeight=0):{points:(typeof bubbles
   return {points,height}
 }
 
-function Panel({title,onBack,onSkip,children}:{title:string;onBack:()=>void;onSkip?:()=>void;children:ReactNode}) {
+function Panel({title,layout,onBack,onSkip,children}:{
+  title:string;layout:'interests'|'brands'|'results'|'status';onBack:()=>void;onSkip?:()=>void;children:ReactNode
+}) {
   const host=useRef<HTMLDialogElement>(null)
   useLayoutEffect(()=>{
     const dialog=host.current
@@ -105,7 +107,7 @@ function Panel({title,onBack,onSkip,children}:{title:string;onBack:()=>void;onSk
       if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) previouslyFocused.focus({preventScroll:true})
     }
   },[])
-  return <dialog ref={host} className="mpref-dialog" aria-label={title} onCancel={event=>{event.preventDefault();onBack()}}>
+  return <dialog ref={host} className="mpref-dialog" data-layout={layout} aria-label={title} onCancel={event=>{event.preventDefault();onBack()}}>
     <div className="mpref-screen">
       <header className="mpref-toolbar">
         <button type="button" className="mpref-glass" onClick={onBack} aria-label="назад"><ArrowLeft size={20} aria-hidden="true"/></button>
@@ -120,13 +122,16 @@ function InterestPicker({prefs,onClose}:{prefs:Prefs;onClose:()=>void}) {
   const [selected,setSelected]=useState(prefs.interests)
   const {points,height}=useMemo(()=>layoutBubbles(selected),[selected])
   function finish(keys:string[]) { prefs.saveInterests(keys);onClose() }
-  return <Panel title="что вам интересно?" onBack={()=>finish(prefs.interests)} onSkip={()=>finish(prefs.interests)}>
+  return <Panel layout="interests" title="что вам интересно?" onBack={()=>finish(prefs.interests)} onSkip={()=>finish(prefs.interests)}>
     <h1 className="mpref-title" data-pref-title tabIndex={-1}>что вам интересно?</h1>
     <div className="mpref-interest-space">
-      <div className="mpref-bubbles" style={{aspectRatio:'348 / '+height}} role="group" aria-label="интересы">
-        {points.map(({key,label,x,y,r})=><button type="button" key={key} aria-pressed={selected.includes(key)}
-          style={{left:x/348*100+'%',top:y/height*100+'%',width:r*2/348*100+'%'}}
-          onClick={()=>setSelected(previous=>previous.includes(key) ? previous.filter(id=>id!==key) : [...previous,key])}>{label}</button>)}
+      <div className="mpref-bubbles" style={{'--bubble-ratio':'348 / '+height} as CSSProperties} role="group" aria-label="интересы">
+        {points.map(({key,label,x,y,r},index)=><button type="button" key={key} aria-pressed={selected.includes(key)}
+          style={{'--bubble-x':x/348*100+'%','--bubble-y':y/height*100+'%','--bubble-size':r*2/348*100+'%',
+            '--bubble-diameter':2*bubbles[index].r+'px'} as CSSProperties}
+          onClick={()=>setSelected(previous=>previous.includes(key) ? previous.filter(id=>id!==key) : [...previous,key])}>
+          {label}
+        </button>)}
       </div>
     </div>
     <button className="mpref-primary" type="button" onClick={()=>finish(selected)}>готово</button>
@@ -244,7 +249,7 @@ function BrandPicker({offers,prefs,onClose}:{offers:MarketOffer[];prefs:Prefs;on
     button?.focus({preventScroll:true})
     nextFocus.current=null
   },[currentName,done])
-  return <Panel title={done?'ваши бренды':'выберите своих любимчиков'} onBack={onClose} onSkip={done?undefined:skip}>
+  return <Panel layout={done?'results':'brands'} title={done?'ваши бренды':'выберите своих любимчиков'} onBack={onClose} onSkip={done?undefined:skip}>
     {done ? <div className="mpref-results">
       <h1 ref={titleRef} data-pref-title tabIndex={-1}>{selected.length===0 ? 'ничего не приглянулось' :
         (plurals.select(selected.length)==='one'?'ваш ':'ваши ')+selected.length+' '+plural(selected.length,['бренд','бренда','брендов'])}</h1>
@@ -279,7 +284,7 @@ export function MarketPreferencesPanel({view,offers,prefs,loading,error,onRetry,
   if (view==='interests') return <InterestPicker prefs={prefs} onClose={onClose}/>
   if (view!=='brands') return null
   if (!loading && !error && offers.length) return <BrandPicker offers={offers} prefs={prefs} onClose={onClose}/>
-  return <Panel title="ваши бренды" onBack={onClose}>
+  return <Panel layout="status" title="ваши бренды" onBack={onClose}>
     <h1 className="mpref-title" data-pref-title tabIndex={-1}>ваши бренды</h1>
     {error ? <><p role="alert">не удалось загрузить бренды</p><button className="mpref-secondary" onClick={onRetry}>повторить</button></>
       : <p role="status">{loading?'загружаем бренды…':'пока нет предложений для выбора'}</p>}

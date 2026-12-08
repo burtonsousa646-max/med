@@ -150,6 +150,17 @@ body:has(dialog.mn-dialog[open]) { overflow: hidden; }
 .mn-city-option span { display: grid; }
 .mn-city-option small { margin-top: 2px; color: var(--mn-mute); font-size: 16px; }
 .mn-city-empty { margin: 18px 0; color: var(--mn-mute); }
+@media (min-width: 600px) {
+  dialog.mn-city-page {
+    width: min(calc(100% - 64px), 560px);
+    height: fit-content;
+    max-height: calc(100dvh - 64px);
+    margin: auto;
+    border-radius: 32px;
+    overflow: auto;
+  }
+  .mn-city-page::backdrop { background: rgb(24 28 35 / 64%); }
+}
 @media (min-width: 760px) {
   .mn-mini-stage { height: 330px; }
   .mn-mini-head { padding-bottom: 18px; }

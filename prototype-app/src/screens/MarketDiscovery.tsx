@@ -195,7 +195,7 @@ function Conversation({open,category,radius,offers,onClose,brands,interests,star
     }
     if (!dialog.open) dialog.showModal()
     const previous=restoring.current
-    const initial=matchMedia('(pointer:coarse) and (max-width:699px)').matches ? grip.current : composer.current
+    const initial=matchMedia('(pointer:coarse)').matches && grip.current?.getClientRects().length ? grip.current : composer.current
     const target=previous?.isConnected ? previous : initial
     target?.focus({preventScroll:true})
     restoring.current=null

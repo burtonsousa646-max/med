@@ -124,10 +124,12 @@ export function MarketBookmarks({open,offers,loading,error,onRetry,onClose,onAss
   return <dialog id="market-bookmarks" ref={dialog} className="market-bookmarks" aria-labelledby="market-bookmarks-title"
     onCancel={event=>{event.preventDefault();onClose()}}>
     {open && <div className="market-bookmarks__content">
-      <button className="market-bookmarks__back" type="button" aria-label="Назад из избранного" onClick={onClose}>
-        <ArrowLeft size={21} aria-hidden="true"/>
-      </button>
-      <h2 id="market-bookmarks-title" tabIndex={-1} ref={title}>избранное</h2>
+      <header className="market-bookmarks__header">
+        <button className="market-bookmarks__back" type="button" aria-label="Назад из избранного" onClick={onClose}>
+          <ArrowLeft size={21} aria-hidden="true"/>
+        </button>
+        <h2 id="market-bookmarks-title" tabIndex={-1} ref={title}>избранное</h2>
+      </header>
       {!ids.length ? <EmptyBookmarks/> : error ? <div role="alert" className="market-bookmarks__state">
         <p>Не удалось загрузить сохранённые предложения.</p>
         <button type="button" className="bl-btn" onClick={onRetry}>Повторить</button>

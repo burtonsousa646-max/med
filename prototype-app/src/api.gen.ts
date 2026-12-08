@@ -226,6 +226,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mvp/brand-logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Найти сохранённый логотип бренда для выбранной компании */
+        get: operations["getPartnerBrandLogo"];
+        put?: never;
+        /** Сохранить логотип бренда для выбранной компании */
+        post: operations["savePartnerBrandLogo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mvp/dashboard": {
         parameters: {
             query?: never;
@@ -1547,6 +1565,8 @@ export interface components {
             sourceReady: boolean;
             /** @description Исходный текст о предложении для подготовки изображения */
             creativeSource?: string;
+            /** @description Сохранить выбранный логотип бренда после подтверждения ИНН */
+            brandLogoToSave?: boolean;
             imported?: {
                 website: string;
                 values: {
@@ -1586,6 +1606,10 @@ export interface components {
             role?: "staff" | "admin";
             profile: components["schemas"]["MvpProfile"] | null;
         };
+        MvpBrandLogo: {
+            name: string;
+            src: string;
+        };
         MvpPromo: {
             brandName?: string;
             activity?: string;
@@ -1622,6 +1646,15 @@ export interface components {
             /** @enum {string} */
             moment?: "любые" | "недавно переехали" | "день зарплаты";
             wishes?: string;
+            /**
+             * @description Готовый мобильный креатив для витрины
+             * @enum {string}
+             */
+            creativeFormat?: "mobile-promo";
+            /** @description Показывать логотип поверх мобильного изображения */
+            creativeLogo?: boolean;
+            /** @description Партнёр убрал предложенный логотип бренда */
+            brandLogoOmitted?: boolean;
             logo?: {
                 name: string;
                 src: string;
@@ -1633,6 +1666,8 @@ export interface components {
                 src: string;
                 /** @description Номер сгенерированного варианта */
                 variant?: number;
+                /** @description Изображение для мобильного креатива */
+                mobileCreative?: boolean;
             };
         };
         OfferAiPatch: {
@@ -1900,6 +1935,11 @@ export interface components {
             locationPoints?: components["schemas"]["OfferLocationPoint"][];
             website: string;
             image: string;
+            /**
+             * @description Готовый мобильный креатив для витрины
+             * @enum {string}
+             */
+            creativeFormat?: "mobile-promo";
             logo: string;
             catalog?: {
                 brand?: string;
@@ -2805,7 +2845,7 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": {
-                    /** @description JSON с полями category, title, description (до 2000 символов) и variant */
+                    /** @description JSON с полями category, title и variant, необязательными description (до 2000 символов) и placement (mobile-promo) */
                     input: string;
                 };
             };
@@ -2920,6 +2960,65 @@ export interface operations {
                 };
             };
             default: components["responses"]["Error"];
+        };
+    };
+    getPartnerBrandLogo: {
+        parameters: {
+            query: {
+                brand: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Логотип бренда или null, если подходящего логотипа нет либо запрос не содержит допустимого названия. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MvpBrandLogo"] | null;
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    savePartnerBrandLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    inn: string;
+                    brand: string;
+                    logo: components["schemas"]["MvpBrandLogo"];
+                };
+            };
+        };
+        responses: {
+            /** @description Сохранённый логотип */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MvpBrandLogo"];
+                };
+            };
+            401: components["responses"]["Error"];
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            415: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     getPartnerDashboardOverview: {
@@ -4071,7 +4170,7 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": {
-                    /** @description JSON: category (3–100 символов), title (5–90 символов), variant (целое 0–999999) */
+                    /** @description JSON с полями category (3–100 символов), title (5–90 символов) и variant (целое 0–999999), необязательными description (до 2000 символов) и placement (mobile-promo) */
                     input: string;
                     /**
                      * Format: binary
@@ -4082,7 +4181,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Новый PNG с прозрачным фоном */
+            /** @description Новый PNG. BeePartners создаёт квадрат с градиентом для mobile-promo и изображение на прозрачном фоне без placement. */
             200: {
                 headers: {
                     "X-Offer-Image-Source"?: "demo" | "api";

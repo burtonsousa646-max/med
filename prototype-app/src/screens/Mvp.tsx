@@ -16,7 +16,7 @@ import { maxCreativeDescription } from '../../shared/offer-image'
 import type { OfferAiInput, OfferAiResponse } from '../../shared/offer-ai'
 import { emptyOffer } from '../../shared/campaign-offer'
 import { MvpAudience, OfferLocations } from './MvpAudience'
-import { audienceText, submittedTargeting, promoDay, promoErrors, type MvpSession, type Promo, type Receipt } from '../../shared/mvp-promo'
+import { audienceText, submittedTargeting, promoDay, promoErrors, normalizeBrandName, type MvpSession, type Promo, type Receipt } from '../../shared/mvp-promo'
 import { CompanyInnForm, LogoutButton, useMvpSession, mvpRequest, errorMessage, draftKey } from './MvpSession'
 import { demoSiteProfile, partnerDemo } from './mvp-demo'
 import { CabinetDashboard } from './CabinetDashboard'
@@ -28,6 +28,8 @@ import { mergeSource, offerFromTerms, siteOfferFields, placementTerms, type Cont
 import { readDraft, draftUrl, recoverDraft, useDraftSave } from './PartnerDraft'
 import { analytics } from '../analytics'
 import { MvpPhoto, preparePhoto } from './MvpPhoto'
+import { useCreativePhoto } from './mobile-creative'
+import { CreativePlacementPreview } from './CreativePlacementPreview'
 import { prepareAsset } from './CampaignSiteAssets'
 import './offer-editor.css'
 import './mvp-campaign.css'
@@ -255,10 +257,45 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
   const [contractInput,setContractInput]=useState<ContractInput>(draft.contractInput??{})
   const [p, setP] = useState<Promo>(draft.promo)
   const [uploading, setUploading] = useState(false)
+  const brandName=p.brandName?.trim() ?? ''
+  const logoBrand=useRef(normalizeBrandName(p.brandName))
+  const [newLogo,setNewLogo]=useState<Promo['logo']>(draft.brandLogoToSave ? draft.promo.logo : undefined)
+  const [logoSaveAttempt,setLogoSaveAttempt]=useState(0)
+  const pendingBrandLogo=Boolean(newLogo && newLogo===p.logo)
+  const companyInn=session.profile?.inn
+  useEffect(()=>{
+    if(!newLogo || newLogo!==p.logo || (editingBrand && !logoBrand.current) || !brandName || !companyInn)return
+    let active=true
+    const controller=new AbortController()
+    mvpRequest('/brand-logo',{inn:companyInn,brand:brandName,logo:newLogo},session.email,controller.signal).then(()=>{
+      if(active)setNewLogo(undefined)
+    }).catch(()=>{if(active)setBrandMessage('Логотип добавлен в этот оффер. Чтобы сохранить его для других кампаний, повторите попытку.')})
+    return ()=>{active=false;controller.abort()}
+  },[newLogo,p.logo,editingBrand,brandName,companyInn,session.email,logoSaveAttempt])
+  const hasOriginalLogo=Boolean(p.logo && !p.logo.website)
+  useEffect(()=>{
+    if(!sourceReady || !companyInn || !brandName || hasOriginalLogo || p.brandLogoOmitted)return
+    const controller=new AbortController()
+    const timer=window.setTimeout(async()=>{
+      try {
+        const logo=await mvpRequest<Promo['logo']|null>('/brand-logo?brand='+encodeURIComponent(brandName),undefined,session.email,controller.signal)
+        if(logo && !controller.signal.aborted)setP(current=>{
+          if(current.brandName?.trim()!==brandName || current.brandLogoOmitted || (current.logo && !current.logo.website))return current
+          logoBrand.current=normalizeBrandName(brandName)
+          return {...current,logo}
+        })
+      } catch { /* Если поиск недоступен, партнёр может загрузить файл сам. */ }
+    },350)
+    return ()=>{clearTimeout(timer);controller.abort()}
+  },[sourceReady,companyInn,brandName,hasOriginalLogo,p.brandLogoOmitted,session.email])
+  const useLogo=p.creativeLogo ?? Boolean(p.photo?.mobileCreative)
+  const creative=useCreativePhoto(p.photo,useLogo ? p.logo : undefined)
+
   const [sendError, setSendError] = useState('')
   const [sending, setSending] = useState(false), pending = useRef(false)
   const attempted=useRef(false)
-  const data=useMemo(()=>({promo:p,step,adReviewed,audienceReviewed,sourceReady,contractInput,imported,creativeSource}),[p,step,adReviewed,audienceReviewed,sourceReady,contractInput,imported,creativeSource])
+  const data=useMemo(()=>({promo:p,step,adReviewed,audienceReviewed,sourceReady,contractInput,imported,creativeSource,
+    ...(pendingBrandLogo && {brandLogoToSave:true})}),[p,step,adReviewed,audienceReviewed,sourceReady,contractInput,imported,creativeSource,pendingBrandLogo])
   const save=useDraftSave(session.email,id,data,remote)
   useEffect(()=>{analytics.view('/app/campaigns/new')},[])
   useEffect(()=>{
@@ -275,7 +312,10 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
   }
   function applySource(fields:Partial<Promo>,website?:string,message='',description='') {
     const next=mergeSource(p,fields,website,imported)
-    if(website && (!p.logo || p.logo.website))next.promo.logo=fields.logo || (p.logo?.website===website ? p.logo : undefined)
+    const changedBrand=normalizeBrandName(p.brandName)!==normalizeBrandName(next.promo.brandName)
+    if(changedBrand){next.promo.brandLogoOmitted=undefined;setNewLogo(undefined)}
+    if(website && (changedBrand || !p.logo || p.logo.website))next.promo.logo=fields.logo || (!changedBrand && p.logo?.website===website ? p.logo : undefined)
+    logoBrand.current=normalizeBrandName(next.promo.brandName)
     setP(next.promo)
     setImported(next.imported)
     setCreativeSource(description.trim().replace(/\s+/g,' ').slice(0,maxCreativeDescription) || undefined)
@@ -345,19 +385,23 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
   }
   const set = (k: keyof Promo, num?: boolean) => (e: { target: { value: string } }) => {
     if(k==='activity' || k==='cond' || k==='site')setCreativeSource(undefined)
-    setP({ ...p, [k]: num ? e.target.value.replace(/\D/g, '') : k === 'code' ? e.target.value.toUpperCase().replace(/\s/g, '') : e.target.value })
+    const newBrand=k==='brandName' && !!logoBrand.current && logoBrand.current!==normalizeBrandName(e.target.value)
+    if(newBrand){logoBrand.current='';setNewLogo(undefined)}
+    setP({ ...p, ...(newBrand && {logo:undefined,brandLogoOmitted:undefined}), [k]: num ? e.target.value.replace(/\D/g, '') : k === 'code' ? e.target.value.toUpperCase().replace(/\s/g, '') : e.target.value })
   }
   const description=[...new Set([p.activity?.trim(), p.cond.trim(), creativeSource].filter(Boolean))].join('\n').slice(0,maxCreativeDescription)
   const creativeCategory=p.activity?.trim() || session.profile?.category?.trim() || ''
   const creativeTitle=p.cond.trim() || p.activity?.trim() || creativeSource || ''
   const creativeBrief=description.length>=3 ? {
-    description, category:creativeCategory.length>=3 ? creativeCategory.slice(0,100) : 'Товары и услуги',
+    placement:'mobile-promo' as const, description, category:creativeCategory.length>=3 ? creativeCategory.slice(0,100) : 'Товары и услуги',
     title:(creativeTitle.length>=5 ? creativeTitle : 'Предложение: '+creativeTitle).slice(0,90),
   } : null
   const hasBrand=!!(p.brandName?.trim() || p.activity?.trim() || p.logo)
   const brandDescription=p.activity && p.activity===imported?.values.activity ? siteActivityExcerpt(p.activity,true) : p.activity?.trim()
   const advertiser=record?.company || ''
-  const marketCard=promoMarketCard(p,advertiser || 'Название бренда',session.profile?.category)
+  const snapshot:Promo={...p,photo:creative.photo,
+    creativeFormat:p.photo?.mobileCreative && creative.photo ? 'mobile-promo' : undefined}
+  const marketCard=promoMarketCard(snapshot,advertiser || 'Название бренда',session.profile?.category)
   const termsDialog=useRef<HTMLDialogElement>(null)
   const cardPreview=<MarketCardPreview offer={marketCard} advertiser={advertiser} onPreview={()=>termsDialog.current?.showModal()}/>
   const err = promoErrors(p)
@@ -398,7 +442,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     selectStep(next,'promo-'+field)
   }
   async function launch() {
-    if (pending.current) return
+    if (pending.current || creative.pending || creative.error) return
     if (!record || invalidFields.length) {
       setValidationRequested(true)
       requestAnimationFrame(()=>document.getElementById('promo-missing')?.focus())
@@ -410,7 +454,8 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     analytics.event('mvp_submit_attempt')
     try {
       const draftVersion=await save.flush()
-      const promo = { ...p, ...submittedTargeting(p) }
+      const promo = { ...snapshot, ...submittedTargeting(p),
+        photo:snapshot.photo && {name:snapshot.photo.name,src:snapshot.photo.src} }
       const result = await mvpRequest<{id: string; created: boolean}>('/campaigns', { key: id, inn: me.inn, promo, draftVersion, awaitSignature: !record.signedAt }, session.email)
       if (result.created || retrying) analytics.event('mvp_campaign_submitted', { online: !!p.online, has_image: !!promo.photo, address_count: promo.addresses?.length ?? 0 })
       save.finish()
@@ -463,10 +508,11 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
                 {!editingBrand && p.brandName?.trim() && <p className="bl-h4">{p.brandName}</p>}
               </div>
               <button type="button" className="bl-btn bl-btn--s mvp-brand__toggle" aria-expanded={editingBrand} aria-controls="promo-brand-fields"
-                disabled={siteBusy||uploading} onClick={()=>{setEditingBrand(!editingBrand);setBrandMessage('')}}>
+                disabled={siteBusy||uploading} onClick={()=>{logoBrand.current=normalizeBrandName(p.brandName);setEditingBrand(!editingBrand);setBrandMessage('')}}>
                 {editingBrand?'Готово':hasBrand?'Изменить':'Добавить'}
               </button>
             </div>
+            {!editingBrand && newLogo && brandMessage && <p role="status">{brandMessage} <button type="button" className="bl-btn bl-btn--s" onClick={()=>{setBrandMessage('');setLogoSaveAttempt(n=>n+1)}}>Повторить</button></p>}
             {!editingBrand && brandDescription && <p className="mvp-brand__description">{brandDescription}</p>}
             <div id="promo-brand-fields" hidden={!editingBrand}>
               {editingBrand && <fieldset className="mvp-group mvp-brand__fields" aria-labelledby="promo-brand-heading" disabled={siteBusy||uploading}>
@@ -474,7 +520,11 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
                 <Field label="Чем занимается компания"><textarea className="bl-input" rows={3} value={p.activity??''} maxLength={100} onChange={set('activity')}/></Field>
                 <div className="mvp-brand__assets">
                   {p.logo && <img className="mvp-brand__logo" src={p.logo.src} alt="Логотип партнёра" width="44" height="44"/>}
-                  <MvpPhoto kind="logo" photo={p.logo} busy={uploading||siteBusy} onBusy={setUploading} onChange={logo=>setP(current=>({...current,logo}))}/>
+                  <MvpPhoto kind="logo" photo={p.logo} busy={uploading||siteBusy} onBusy={setUploading} onChange={logo=>{
+                    logoBrand.current=normalizeBrandName(p.brandName)
+                    setNewLogo(logo);setBrandMessage('')
+                    setP(current=>({...current,logo,brandLogoOmitted:logo?undefined:true}))
+                  }}/>
                 </div>
                 {p.site.trim() && (!p.brandName?.trim() || !p.activity?.trim() || !p.logo || (p.logo.website && p.logo.website!==normalizeBusinessWebsite(p.site))) &&
                   <button type="button" className="bl-btn bl-btn--ghost bl-btn--s mvp-brand__import" onClick={()=>void readWebsite(true)}>{siteBusy?'Ищем на сайте…':'Заполнить с сайта'}</button>}
@@ -507,8 +557,14 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
           <section className="bl-section mvp-sheet">
             <fieldset className="mvp-group">
               <legend className="bl-h4">Фото для карточки</legend>
-              <MvpPhoto photo={p.photo} creative={{account:session.email,brief:creativeBrief}} busy={uploading||siteBusy} onBusy={setUploading}
-                onChange={photo => setP(current => ({ ...current, photo, usePhoto:!!photo, design:'plain' }))}/>
+              <MvpPhoto photo={p.photo} previewSrc={creative.photo?.src} creative={{account:session.email,brief:creativeBrief}} busy={uploading||siteBusy} onBusy={setUploading}
+                onChange={photo => setP(current => ({ ...current, photo, usePhoto:!!photo, design:'plain',
+                  creativeLogo:photo?.mobileCreative && current.photo?.mobileCreative ? current.creativeLogo : undefined }))}/>
+              {p.logo && p.photo && <label className="bl-check">
+                <input type="checkbox" checked={useLogo} onChange={e=>{const checked=e.currentTarget.checked;setP(current=>({...current,creativeLogo:checked}))}}/>
+                Логотип на изображении
+              </label>}
+              {creative.error && <p role="alert" className="bl-error">{creative.error}</p>}
             </fieldset>
           </section>
           <OfferLocations value={p} showErrors={validationRequested} onChange={patch=>setP(current=>({...current,...patch}))}/>
@@ -517,7 +573,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
         <div className="mvp-preview-column">
           <aside className="bl-section mvp-sheet mvp-live-preview">
             <h2 className="bl-h4">На витрине «Лучшее рядом»</h2>
-            {cardPreview}
+            <CreativePlacementPreview offer={marketCard} advertiser={advertiser} onPreview={()=>termsDialog.current?.showModal()}/>
             <details className="mvp-other-surfaces"><summary>Примеры других размещений</summary>
               <OfferSurfaces compact inlinePlaces>{cardPreview}</OfferSurfaces>
             </details>
@@ -561,7 +617,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
             {submissionHint && <p>{submissionHint}</p>}
           </div>
           {sendError&&<p role="alert" className="bl-error">{sendError}</p>}
-          <div className="mvp-next-row"><button className="bl-btn bl-btn--primary" disabled={contract.isPending||sending||uploading||save.conflict} onClick={()=>void launch()}>{sending?'Запускаем…':record&&!record.signedAt?'Начать запуск':'Запустить кампанию'}</button></div>
+          <div className="mvp-next-row"><button className="bl-btn bl-btn--primary" disabled={contract.isPending||sending||uploading||creative.pending||!!creative.error||save.conflict} onClick={()=>void launch()}>{sending?'Запускаем…':record&&!record.signedAt?'Начать запуск':'Запустить кампанию'}</button></div>
         </section>
       </div>}
     </PartnerCabinet>

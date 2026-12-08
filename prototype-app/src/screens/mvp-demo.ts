@@ -1,4 +1,4 @@
-import { validPartnerDraft } from '../../shared/partner-campaign-draft'
+import { validPartnerDraft, type SavedPartnerDraft } from '../../shared/partner-campaign-draft'
 import creativeCatalog from '../../public/img/offer-variants/catalog.json'
 import { demoOfferVariant, type OfferImageInput } from '../../shared/offer-image'
 import {demoContract,demoContracts,storeDemoContract,prepareDemoContract} from './demo-contract'
@@ -9,7 +9,7 @@ import { innError } from '../../shared/campaign-business'
 import { audienceGroups } from '../../shared/campaign-draft'
 import { posterSource } from '../../shared/partner-poster'
 import { promoMarketCard, promoOffer } from '../../shared/campaign-market'
-import { designs, promoDay, validPromo, type PartnerCampaignStatus, type MvpSession, type Profile, type Receipt } from '../../shared/mvp-promo'
+import { designs, normalizeBrandName, promoDay, uploadedBrandLogo, validPromo, type PartnerCampaignStatus, type MvpSession, type Profile, type PromoLogo, type Receipt } from '../../shared/mvp-promo'
 import type { Review, MarketOffer } from '../../shared/market'
 import { v4StaffPageSize, type V4Submission } from '../../shared/v4-staff'
 import { queryClient } from '../api'
@@ -204,6 +204,33 @@ export function mockPartnerRequest(path:string, body?:object):unknown {
     const rows=all.filter(e=>!before||e.eventId<before)
     return {items:rows.slice(0,25),more:rows.length>25,unread:all.filter(e=>e.eventId>Number(localStorage.getItem(prefix+'seen-event'))).length}
   }
+  if (path.split('?')[0] === '/brand-logo') {
+    const rawBrand=body ? (typeof input.brand==='string' ? input.brand : '') : new URL(path,location.origin).searchParams.get('brand') ?? ''
+    const brand=normalizeBrandName(rawBrand)
+    const key=prefix+'brand-logo/'+profile?.inn+'/'+brand
+    if (body) {
+      const logo=uploadedBrandLogo(input.logo as PromoLogo | undefined)
+      if (!profile || input.inn!==profile.inn || !brand || rawBrand.length>80 || !logo)
+        throw new Error('Проверьте компанию, название бренда и логотип.')
+      localStorage.setItem(key,JSON.stringify(logo))
+      return logo
+    }
+    if (!profile || !brand || rawBrand.length>80) return null
+    const current=localStorage.getItem(key)
+    if (current) return JSON.parse(current)
+    const drafts=Object.keys(localStorage).filter(key=>key.startsWith(prefix+'draft/'))
+      .map(key=>JSON.parse(localStorage.getItem(key)!) as SavedPartnerDraft & {inn?:string})
+      .filter(draft=>draft.inn===profile.inn)
+      .map(draft=>({promo:draft.data.promo,savedAt:draft.updatedAt}))
+    const receipts=allReceipts().filter(receipt=>receipt.profile.inn===profile.inn)
+      .map(receipt=>({promo:receipt.promo,savedAt:receipt.submittedAt}))
+    for (const {promo} of [...drafts,...receipts].sort((a,b)=>b.savedAt-a.savedAt)) {
+      if (normalizeBrandName(promo.brandName)!==brand) continue
+      const logo=uploadedBrandLogo(promo.logo)
+      if (logo) return logo
+    }
+    return null
+  }
   if(path==='/drafts'){
     return Object.keys(localStorage).filter(k=>k.startsWith(prefix+'draft/')).map(k=>JSON.parse(localStorage.getItem(k)!))
       .filter(d=>!d.inn || d.inn===profile?.inn).sort((a,b)=>b.updatedAt-a.updatedAt).map(d=>({id:d.id,step:d.data.step,code:d.data.promo.code,title:d.data.promo.cond,updatedAt:d.updatedAt}))
@@ -235,6 +262,12 @@ export function mockPartnerRequest(path:string, body?:object):unknown {
       if(!draft||draft.version!==draftVersion||draft.inn&&draft.inn!==profile?.inn||draft.data.contractInput?.inn!==company.inn||demoContract(draftId))
         throw new Error('Черновик изменился. Откройте сохранённую версию и подтвердите ИНН.')
       localStorage.setItem(key,JSON.stringify({...draft,inn:company.inn}))
+    }
+    if(draftId===undefined && !profile) {
+      for (const key of Object.keys(localStorage).filter(key=>key.startsWith(prefix+'draft/'))) {
+        const draft=JSON.parse(localStorage.getItem(key)!)
+        if (!draft.inn) localStorage.setItem(key,JSON.stringify({...draft,inn:company.inn}))
+      }
     }
     localStorage.setItem(prefix+'company',JSON.stringify(company))
     return {...session,profile:company}

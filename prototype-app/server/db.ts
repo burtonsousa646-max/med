@@ -50,6 +50,11 @@ db.exec(`
     inn text, data text not null, version integer not null, updated_at integer not null
   );
   create index if not exists partner_draft_owner on partner_campaign_drafts(email, updated_at desc);
+  create table if not exists partner_brand_logos (
+    email text not null references mvp_accounts(email) on delete cascade,
+    inn text not null, brand text not null, logo text not null,
+    primary key (email,inn,brand)
+  );
   create table if not exists campaign_contracts (
     id text primary key, email text not null references mvp_accounts(email), inn text not null, company text not null,
     created_at integer not null, signed_at integer, submission_id text unique references v4_submissions(id),

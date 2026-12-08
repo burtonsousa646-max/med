@@ -157,7 +157,7 @@ paths:
               type: object
               required: [input]
               properties:
-                input: { type: string, description: 'JSON с полями category, title, description (до 2000 символов) и variant' }
+                input: { type: string, description: 'JSON с полями category, title и variant, необязательными description (до 2000 символов) и placement (mobile-promo)' }
       responses:
         '200':
           description: Изображение для карточки оффера
@@ -236,6 +236,50 @@ paths:
                       brandName: { type: string, maxLength: 80 }
                       activity: { type: string, maxLength: 100 }
         default: { $ref: '#/components/responses/Error' }
+  /mvp/brand-logo:
+    get:
+      operationId: getPartnerBrandLogo
+      summary: Найти сохранённый логотип бренда для выбранной компании
+      security: [{ mvpSession: [] }]
+      parameters:
+        - { name: brand, in: query, required: true, schema: { type: string, maxLength: 80 } }
+      responses:
+        '200':
+          description: Логотип бренда или null, если подходящего логотипа нет либо запрос не содержит допустимого названия.
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: '#/components/schemas/MvpBrandLogo'
+                  - { type: 'null' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: savePartnerBrandLogo
+      summary: Сохранить логотип бренда для выбранной компании
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inn, brand, logo]
+              properties:
+                inn: { type: string, pattern: '^(\d{10}|\d{12})$' }
+                brand: { type: string, maxLength: 80 }
+                logo: { $ref: '#/components/schemas/MvpBrandLogo' }
+      responses:
+        '200':
+          description: Сохранённый логотип
+          content: { application/json: { schema: { $ref: '#/components/schemas/MvpBrandLogo' } } }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
   /mvp/dashboard:
     get:
       operationId: getPartnerDashboardOverview
@@ -899,11 +943,11 @@ paths:
               type: object
               required: [input]
               properties:
-                input: { type: string, description: 'JSON: category (3–100 символов), title (5–90 символов), variant (целое 0–999999)' }
+                input: { type: string, description: 'JSON с полями category (3–100 символов), title (5–90 символов) и variant (целое 0–999999), необязательными description (до 2000 символов) и placement (mobile-promo)' }
                 image: { type: string, format: binary, description: Необязательное исходное фото в PNG до 5 МБ }
       responses:
         '200':
-          description: Новый PNG с прозрачным фоном
+          description: Новый PNG. BeePartners создаёт квадрат с градиентом для mobile-promo и изображение на прозрачном фоне без placement.
           headers:
             X-Offer-Image-Source:
               schema: { type: string, enum: [demo, api] }
@@ -1506,6 +1550,7 @@ components:
         audienceReviewed: { type: boolean }
         sourceReady: { type: boolean }
         creativeSource: { type: string, maxLength: 2000, description: Исходный текст о предложении для подготовки изображения }
+        brandLogoToSave: { type: boolean, description: Сохранить выбранный логотип бренда после подтверждения ИНН }
         imported:
           type: object
           required: [website, values]
@@ -1547,6 +1592,12 @@ components:
         hasDrafts: { type: boolean }
         role: { type: string, enum: [staff, admin] }
         profile: { anyOf: [{ $ref: '#/components/schemas/MvpProfile' }, { type: 'null' }] }
+    MvpBrandLogo:
+      type: object
+      required: [name, src]
+      properties:
+        name: { type: string, maxLength: 255 }
+        src: { type: string, maxLength: 80000 }
     MvpPromo:
       type: object
       required: [code, off, cond, site, till, design, addresses, online, mode, area]
@@ -1577,6 +1628,9 @@ components:
         income: { type: string, enum: [любой, средний, выше среднего] }
         moment: { type: string, enum: [любые, недавно переехали, день зарплаты] }
         wishes: { type: string, maxLength: 400 }
+        creativeFormat: { type: string, enum: [mobile-promo], description: Готовый мобильный креатив для витрины }
+        creativeLogo: { type: boolean, description: Показывать логотип поверх мобильного изображения }
+        brandLogoOmitted: { type: boolean, description: Партнёр убрал предложенный логотип бренда }
         logo:
           type: object
           required: [name, src]
@@ -1591,6 +1645,7 @@ components:
             name: { type: string, maxLength: 255 }
             src: { type: string, maxLength: 550000, description: Сжатое изображение PNG или WebP в формате data URL }
             variant: { type: integer, minimum: 0, maximum: 999999, description: Номер сгенерированного варианта }
+            mobileCreative: { type: boolean, description: Изображение для мобильного креатива }
     OfferAiPatch:
       type: object
       additionalProperties: false
@@ -1886,6 +1941,7 @@ components:
           items: { $ref: '#/components/schemas/OfferLocationPoint' }
         website: { type: string }
         image: { type: string }
+        creativeFormat: { type: string, enum: [mobile-promo], description: Готовый мобильный креатив для витрины }
         logo: { type: string }
         catalog:
           type: object

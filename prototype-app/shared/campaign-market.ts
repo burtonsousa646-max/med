@@ -12,7 +12,7 @@ export function promoOffer(p: Promo): OfferDraft {
 export function campaignMarketCard(input:{
   id:string; name:string; category:string; website:string; online:boolean; addresses:string[]; offer:OfferDraft;
   locationPoints?: OfferLocationPoint[];
-  partner?:Pick<Promo,'brandName'|'activity'|'design'>; image:string; logo:string; erid:string;
+  partner?:Pick<Promo,'brandName'|'activity'|'design'|'creativeFormat'>; image:string; logo:string; erid:string;
 }): MarketOffer {
   const {id,name,category,online,partner,logo,erid}=input
   const {title,promo,discount,until,tone,background,gift,zoom,layout}=input.offer
@@ -22,6 +22,7 @@ export function campaignMarketCard(input:{
   const addresses=online ? [] : input.addresses.filter(Boolean)
   const locationPoints=matchingOfferLocationPoints(addresses,input.locationPoints)
   return {id,name,category,group:theme.title?theme.cat:'other',offer:{title,promo,discount,until,tone,background,gift,zoom,layout},
+    ...(input.image && partner?.creativeFormat==='mobile-promo' && {creativeFormat:partner.creativeFormat}),
     ...(brand && {catalog:{brand}}), ...(partner?.activity && {description:partner.activity}),
     online,addresses,...(locationPoints.length && {locationPoints}),website:normalizeBusinessWebsite(input.website),
     image:input.image || (design?'/img/offer-variants/'+design.file:''),logo,erid}

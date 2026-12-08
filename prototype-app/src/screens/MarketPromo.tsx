@@ -6,6 +6,7 @@ import { catalogFields } from '../../shared/market-catalog'
 import { marketOfferPath, type MarketOffer } from '../../shared/market'
 import { promoDay } from '../../shared/mvp-promo'
 import { marketValidity, priceText, summaryFor } from './BenefitCard'
+import { MobilePromoCreative } from './CreativePlacementPreview'
 import { useOfferExposure } from './OfferExposure'
 import './market-promo.css'
 
@@ -22,7 +23,7 @@ function hasPartnerUrl(value: string) {
 }
 
 function artworkMatchesOffer(offer: MarketOffer) {
-  if (!offer.source) return offer.offer.layout!=='artwork'
+  if (!offer.source) return offer.creativeFormat==='mobile-promo' || offer.offer.layout!=='artwork'
   const original = importedById.get(offer.id)
   if (!original?.source || original.image!==offer.image || original.offer.until!==offer.offer.until
       || original.source.url!==offer.source.url || original.source.validity!==offer.source.validity) return false
@@ -54,7 +55,8 @@ function MarketPromoSlide({offer,active,onNavigate}:{offer:MarketOffer;active:bo
   const artId = Number(offer.id.split('-').at(-1))
   const image = marketArtworkUrl(offer)
   const linkId = 'market-promo-'+offer.id
-  return <article ref={exposure.ref} className="market-promo__slide"
+  const mobileCreative = offer.creativeFormat==='mobile-promo'
+  return <article ref={exposure.ref} className="market-promo__slide" data-mobile-creative={mobileCreative || undefined}
     data-promo-art={offer.source && featuredArt.has(artId) ? artId : undefined}>
     <Link id={linkId} className="market-promo__link" to={marketOfferPath(offer.id)+exposure.fragment}
       tabIndex={active ? undefined : -1} state={{fromCatalog:true}}
@@ -62,6 +64,7 @@ function MarketPromoSlide({offer,active,onNavigate}:{offer:MarketOffer;active:bo
         exposure.click()
         if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onNavigate(event.currentTarget)
       }} onAuxClick={event=>{if(event.button===1) exposure.click()}}>
+      {mobileCreative ? <MobilePromoCreative offer={offer}/> : <>
       <div className="market-promo__copy">
         <p className="market-promo__brand">подарки и акции · {brand}</p>
         <h2 className="market-promo__title">{priceText(benefit)}</h2>
@@ -74,6 +77,7 @@ function MarketPromoSlide({offer,active,onNavigate}:{offer:MarketOffer;active:bo
         <img className={image !== offer.image ? 'market-promo__image market-hd-art' : 'market-promo__image'}
           src={image} alt="" draggable={false}/>
       </div>
+      </>}
     </Link>
   </article>
 }

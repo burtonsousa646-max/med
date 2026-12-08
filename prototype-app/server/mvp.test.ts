@@ -103,6 +103,79 @@ test('independent account drafts, optimistic updates, company scoping and atomic
   assert.deepEqual((await (await api.request('/drafts',{headers:{cookie}})).json()).map((r:{id:string})=>r.id),[extra])
 })
 
+test('uploaded brand logos are found only for the exact brand and active account and company', async t => {
+  const email='brand-owner@example.test', owner=await login(email), other=await login('brand-other@example.test')
+  const endpoint=(brand:string)=>'/brand-logo?brand='+encodeURIComponent(brand)
+  const read=async (brand:string,cookie=owner)=>{
+    const res=await api.request(endpoint(brand),{headers:{cookie}})
+    assert.equal(res.status,200)
+    assert.match(res.headers.get('Cache-Control')!,/private.*no-store/)
+    return res.json()
+  }
+  const savedLogo={name:'сохранённый.png',src:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yFYcAAAAASUVORK5CYII='}
+  const draftLogo={...savedLogo,name:'новый.png'}
+  const autoLogo={...savedLogo,name:'с сайта.png',website:'https://shop.example.test'}
+  const brand='Мой Бренд'
+  assert.equal((await api.request(endpoint(brand))).status,401)
+  assert.equal(await read(brand),null)
+  assert.equal((await api.request('/company',post(profile,owner))).status,200)
+  assert.equal((await api.request('/company',post(profile,other))).status,200)
+
+  const submit=async (logo:Promo['logo'])=>{
+    const key=signedContract(email)
+    const res=await api.request('/campaigns',post({inn:profile.inn,key,promo:{...promo,brandName:brand,logo}},owner))
+    assert.equal(res.status,201)
+    const {id}=await res.json()
+    t.after(()=>{
+      db.prepare('delete from campaign_contracts where id=?').run(key)
+      db.prepare('delete from v4_submissions where id=?').run(id)
+    })
+  }
+  await submit(autoLogo)
+  assert.equal(await read(brand),null)
+  await submit(savedLogo)
+  assert.deepEqual(await read('  МОЙ   БРЕНД  '),savedLogo)
+
+  const saveDraft=async (brandName:string,logo:Promo['logo'])=>{
+    const id=randomUUID()
+    const data={promo:{...promo,brandName,logo},step:1,adReviewed:false,audienceReviewed:false,sourceReady:true}
+    const res=await api.request('/drafts/'+id,post({version:0,data},owner))
+    assert.equal(res.status,200)
+    db.prepare('update partner_campaign_drafts set updated_at=updated_at+1000 where id=?').run(id)
+    t.after(()=>{ db.prepare('delete from partner_campaign_drafts where id=?').run(id) })
+    return {id,data}
+  }
+  const oldDraft=await saveDraft(brand,draftLogo)
+  await saveDraft(brand,autoLogo)
+  await saveDraft('Мой Бренд Плюс',{...draftLogo,name:'плюс.png'})
+  assert.deepEqual(await read(brand),draftLogo)
+  assert.equal(await read('Бренд'),null)
+  assert.equal(await read(' '),null)
+  const setLogo=(logo:Promo['logo'],inn=profile.inn)=>api.request('/brand-logo',post({inn,brand:'  МОЙ   БРЕНД ',logo},owner))
+  t.after(()=>{
+    db.prepare('delete from partner_brand_logos where email=?').run(email)
+  })
+  assert.equal((await setLogo(autoLogo)).status,422)
+  assert.equal((await setLogo(draftLogo,'0000000018')).status,422)
+  assert.equal((await setLogo(draftLogo)).status,200)
+  const replacement={...savedLogo,name:'замена.png'}
+  await saveDraft(brand,replacement)
+  for (let retry=0;retry<2;retry++) {
+    const saved=await setLogo(replacement)
+    assert.equal(saved.status,200)
+    assert.deepEqual(await saved.json(),replacement)
+  }
+  const stale=await api.request('/drafts/'+oldDraft.id,post({version:1,data:{...oldDraft.data,step:2}},owner))
+  assert.equal(stale.status,200)
+  assert.deepEqual(await read(brand),replacement)
+  assert.equal(await read(brand,other),null)
+  assert.equal((await api.request('/company',post({...profile,inn:'0000000018'},owner))).status,200)
+  assert.equal(await read(brand),null)
+  assert.equal((await setLogo(draftLogo)).status,422)
+  assert.equal((await api.request('/company',post(profile,owner))).status,200)
+  assert.deepEqual(await read(brand),replacement)
+})
+
 test('a saved account INN cannot fill a new contract until the partner confirms the company for that draft', async()=>{
   const owner=await login('select-company@example.test'), other=await login('other-company@example.test')
   await api.request('/company',post(profile,owner))

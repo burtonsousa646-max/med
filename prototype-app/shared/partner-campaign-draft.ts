@@ -28,7 +28,7 @@ export type ContractInput = {
 export const importFields=['brandName','activity','cond','off','code'] as const
 type ImportValues=Partial<Pick<Promo,typeof importFields[number]>>
 export type ImportedSource={website:string; values:ImportValues}
-export type PartnerDraft = {contractInput?:ContractInput; imported?:ImportedSource; creativeSource?:string; promo:Promo; step:number; adReviewed:boolean; audienceReviewed:boolean; sourceReady:boolean}
+export type PartnerDraft = {brandLogoToSave?:boolean; contractInput?:ContractInput; imported?:ImportedSource; creativeSource?:string; promo:Promo; step:number; adReviewed:boolean; audienceReviewed:boolean; sourceReady:boolean}
 export type SavedPartnerDraft = {data:PartnerDraft; version:number; updatedAt:number}
 export type DraftSummary = {id:string; code:string; title:string; step:number; updatedAt:number}
 
@@ -36,6 +36,7 @@ export function validPartnerDraft(data:Partial<PartnerDraft> | null):data is Par
   const p=data?.promo
   if (!p || typeof p!=='object' || ![1,2,3].includes(data.step!) ||
       [data.adReviewed,data.audienceReviewed,data.sourceReady].some(flag=>typeof flag!=='boolean')) return false
+  if(data.brandLogoToSave!==undefined && typeof data.brandLogoToSave!=='boolean')return false
   const contract=data.contractInput
   if(data.creativeSource!==undefined && (typeof data.creativeSource!=='string' || data.creativeSource.length>maxCreativeDescription))return false
   if(data.imported && (typeof data.imported.website!=='string' || data.imported.website.length>250 ||
@@ -64,6 +65,7 @@ export function validPartnerDraft(data:Partial<PartnerDraft> | null):data is Par
   return ['code','off','cond','site','till'].every(k=>typeof p[k as keyof Promo]==='string')
     && validPromoCompany(p)
     && validPromoLogo(p.logo)
+    && [p.creativeLogo,p.brandLogoOmitted,p.photo?.mobileCreative].every(v=>v===undefined || typeof v==='boolean')
     && (p.addresses === undefined || Array.isArray(p.addresses) && p.addresses.length<=10 && p.addresses.every(a=>typeof a==='string' && a.length<=200))
     && (p.online === undefined || typeof p.online === 'boolean')
     && validOfferLocationPoints(p.addresses,p.locationPoints,p.online)

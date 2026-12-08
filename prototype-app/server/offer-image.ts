@@ -12,6 +12,7 @@ const maxImage = 5 * 1024 * 1024
 const pngSignature = Buffer.from('89504e470d0a1a0a', 'hex')
 const publicRoot = new URL('../public/img/offer-variants/', import.meta.url)
 const prompt = readFileSync(new URL('../docs/offer-image-prompt.md', import.meta.url), 'utf8').split('\n---\n')[1].trim()
+const mobilePrompt = readFileSync(new URL('../shared/mobile-offer-creative.md', import.meta.url), 'utf8').trim()
 const directions = ['Новый ракурс и выразительный силуэт.', 'Другая предметная композиция, мягкий боковой свет.', 'Более лаконичная композиция, другой ракурс и материалы.']
 type Catalog = Record<string, { categories: string[]; files: string[] }>
 
@@ -72,10 +73,11 @@ type Config = {
 }
 
 async function providerImage(input: OfferImageInput, key: string, signal: AbortSignal, config: Config) {
+  const mobile = input.placement === 'mobile-promo'
   const response = await (config.request ?? beePartnersRequest)('images/generations', {
     model: 'qwen-image',
-    prompt: prompt + '\nНаправление: ' + directions[input.variant % directions.length]
-      + (input.description ? '\nВ узкой витрине квадрат кадрируется по центру до 16:9. Главный предмет должен целиком помещаться в центральные 54% высоты квадрата.' : '')
+    prompt: (mobile ? mobilePrompt : prompt) + '\nНаправление: ' + directions[input.variant % directions.length]
+      + (!mobile && input.description ? '\nВ узкой витрине квадрат кадрируется по центру до 16:9. Главный предмет должен целиком помещаться в центральные 54% высоты квадрата.' : '')
       + '\nДанные оффера: ' + JSON.stringify({ category: input.category, title: input.title, description: input.description }),
     size: '1328x1328',
   }, key, signal)

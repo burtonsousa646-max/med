@@ -12,7 +12,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import { innError, normalizeBusinessWebsite } from '../shared/campaign-business.ts'
 import { audienceGroups, emptyCampaignDraft, normalizeCampaignEmail } from '../shared/campaign-draft.ts'
-import { designs, submittedTargeting, validPromo, type MvpSession, type Profile, type Promo, type ReceiptSummary } from '../shared/mvp-promo.ts'
+import { designs, normalizeBrandName, uploadedBrandLogo, submittedTargeting, validPromo, type MvpSession, type Profile, type Promo, type PromoLogo, type ReceiptSummary } from '../shared/mvp-promo.ts'
 import { consumeCampaignCode, draftKeyPattern, issueEmailCode } from './campaign-email.ts'
 import { packImage, type IntakeData } from './campaign-intake.ts'
 import { matchingOfferLocationPoints } from '../shared/offer-location.ts'
@@ -35,6 +35,20 @@ const validText = (value: unknown, min: number, max: number): value is string =>
   typeof value === 'string' && value.trim().length >= min && value.length <= max && !/[\u0000-\u001f\u007f]/.test(value)
 const activeSession = db.prepare('select a.email, a.profile from mvp_sessions s join mvp_accounts a on a.email=s.email where token_hash=? and expires_at>?')
 const receipt = db.prepare('select s.data, s.submitted_at from campaign_owners r join v4_submissions s using(id) where r.email=? and r.id=?')
+
+const currentBrandLogo = db.prepare('select logo from partner_brand_logos where email=? and inn=? and brand=?')
+const historicalBrandLogos = db.prepare(`
+  select id, updated_at as saved_at, json_extract(data,'$.promo.brandName') as brand, json_extract(data,'$.promo.logo') as logo
+  from partner_campaign_drafts where email=? and inn=? and json_type(data,'$.promo.logo')='object'
+  union all
+  select s.id, s.submitted_at, json_extract(s.data,'$.mvp.brandName'),
+    json_object('name',json_extract(s.data,'$.logoImage.name'),'src','data:' ||
+      json_extract(s.data,'$.logoImage.type') || ';base64,' || json_extract(s.data,'$.logoImage.base64'))
+  from campaign_owners o join v4_submissions s using(id)
+  where o.email=? and json_extract(s.data,'$.business.inn')=? and json_type(s.data,'$.logoImage')='object'
+    and json_extract(s.data,'$.logoWebsite') is null
+  order by saved_at desc, id desc
+`)
 
 export function accountSession(token: string | undefined, now = Date.now()) {
   if (!token || !/^[\w-]{43}$/.test(token)) return undefined
@@ -118,6 +132,35 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
   app.route('/contracts',partnerContracts(sendDocument))
   app.route('/',siteSearch)
   app.route('/',campaignSite)
+  app.get('/brand-logo', c => {
+    const {email,profile}=c.var.session
+    const rawBrand=c.req.query('brand') ?? ''
+    const brand=normalizeBrandName(rawBrand)
+    if (!profile || !brand || rawBrand.length>80) return c.json(null)
+    const current=currentBrandLogo.get(email,profile.inn,brand)
+    if (current) return c.json(JSON.parse(String(current.logo)) as PromoLogo)
+    for (const row of historicalBrandLogos.iterate(email,profile.inn,email,profile.inn)) {
+      if (typeof row.brand !== 'string' || normalizeBrandName(row.brand) !== brand) continue
+      const logo=uploadedBrandLogo(JSON.parse(String(row.logo)) as PromoLogo)
+      if (logo) return c.json(logo)
+    }
+    return c.json(null)
+  })
+  app.post('/brand-logo',limit(100_000),async c => {
+    const {email,profile}=c.var.session
+    const body=await c.req.json().catch(()=>null)
+    const rawBrand=typeof body?.brand==='string' ? body.brand : ''
+    const brand=normalizeBrandName(rawBrand)
+    const logo=uploadedBrandLogo(body?.logo)
+    if (!profile || body?.inn!==profile.inn || !brand || rawBrand.length>80 || !logo)
+      return c.json({message:'Проверьте компанию, название бренда и логотип.'},422)
+    try { await readPhoto(logo) } catch { return c.json({message:'Проверьте формат логотипа.'},422) }
+    const saved=db.prepare(`insert into partner_brand_logos(email,inn,brand,logo)
+      select email,?,?,? from mvp_accounts where email=? and json_extract(profile,'$.inn')=?
+      on conflict(email,inn,brand) do update set logo=excluded.logo`).run(profile.inn,brand,JSON.stringify(logo),email,profile.inn)
+    if (!saved.changes) return c.json({message:'Компания изменилась. Обновите страницу.'},409)
+    return c.json(logo)
+  })
   app.get('/drafts', c => {
     const {email,profile}=c.var.session
     return c.json(db.prepare(`select id,json_extract(data,'$.promo.code') code,json_extract(data,'$.promo.cond') title,
@@ -244,12 +287,12 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
   app.get('/campaigns/:id', c => {
     const row = receipt.get(c.var.session.email, c.req.param('id')) as { data: string; submitted_at: number } | undefined
     if (!row) return c.json({ message: 'Кампания не найдена' }, 404)
-    const { mvp, mvpProfile, business, offerImage, logoImage, offer } = JSON.parse(row.data) as IntakeData
+    const { mvp, mvpProfile, business, offerImage, logoImage, logoWebsite, offer } = JSON.parse(row.data) as IntakeData
     const {status,publicId} = readPartnerCampaign(c.req.param('id'),offer.until)
     const id=c.req.param('id')
     return c.json({ id, marketCopy:campaignCardCopy(id,readReview(id).erid),contract:contractForSubmission(id,c.var.session.email),status,publicId, profile: mvpProfile ?? { inn: business.inn, company: business.name, addr: '' }, submittedAt: row.submitted_at,
       promo: { ...(mvp ?? {code:offer.promo, off:offer.discount, cond:offer.title, till:offer.until, site:business.website}), ...(offerImage && { photo: { name: offerImage.name, src: 'data:' + offerImage.type + ';base64,' + offerImage.base64 } }),
-        ...(logoImage && {logo:{name:logoImage.name,src:'data:'+logoImage.type+';base64,'+logoImage.base64}}) } })
+        ...(logoImage && {logo:{name:logoImage.name,src:'data:'+logoImage.type+';base64,'+logoImage.base64,...(logoWebsite && {website:logoWebsite})}}) } })
   })
   app.post('/campaigns', limit(730_000), async c => {
     const { email, profile } = c.var.session
@@ -262,7 +305,8 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
     try { [offerImage,logoImage] = await Promise.all([readPhoto(p.usePhoto===false?undefined:p.photo),readPhoto(p.logo)]) } catch { return c.json({ message: 'Проверьте формат фото и логотипа.' }, 422) }
     const target = submittedTargeting(p)
     const promo = { code: p.code, cond: p.cond.trim(), off: p.off, site: p.site.trim(), till: p.till, fee: p.fee, check: p.check, via: p.via, design: p.design,
-      ...(p.brandName?.trim() && {brandName:p.brandName.trim()}), ...(p.activity?.trim() && {activity:p.activity.trim()}), ...target }
+      ...(p.brandName?.trim() && {brandName:p.brandName.trim()}), ...(p.activity?.trim() && {activity:p.activity.trim()}),
+      ...(p.creativeFormat==='mobile-promo' && offerImage && {creativeFormat:'mobile-promo' as const}), ...target }
     const draft = emptyCampaignDraft()
     const audience = [target.area, target.gender, target.age, target.income, target.moment].map((v, i) => Math.max(0, audienceGroups[i].choices.indexOf(v ?? '')))
     const data: IntakeData = { ...draft, email, business: { ...draft.business, inn: profile.inn, name: profile.company, category:promo.activity || profile.category || '', website: promo.site },
@@ -295,6 +339,7 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
       const id = randomUUID()
       data.offerAccepted=!!contract.signed_at
       data.registryDetails = readPartnerRegistry(profile.inn, now)
+      if (p.logo?.website) data.logoWebsite=p.logo.website
       db.prepare('insert into v4_submissions(id,draft_id,digest,data,submitted_at,mail_next_at) values (?,?,?,?,?,?)').run(id,key,digest,JSON.stringify(data),now,now)
       db.prepare('insert into mvp_receipts values (?,?)').run(id,email)
       db.prepare('delete from partner_campaign_drafts where id=? and email=?').run(body.key,email)

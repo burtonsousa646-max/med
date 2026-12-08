@@ -6,9 +6,9 @@ import { matchingOfferLocationPoints, normalizeOfferAddress, validOfferLocationP
 
 export type Profile = { inn: string; company: string; addr: string; category?:string; website?: string }
 export type MvpSession = { hasDrafts?:boolean; role?: 'staff' | 'admin'; email: string; profile: Profile | null }
-export type PromoPhoto = { name: string; src: string; variant?: number }
+export type PromoPhoto = { name: string; src: string; variant?: number; mobileCreative?: boolean }
 export type PromoLogo = PromoPhoto & {website?:string}
-export type Promo = MvpTargeting & SiteCompany & { code: string; off: string; cond: string; site: string; till: string; fee?: string; check?: string; via?: string; design?: string; photo?: PromoPhoto; logo?:PromoLogo; usePhoto?: boolean }
+export type Promo = MvpTargeting & SiteCompany & { code: string; off: string; cond: string; site: string; till: string; fee?: string; check?: string; via?: string; design?: string; photo?: PromoPhoto; logo?:PromoLogo; usePhoto?: boolean; creativeLogo?:boolean; brandLogoOmitted?:boolean; creativeFormat?:'mobile-promo' }
 export type PartnerCampaignStatus = import('../src/api.gen.ts').components['schemas']['PartnerCampaignStatus']
 export type Receipt = { marketCopy?:import('./market.ts').MarketCardCopy; contract?:import('./campaign-contract.ts').ContractRecord|null; status: PartnerCampaignStatus; publicId: string | null; id: string; profile: Profile; promo: Promo; submittedAt: number }
 export type ReceiptSummary = { status: PartnerCampaignStatus; id: string; code: string; company: string; submittedAt: number }
@@ -88,6 +88,7 @@ export function validPromo(value: unknown): value is Promo {
   return [p.code, p.off, p.cond, p.site, p.till].every(v => typeof v === 'string')
     && validPromoCompany(p)
     && validPromoLogo(p.logo)
+    && (p.creativeFormat===undefined || p.creativeFormat==='mobile-promo')
     && (p.via === undefined || VIA.includes(p.via)) && (p.design === 'plain' || designs.some(d => d.file === p.design))
     && typeof p.online === 'boolean' && ['auto', 'manual'].includes(p.mode ?? '')
     && Array.isArray(p.addresses) && p.addresses.length <= 10 && p.addresses.every(a => typeof a === 'string' && a.length <= 200)
@@ -102,6 +103,15 @@ export function validPromo(value: unknown): value is Promo {
 export function validPromoCompany(p: SiteCompany) {
   return (p.brandName === undefined || typeof p.brandName === 'string' && p.brandName.length <= 80)
     && (p.activity === undefined || typeof p.activity === 'string' && p.activity.length <= 100)
+}
+
+export function normalizeBrandName(value: string | undefined) {
+  return value?.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase() ?? ''
+}
+
+export function uploadedBrandLogo(logo: PromoLogo | undefined): PromoLogo | null {
+  if (!logo || !validPromoLogo(logo) || logo.website || ['Логотип с сайта', 'Иконка сайта'].includes(logo.name)) return null
+  return {name:logo.name,src:logo.src}
 }
 
 export function validPromoLogo(logo:PromoLogo|undefined) {

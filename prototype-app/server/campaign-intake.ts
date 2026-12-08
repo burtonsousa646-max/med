@@ -9,7 +9,7 @@ import { parsePartnerDetails, type RegistryDetails } from '../shared/partner-det
 import { readPartnerRegistry } from './partner-registry.ts'
 
 type ImageData = { name: string; type: string; base64: string }
-export type IntakeData = Omit<CampaignDraft, 'offerImage' | 'logoImage'> & { offerImage: ImageData | null; logoImage: ImageData | null; registryDetails?: RegistryDetails | null; mvp?: import('../shared/mvp-promo.ts').Promo; mvpProfile?: import('../shared/mvp-promo.ts').Profile }
+export type IntakeData = Omit<CampaignDraft, 'offerImage' | 'logoImage'> & { offerImage: ImageData | null; logoImage: ImageData | null; logoWebsite?: string; registryDetails?: RegistryDetails | null; mvp?: import('../shared/mvp-promo.ts').Promo; mvpProfile?: import('../shared/mvp-promo.ts').Profile }
 
 const limit = bodyLimit({
   maxSize: 11 * 1024 * 1024,

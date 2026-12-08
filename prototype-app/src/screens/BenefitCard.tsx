@@ -7,6 +7,7 @@ import { useOfferExposure } from './OfferExposure'
 import { Link } from 'react-router'
 import { SubscriberBadge } from '../ui'
 import './benefit-card.css'
+import './creative-placement-preview.css'
 
 type Summary = {brand:string; benefit:string; condition:string}
 const dateFormat = new Intl.DateTimeFormat('ru-RU', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'})
@@ -62,7 +63,8 @@ export function BenefitCard({offer,onNavigate,onPreview,grouped=false,placement=
   const age = offerAge(condition)
   const shortCondition = condition.replace(/(?:^|,\s*|\s*·\s*|\s*\(\s*|\s+)(?:0|6|12|16|18)\+\)?[.!]?\s*$/u, '').trim()
   return <article ref={exposure.ref} className={'catalog-offer near-card' + (offer.source ? ' market-source' : '')}>
-    {offer.image ? <div className="catalog-offer__art" data-layout={offer.offer.layout} data-hd={image !== offer.image || undefined}
+    {offer.image ? <div className="catalog-offer__art" data-layout={offer.offer.layout} data-mobile-creative={offer.creativeFormat==='mobile-promo' || undefined}
+      data-hd={image !== offer.image || undefined}
       style={offer.source && /^\/img\/beeline-benefits\/[\w.-]+\.(?:png|jpg)(?:\?v=[\w-]+)?$/.test(image) ? {borderImageSource:'url("'+image+'")'} : undefined}>
       <img className={image !== offer.image ? 'market-hd-art' : undefined} src={image} alt="" loading="lazy"/>
     </div> : <div className="catalog-offer__placeholder" aria-hidden="true"><Ticket size={32}/></div>}

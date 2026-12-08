@@ -1,3 +1,4 @@
+import { CreativePlacementArt } from './CreativePlacementPreview'
 import { createElement, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
@@ -84,7 +85,9 @@ function OfferContent({offer,selectedAddress}:{offer:MarketOffer;selectedAddress
   }
   return <article className="market-page__content">
     <header className="market-page__hero">
-      {artwork !== offer.image ? <div className="market-page__art market-page__art-frame">
+      {offer.creativeFormat==='mobile-promo' && artwork
+        ? <CreativePlacementArt className="market-page__art market-page__art--mobile-creative" image={artwork}/>
+        : artwork !== offer.image ? <div className="market-page__art market-page__art-frame">
         <img className="market-hd-art" src={artwork} alt=""/>
       </div> : artwork ? <img className="market-page__art" src={artwork} alt="" data-creative={!!source || offer.offer.layout==='artwork'}/>
         : <div className="market-page__art market-page__art--empty" aria-hidden="true"><Ticket size={52} strokeWidth={1.4}/></div>}

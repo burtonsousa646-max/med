@@ -29,7 +29,7 @@ async function check() {
 
   if (process.argv.includes('--image')) {
     const form = new FormData()
-    form.set('input', JSON.stringify({ category: 'Кофейня', title: 'Завтраки в кофейне', variant: 0 }))
+    form.set('input', JSON.stringify({ category: 'Кофейня', title: 'Завтраки в кофейне', description: 'Капучино и круассан', placement: 'mobile-promo', variant: 0 }))
     const image = await offerImage.request('/offer-image', { method: 'POST', body: form })
     if (!image.ok || image.headers.get('X-Offer-Image-Source') !== 'api') throw new Error('Генерация изображения не подтверждена, HTTP ' + image.status)
     console.log('Изображение BeePartners прошло проверку PNG.')

@@ -27,6 +27,13 @@ db.exec(`
   create index if not exists v4_submissions_recent on v4_submissions (submitted_at);
   create index if not exists v4_submissions_partner_print on v4_submissions (lower(json_extract(data, '$.email')), json_extract(data, '$.business.inn'), submitted_at desc, id desc);
   create index if not exists v4_submissions_pending on v4_submissions (mail_next_at) where mail_sent_at is null;
+  create table if not exists v6_special_project_requests (
+    id text primary key, company text not null, email text not null, brief text not null,
+    consent_at integer not null, mail_next_at integer not null, mail_attempts integer not null default 0,
+    mail_sent_at integer
+  );
+  create index if not exists v6_special_projects_recent on v6_special_project_requests (consent_at);
+  create index if not exists v6_special_projects_pending on v6_special_project_requests (mail_next_at) where mail_sent_at is null;
   create table if not exists mvp_accounts (email text primary key, profile text);
   create table if not exists partner_authorizations (
     email text primary key references mvp_accounts(email) on delete cascade, authorized_at integer not null

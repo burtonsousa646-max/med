@@ -41,6 +41,7 @@ export type Goal = typeof goals[number]
 
 export const pages = {
   '/': ['mvp_landing_view', platformName],
+  '/v6': ['mvp_landing_view', platformName],
   '/app/': ['mvp_login_view', 'Вход'],
   '/app/company': ['mvp_company_view', 'Компания партнёра'],
   '/app/statistics': ['mvp_statistics_view', 'Статистика партнёра'],

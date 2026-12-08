@@ -1,0 +1,73 @@
+@font-face {
+  font-family: "BeelineSans Cabinet";
+  src: url("../../../design-system/fonts/beelinesans-cabinet-regular.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "BeelineSans Cabinet";
+  src: url("../../../design-system/fonts/beelinesans-cabinet-medium.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+}
+
+.iris-offer-card {
+  --card-media-width: 104px;
+  position: relative;
+  display: grid;
+  grid-template-columns: min(40%, var(--card-media-width)) minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  min-width: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 28px;
+  background: #fff;
+  color: #28303f;
+  font-family: "BeelineSans Cabinet", Arial, sans-serif;
+  overflow-wrap: anywhere;
+  transform: none;
+}
+.iris-offer-card__art, .iris-offer-card__placeholder {
+  position: relative;
+  align-self: stretch;
+  min-height: var(--card-media-width);
+  width: 100%;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #f0f3f5;
+}
+.iris-offer-card__art img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.iris-offer-card__art[data-layout="artwork"] img { object-fit: contain; }
+.iris-offer-card__art[data-source]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-image-source: inherit;
+  border-image-slice: 1;
+  /* Цвета левых углов заполняют поля над и под цельным креативом. */
+  border-image-width: 50% 0 50% 100%;
+}
+.iris-offer-card__placeholder { display: grid; place-items: center; color: #677183; }
+.iris-offer-card__copy {
+  align-self: stretch; min-width: 0; display: flex; flex-direction: column; justify-content: space-between;
+  padding: 10px 8px 6px 0; gap: 5px;
+}
+.iris-offer-card__main { display: grid; gap: 2px; min-width: 0; }
+.iris-offer-card .iris-offer-card__benefit, .iris-offer-card__main p {
+  margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font: 400 16px/19px "BeelineSans Cabinet", Arial, sans-serif;
+}
+.iris-offer-card .iris-offer-card__benefit { color: #28303f; }
+.iris-offer-card__main p { color: #53647b; }
+.iris-offer-card__foot { display: flex; align-items: center; gap: 6px; min-width: 0; color: #526074; font: 400 12px/16px "BeelineSans Cabinet", Arial, sans-serif; }
+.iris-offer-card__brand { display: inline-flex; min-width: 0; align-items: center; gap: 5px; }
+.iris-offer-card__brand span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.iris-offer-card__brand img { flex:none; width: 16px; height: 16px; border-radius: 5px; object-fit: contain; }
+.iris-offer-card__age { flex: none; }
+.iris-offer-card__disclosure {
+  margin-left: auto; flex: none; color: inherit; display: inline-flex; align-items: center; gap: 3px; min-height: 28px;
+  padding: 2px 3px; border: 0; border-radius: 8px; background: transparent; font: inherit;
+}

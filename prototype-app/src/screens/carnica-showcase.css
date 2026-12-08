@@ -1,0 +1,124 @@
+.carnica-showcase {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  padding-top: clamp(32px, 3.8vw, 64px);
+  border-radius: var(--radius-800);
+  background: #fff;
+  color: var(--cv6-ink);
+  text-align: center;
+  scroll-margin-top: 16px;
+}
+.carnica-showcase__intro { padding-inline: 16px; }
+.carnica-showcase__intro h2 {
+  max-width: 24ch;
+  margin: 0 auto;
+  font-size: var(--cv6-type-section);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--cv6-leading-section);
+  letter-spacing: var(--cv6-heading-tracking);
+  text-wrap: balance;
+}
+.carnica-showcase__intro p {
+  max-width: 56ch;
+  margin: 14px auto 0;
+  color: var(--cv6-muted);
+  font-size: clamp(15px, 1.28vw, 20px);
+  line-height: 1.4;
+  text-wrap: balance;
+}
+.carnica-showcase__controls {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: min(432px, calc(100% - 24px));
+  margin: clamp(16px, 1.8vw, 26px) auto 0;
+  padding: 4px;
+  border-radius: 32px;
+  background: #f0f2f4;
+}
+.carnica-showcase__controls::before {
+  content: '';
+  position: absolute;
+  inset: 4px auto 4px 4px;
+  width: calc((100% - 8px) / 3);
+  border-radius: 27px;
+  background: var(--cv6-yellow);
+  transform: translateX(calc(var(--selected) * 100%));
+  transition: transform 360ms cubic-bezier(.22,.75,.22,1);
+}
+.carnica-showcase__controls button {
+  position: relative;
+  min-height: 44px;
+  padding: 5px;
+  border: 0;
+  border-radius: 26px;
+  background: transparent;
+  color: var(--cv6-ink);
+  font: 500 clamp(13px, 1.18vw, 17px)/1.15 var(--font-primary);
+  cursor: pointer;
+}
+.carnica-showcase__controls button:hover:not([aria-pressed='true']) { background: rgb(21 34 52 / 5%); }
+.carnica-showcase__controls button:active { transform: scale(.96); }
+.carnica-showcase__film {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 2.45;
+  margin: clamp(15px, 1.8vw, 25px) 0 0;
+  isolation: isolate;
+  background: #fff;
+}
+.carnica-showcase__film > video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.carnica-showcase__film-toggle {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.carnica-showcase__film-toggle span {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  padding: 7px 12px;
+  border-radius: 16px;
+  background: #fff;
+  color: var(--cv6-ink);
+  opacity: 0;
+}
+.carnica-showcase__film-toggle:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.carnica-showcase__film-toggle:focus-visible span { opacity: 1; }
+.carnica-showcase__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 30px;
+  padding: clamp(20px, 2.4vw, 36px) clamp(20px, 3.5vw, 56px);
+  background: #fff;
+  text-align: left;
+}
+.carnica-showcase__caption { animation: iris-offer-in 260ms ease-out; }
+.carnica-showcase__caption h3 { margin: 0; font-size: var(--cv6-type-card); font-weight: 500; line-height: 1.1; letter-spacing: -.035em; }
+.carnica-showcase__caption p { margin: 5px 0 0; max-width: 58ch; font-size: clamp(14px, 1.16vw, 18px); line-height: 1.35; color: var(--cv6-muted); }
+.carnica-showcase__footer > a { flex: none; }
+@media (max-width: 700px) {
+  .carnica-showcase { border-radius: var(--radius-600); }
+  .carnica-showcase__intro p { max-width: 45ch; margin-top: 10px; font-size: 15px; }
+  .carnica-showcase__controls button { font-size: 12px; }
+  .carnica-showcase__film { aspect-ratio: .86; margin-top: 16px; }
+  .carnica-showcase__footer { flex-direction: column; align-items: stretch; gap: 13px; }
+  .carnica-showcase__caption { min-height: 4.9em; }
+  .carnica-showcase__footer > a { align-self: flex-start; }
+}
+/* На планшете сохраняем читаемый размер активного устройства. */
+@media (max-width: 1100px) {
+  .carnica-showcase__film { height: min(109vw, 430px); aspect-ratio: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .carnica-showcase__controls::before { transition: none; }
+  .carnica-showcase__caption { animation: none; }
+}

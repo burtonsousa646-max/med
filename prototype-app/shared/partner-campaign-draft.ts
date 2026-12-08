@@ -4,7 +4,13 @@ import { maxCreativeDescription } from './offer-image.ts'
 
 export const setupSteps = ['Оффер', 'Аудитория', 'Договор'] as const
 export const contractMailbox = 'beepartners@beeline.ru'
-export const placementTerms = 'Размещение — 1 000 ₽ до 1 марта 2027 года.'
+export const placementPromo = {
+  price: '1 000 ₽',
+  endDate: '2027-03-01',
+  endLabel: '1 марта 2027 года',
+  lastDayLabel: '28 февраля 2027 года',
+} as const
+export const placementTerms = `Размещение — ${placementPromo.price} до ${placementPromo.endLabel}.`
 export type ContractInput = {
   method?:'inn'|'file'|'manual'
   editing?:boolean

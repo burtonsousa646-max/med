@@ -71,13 +71,13 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   page.on('console',message => { if(message.text().startsWith('[metrika] ')) events.push(JSON.parse(message.text().slice(10))) })
   page.on('pageerror',error=>errors.push(error.message))
   page.setDefaultTimeout(9000)
-  for (const route of ['/v4','/v5','/']) {
+  for (const [route, audience] of [['/v4', '.v4-audience-map'], ['/v5', '#audience.v5-audience'], ['/', '#audience.cv6-audience']]) {
     await page.goto(base+route)
-    await page.locator(route==='/v4'?'.v4-audience-map':'#audience.v5-audience').waitFor({state:'attached'})
-    assert.equal(await page.locator('#audience.v5-audience').count(),route==='/v4'?0:1,route)
+    await page.locator(audience).waitFor({state:'attached'})
+    assert.equal(await page.locator('#audience.v5-audience').count(),route==='/v5'?1:0,route)
     assert.equal(new URL(page.url()).pathname,route)
   }
-  await page.getByRole('link',{name:'запустить сейчас',exact:true}).first().click()
+  await page.getByRole('link',{name:'Запустить рекламу',exact:true}).first().click()
   await page.waitForURL(base+'/app/?start=campaign')
   async function signIn() {
     await page.getByLabel('рабочая почта').fill(email)
@@ -1207,7 +1207,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const landingPage=await browser.newPage({viewport:{width:1180,height:850},reducedMotion:'reduce'})
   const landingRequests=[]
   landingPage.on('request',request=>{if(request.url().includes('/api/market/'))landingRequests.push(request.url())})
-  await landingPage.goto(base+'/')
+  await landingPage.goto(base+'/v5')
   const example=landingPage.getByLabel('Пример кампании кофейни Зерно')
   await example.scrollIntoViewIfNeeded()
   await example.getByText('пример вашей будущей кампании').waitFor()

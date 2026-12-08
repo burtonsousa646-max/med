@@ -18,6 +18,7 @@ import { offerCutout } from './offer-cutout.ts'
 import { offerImage } from './offer-image.ts'
 import { sendCampaignCode, sendV4StaffCode, startCampaignMail } from './campaign-mail.ts'
 import { createCampaignEmail } from './campaign-email.ts'
+import { specialProjectRequests } from './special-project-requests.ts'
 import { CO, DEFAULT_TERMS, DISPUTE_DAYS, KIND, OFFER_TYPES, SLOTS, catalog, clickCampaign, deal, launched, newClickId, payAmount, payout, spent, stats, trackingUrl, view, type CampaignRow, type OfferType } from './domain.ts'
 
 import { createV4Staff } from './v4-staff.ts'
@@ -34,6 +35,7 @@ app.get('/health', c => {
 })
 app.route('/market', market)
 app.route('/mvp', createMvp(sendCampaignCode))
+app.route('/v6', specialProjectRequests)
 // The public deployment only serves the email-authenticated cabinet and the published catalogue.
 app.use('/v4/staff/*', async (c,next) => {
   if (process.env.PARTNERS_ONLY === 'true' && ['/api/v4/staff/code','/api/v4/staff/verify'].includes(c.req.path)) return c.notFound()

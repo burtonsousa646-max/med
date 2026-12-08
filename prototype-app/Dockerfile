@@ -1,21 +1,24 @@
 # syntax=docker/dockerfile:1
 # Build context is MED/, because the frontend imports ../design-system.
-FROM node:22-bookworm-slim AS dependencies
-WORKDIR /app/prototype-app
-COPY prototype-app/package.json prototype-app/package-lock.json prototype-app/.npmrc ./
-RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+FROM node:22-bookworm-slim AS workspace
+RUN npm install --global @pnpm/exe@12.16.1
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY prototype-app/package.json ./prototype-app/
+COPY web/packages/design-system/*.tgz ./web/packages/design-system/
 
-FROM dependencies AS build
+FROM workspace AS build
+RUN --mount=type=cache,target=/pnpm/store pnpm --filter ad-platform-prototype install --frozen-lockfile --store-dir /pnpm/store
+WORKDIR /app/prototype-app
 COPY design-system /app/design-system
 COPY prototype-app/ ./
 ARG VITE_METRIKA_ID=
 ENV VITE_METRIKA_ID=$VITE_METRIKA_ID
-RUN npm test && npm run build
+RUN pnpm test && pnpm build
 
-FROM node:22-bookworm-slim AS api-dependencies
+FROM workspace AS api-dependencies
+RUN --mount=type=cache,target=/pnpm/store pnpm --filter ad-platform-prototype install --prod --frozen-lockfile --store-dir /pnpm/store
 WORKDIR /app/prototype-app
-COPY prototype-app/package.json prototype-app/package-lock.json prototype-app/.npmrc ./
-RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --no-audit --no-fund
 
 FROM api-dependencies AS api
 RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-rus && rm -rf /var/lib/apt/lists/*

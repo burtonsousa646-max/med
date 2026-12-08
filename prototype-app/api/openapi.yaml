@@ -33,6 +33,31 @@ tags:
   - { name: отслеживание }
 
 paths:
+  /v6/special-project-requests:
+    post:
+      operationId: submitSpecialProjectRequest
+      summary: Оставить заявку на спецпроект с публичного лендинга
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, company, email, consent]
+              properties:
+                requestId: { type: string, format: uuid, description: Идентификатор для повторной отправки заявки }
+                company: { type: string, minLength: 1, maxLength: 160 }
+                email: { type: string, format: email, maxLength: 254 }
+                brief: { type: string, maxLength: 2000 }
+                consent: { type: boolean, const: true }
+      responses:
+        '201':
+          description: Заявка сохранена и ожидает отправки команде
+          content: { application/json: { schema: { $ref: '#/components/schemas/SpecialProjectReceipt' } } }
+        '200':
+          description: Эта заявка уже была принята
+          content: { application/json: { schema: { $ref: '#/components/schemas/SpecialProjectReceipt' } } }
+        default: { $ref: '#/components/responses/Error' }
   /mvp/code:
     post:
       operationId: requestMvpLogin
@@ -1422,6 +1447,12 @@ components:
     Conversion: { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Conversion' } } } }
 
   schemas:
+    SpecialProjectReceipt:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [accepted] }
     RegistryDetails:
       type: object
       required: [legalName, kpp, ogrn, legalAddress, manager, managerRole, okved, checkedAt, requiresReview]

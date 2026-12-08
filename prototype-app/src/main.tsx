@@ -15,6 +15,7 @@ const Landing = lazy(() => import('./screens/Landing'))
 const LandingV2 = lazy(() => import('./screens/LandingV2'))
 const LandingV4 = lazy(() => import('./screens/LandingV4'))
 const LandingV5 = lazy(() => import('./screens/LandingV5'))
+const LandingV6 = lazy(() => import('./screens/LandingV6'))
 const V4Staff = lazy(() => import('./screens/V4Staff'))
 const LandingV3 = lazy(() => import('./screens/LandingV3'))
 const Build = lazy(() => import('./screens/Build'))
@@ -85,7 +86,7 @@ function OnRoute() {
     if (/^\/v5\/?$/.test(pathname)) { document.title = `${platformName} · версия 5`; return }
     if (pathname.startsWith('/app/staff')) { document.title = `Кабинет сотрудника · ${platformName}`; return }
     const name = pathname === '/app/statistics' ? 'Статистика' : pathname === '/app/materials' ? 'Офлайн-материалы' : pathname.startsWith('/v4/create') ? 'создание кампании' : pathname === '/v4/privacy' ? 'Обработка персональных данных' : pathname === '/v4/offer' ? 'Оферта' : screenName(pathname)?.replace(/^[\d.]+ · /, '')
-    document.title = pathname === '/' ? platformName : pathname === '/v4' ? `${platformName} · версия 4` : pathname === '/v3' ? `${platformName} · версия 3` : pathname === '/v1' || pathname === '/v2' || pathname === '/mvp' ? platformName : pathname.startsWith('/market') ? 'Лучшее рядом · билайн' : `${name ?? (pathname.startsWith('/mvp/new') ? 'новая кампания' : pathname === '/mvp/login' ? 'вход' : pathname === '/mvp/done' ? 'кампания на проверке' : 'кабинет')} · ${platformName}`
+    document.title = (pathname === '/' || /^\/v6\/?$/.test(pathname)) ? platformName : pathname === '/v4' ? `${platformName} · версия 4` : pathname === '/v3' ? `${platformName} · версия 3` : pathname === '/v1' || pathname === '/v2' || pathname === '/mvp' ? platformName : pathname.startsWith('/market') ? 'Лучшее рядом · билайн' : `${name ?? (pathname.startsWith('/mvp/new') ? 'новая кампания' : pathname === '/mvp/login' ? 'вход' : pathname === '/mvp/done' ? 'кампания на проверке' : 'кабинет')} · ${platformName}`
   }, [pathname])
   return null
 }
@@ -132,12 +133,13 @@ createRoot(document.getElementById('root')!).render(
           <Failsafe>
             <Suspense fallback={<div className="bl-page wrap" aria-busy="true" />}>
               <Routes>
-                <Route path="/" element={<LandingV5 />} />
+                <Route path="/" element={<LandingV6 />} />
                 <Route path="/v1" element={<Landing />} />
                 <Route path="/v2" element={<LandingV2 />} />
                 <Route path="/v3" element={<LandingV3 />} />
                 <Route path="/v4" element={<LandingV4 />} />
                 <Route path="/v5" element={<LandingV5 />} />
+                <Route path="/v6" element={<LandingV6 />} />
                 <Route path="/v4/create/:stage?" element={<Navigate to="/app/?start=campaign" replace/>} />
                 <Route path="/v4/offer" element={<PublicDocument />} />
                 <Route path="/v4/privacy" element={<PublicDocument privacy />} />

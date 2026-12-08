@@ -8,6 +8,8 @@ export const marketGroups: Record<string,string> = {
 }
 export type CatalogFields = components['schemas']['CatalogFields']
 export type CatalogRecord = components['schemas']['CatalogRecord']
+export const priceText = (text:string) => text.replace(/(\d) (?=\d{3}(?:\D|$)|₽)/g,'$1\u00a0')
+
 export function catalogFields(card:MarketOffer):CatalogFields {
   const {benefit,title} = offerCreativeCopy(card.offer)
   const details=card.source?.sections.find(s=>/^описание/i.test(s.title))?.text ?? ''

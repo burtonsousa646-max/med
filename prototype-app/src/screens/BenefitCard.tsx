@@ -1,6 +1,6 @@
 import { beelineCatalogSummary } from '../../shared/beeline-benefits'
 import { ArrowUpRight } from 'lucide-react'
-import { catalogFields } from '../../shared/market-catalog'
+import { catalogFields, priceText } from '../../shared/market-catalog'
 import { marketOfferPath, type MarketOffer } from '../../shared/market'
 import { useOfferExposure } from './OfferExposure'
 import { Link } from 'react-router'
@@ -8,8 +8,7 @@ import { SubscriberBadge } from '../ui'
 import './benefit-card.css'
 
 type Summary = {brand:string; benefit:string; condition:string}
-// Keep grouped digits and currency together on narrow cards.
-export const priceText = (text:string) => text.replace(/(\d) (?=\d{3}(?:\D|$)|₽)/g,'$1\u00a0')
+export { priceText }
 export function summaryFor(card: MarketOffer): Summary {
   if (!card.catalog && card.source) {
     const snapshot = beelineCatalogSummary(card)

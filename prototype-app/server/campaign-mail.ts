@@ -7,6 +7,7 @@ import { audienceGroups } from '../shared/campaign-draft.ts'
 import { offerLayouts } from '../shared/campaign-offer.ts'
 import { imageExtension, type IntakeData } from './campaign-intake.ts'
 import { deliverStatusMail } from './campaign-status-mail.ts'
+import { deliverSpecialProjectMail } from './special-project-requests.ts'
 import { db } from './db.ts'
 import { emailFont, emailHeading, emailLayout, emailLogo, escapeMailText } from './email-layout.ts'
 import { partnerDetailsRows } from '../shared/partner-details.ts'
@@ -200,7 +201,11 @@ export function startCampaignMail() {
     if (running) return
     running = true
     try {
-      await Promise.all([deliverCampaignMail(row => sendCampaignMail(row, smtp.from, smtp.send)), deliverStatusMail(smtp.from,smtp.send)])
+      await Promise.all([
+        deliverCampaignMail(row => sendCampaignMail(row, smtp.from, smtp.send)),
+        deliverStatusMail(smtp.from, smtp.send),
+        deliverSpecialProjectMail(smtp.from, smtp.send),
+      ])
     } catch { console.error('V4 campaign mail queue error') }
     finally { running = false }
   }

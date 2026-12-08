@@ -1,0 +1,104 @@
+.market-dock {
+  position: fixed;
+  z-index: 8;
+  inset-inline: max(20px, calc((100% - 1120px) / 2));
+  bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  pointer-events: none;
+}
+.market-dock > button {
+  pointer-events: auto;
+  border: 0;
+  border-radius: 100px;
+  background: var(--color-background-secondary, #fff);
+  color: var(--color-text-primary, #28303f);
+  box-shadow: 0 8px 26px rgb(32 38 50 / 8%);
+  cursor: pointer;
+}
+.market-dock__assistant {
+  display: grid;
+  place-items: center;
+  padding: 4px;
+  height: 58px;
+}
+.market-dock__assistant img { display: block; width: auto; height: 50px; }
+.market-dock__bookmark { display: grid; place-items: center; width: 58px; height: 58px; }
+.market-page-shell:has(#market-dock-bookmarks) .near-foot {
+  padding-bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+}
+.market-page__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 32px; }
+.market-page__toolbar .market-page__back { margin: 0; }
+.market-bookmark-action, .market-bookmarks__back {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-background-secondary, #fff);
+  color: var(--color-text-primary, #28303f);
+  cursor: pointer;
+}
+.market-bookmark-action:focus-visible, .market-dock button:focus-visible, .market-bookmarks button:focus-visible {
+  outline: 2px solid var(--color-text-primary, #28303f);
+  outline-offset: 3px;
+}
+.market-bookmarks {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--color-background-primary, #f0f3f5);
+  color: var(--color-text-primary, #28303f);
+  font-family: "BeelineSans Cabinet", Arial, sans-serif;
+}
+.market-bookmarks:not([open]) { display: none; }
+body:has(.market-bookmarks[open]) { overflow: hidden; }
+.market-bookmarks__content {
+  box-sizing: border-box;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 20px calc(110px + env(safe-area-inset-bottom, 0px));
+}
+.market-bookmarks h2#market-bookmarks-title {
+  margin: 24px 0 16px;
+  color: inherit;
+  font: 400 32px/1.18 "BeelineSans Cabinet", Arial, sans-serif;
+  outline: none;
+}
+.market-bookmarks__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 6px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.market-bookmarks__list li { min-width: 0; }
+.market-bookmarks__state {
+  margin: 68px 0 0;
+  color: var(--color-text-secondary, #536072);
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: center;
+}
+.market-dock--bookmarks { justify-content: flex-end; }
+@media (max-width: 700px) {
+  .market-page__toolbar { margin-bottom: 42px; }
+  .market-bookmarks__list { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .market-dock { bottom: max(32px, env(safe-area-inset-bottom, 0px)); }
+}

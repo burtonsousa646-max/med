@@ -1,6 +1,7 @@
 import { type PartnerDetails, partnerFields } from './partner-details.ts'
 import { validPromoCompany, validPromoLogo, type Promo } from './mvp-promo.ts'
 import { maxCreativeDescription } from './offer-image.ts'
+import { validOfferLocationPoints } from './offer-location.ts'
 
 export const setupSteps = ['Оффер', 'Аудитория', 'Договор'] as const
 export const contractMailbox = 'beepartners@beeline.ru'
@@ -63,7 +64,9 @@ export function validPartnerDraft(data:Partial<PartnerDraft> | null):data is Par
   return ['code','off','cond','site','till'].every(k=>typeof p[k as keyof Promo]==='string')
     && validPromoCompany(p)
     && validPromoLogo(p.logo)
-    && (!p.addresses || Array.isArray(p.addresses) && p.addresses.length<=10 && p.addresses.every(a=>typeof a==='string' && a.length<=200))
+    && (p.addresses === undefined || Array.isArray(p.addresses) && p.addresses.length<=10 && p.addresses.every(a=>typeof a==='string' && a.length<=200))
+    && (p.online === undefined || typeof p.online === 'boolean')
+    && validOfferLocationPoints(p.addresses,p.locationPoints,p.online)
     && [p.area,p.city,p.wishes,p.gender,p.age,p.income,p.moment].every(v=>v===undefined || typeof v==='string')
     && (p.photo===undefined || typeof p.photo?.name==='string' && typeof p.photo?.src==='string' && /^data:image\/(webp|png);base64,/i.test(p.photo.src)
       && (p.photo.variant===undefined || Number.isSafeInteger(p.photo.variant) && p.photo.variant>=0 && p.photo.variant<1_000_000))

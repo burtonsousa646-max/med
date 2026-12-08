@@ -95,6 +95,23 @@ test('full text finds words across fields, amounts, aliases, misspellings and ke
   for(const q of ['несуществующийастероид','OR (**)','...']) assert.equal(searchMarket(q,0).total,0)
 })
 
+test('разговорный подбор использует опубликованные условия, сохраняет тему и отличает цену от скидки',async()=>{
+  const {searchMarket}=await import('./market-catalog.ts')
+  const {marketQuestion,offerBudgetValue,refineMarketQuestion}=await import('../shared/market-search.ts')
+  const flowers=searchMarket('Подбери цветы',0)
+  assert.ok(flowers.items.some(offer=>offer.catalog?.brand==='Флаувау'))
+  assert.ok(!flowers.items.some(offer=>offer.catalog?.brand==='Чиббис'), 'Магазины цветов упомянуты только в исключениях акции')
+  const query=refineMarketQuestion('Подбери цветы','не дороже 300 рублей')
+  assert.equal(marketQuestion(query).maximum,300)
+  assert.match(marketQuestion(query).topic,/цветы/)
+  assert.equal(searchMarket(query,0).items.some(offer=>offer.catalog?.brand==='Флаувау'),false)
+  assert.equal(marketQuestion('действует до 31 декабря').maximum,undefined)
+  assert.equal(marketQuestion('скидка до 50%').maximum,undefined)
+  const base=beelineOffers[0]
+  assert.equal(offerBudgetValue({...base,catalog:{brand:'Кафе',benefit:'−500 ₽',condition:'Скидка на заказ'}}),undefined)
+  assert.equal(offerBudgetValue({...base,catalog:{brand:'Кафе',benefit:'Завтрак',condition:'Кофе и круассан за 199 ₽'}}),199)
+})
+
 test('search includes the whole catalogue, paginates without duplicates and processes withdrawals',async()=>{
   const {searchMarket}=await import('./market-catalog.ts')
   const insert=db.prepare('insert into market_imports values(?,?,?,?)')

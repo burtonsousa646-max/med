@@ -15,6 +15,7 @@ import { audienceGroups, emptyCampaignDraft, normalizeCampaignEmail } from '../s
 import { designs, submittedTargeting, validPromo, type MvpSession, type Profile, type Promo, type ReceiptSummary } from '../shared/mvp-promo.ts'
 import { consumeCampaignCode, draftKeyPattern, issueEmailCode } from './campaign-email.ts'
 import { packImage, type IntakeData } from './campaign-intake.ts'
+import { matchingOfferLocationPoints } from '../shared/offer-location.ts'
 import { posterSource } from '../shared/partner-poster.ts'
 import { db } from './db.ts'
 import { campaignCardCopy, readPartnerCampaign, readReview } from './market.ts'
@@ -143,6 +144,9 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
     const contract=db.prepare('select email,inn,submission_id from campaign_contracts where id=?').get(id)
     if (contract && (contract.email!==email || contract.inn!==profile?.inn)) return c.json({message:'Черновик недоступен.'},404)
     if (contract?.submission_id) return c.json({message:'Кампания уже передана. Откройте её в кабинете.'},409)
+    const promo = b.data.promo
+    if (promo.locationPoints !== undefined)
+      promo.locationPoints = matchingOfferLocationPoints(promo.online ? [] : promo.addresses,promo.locationPoints)
     const updatedAt=Date.now(), data=JSON.stringify(b.data), inn=profile?.inn??null
     const saved=b.version===0
       ? db.prepare('insert or ignore into partner_campaign_drafts values(?,?,?,?,1,?)').run(id,email,inn,data,updatedAt)

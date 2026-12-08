@@ -32,7 +32,7 @@ function record(offerId:string,exposure:Exposure,clicked:boolean) {
   void postExposure(offerId,exposure.id,clicked).catch(()=>{exposure[flag]=false})
 }
 
-export function OfferExposureScope({children}:{children:ReactNode}) {
+export function OfferExposureScope({children,paused=false}:{children:ReactNode;paused?:boolean}) {
   // The map belongs to one visit to this placement. A filter or a feed refresh can remount a card.
   const [forOffer]=useState(()=> {
     const exposures=new Map<string,Exposure>()
@@ -45,7 +45,12 @@ export function OfferExposureScope({children}:{children:ReactNode}) {
       return exposure
     }
   })
-  return <Placement.Provider value={forOffer}>{children}</Placement.Provider>
+  return <Placement.Provider value={paused ? null : forOffer}>{children}</Placement.Provider>
+}
+
+export function OfferExposureHidden({children,hidden}:{children:ReactNode;hidden:boolean}) {
+  const placement = useContext(Placement)
+  return <Placement.Provider value={hidden ? null : placement}>{children}</Placement.Provider>
 }
 
 export function useOfferExposure(offerId:string,enabled:boolean) {

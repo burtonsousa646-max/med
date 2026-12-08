@@ -4,7 +4,7 @@ import { demoOfferVariant, type OfferImageInput } from '../../shared/offer-image
 import {demoContract,demoContracts,storeDemoContract,prepareDemoContract} from './demo-contract'
 import type { Notifications } from './CampaignNotifications'
 import { campaignLabels, dashboardSearchParams, dashboardFilter, dashboardPageSize, moscowDay, periodStart, reportPeriod, type MarketAction, type MarketResponseReport, type DashboardOverview, type DashboardGroup, type DashboardRow } from '../../shared/cabinet-dashboard'
-import { districtOffers, inRadius, intentMatches, questionBudget, withinBudget } from './market-nearby'
+import { districtOffers, inRadius, intentMatches, withinBudget } from './market-nearby'
 import { innError } from '../../shared/campaign-business'
 import { audienceGroups } from '../../shared/campaign-draft'
 import { posterSource } from '../../shared/partner-poster'
@@ -14,7 +14,7 @@ import type { Review, MarketOffer } from '../../shared/market'
 import { v4StaffPageSize, type V4Submission } from '../../shared/v4-staff'
 import { queryClient } from '../api'
 import { applyCatalogPatch, catalogFields, catalogPatch, validCatalogFields, type CatalogRecord } from '../../shared/market-catalog'
-import { demoRank, keyboardWords, searchColumns, searchReply, searchWords, spellingWord } from '../../shared/market-search'
+import { demoRank, keyboardWords, marketQuestion, searchColumns, searchReply, searchWords, spellingWord } from '../../shared/market-search'
 import { beelineOffers } from '../../shared/beeline-benefits'
 
 // The demo keeps both roles in this browser, including explicit local Vite previews.
@@ -384,8 +384,8 @@ function demoPartnerEntry(r:DemoReceipt) {
 }
 function demoMarketCopy(r:DemoReceipt) {
   const {record,card}=demoPartnerEntry(r)
-  const {brand,benefit,condition}=record.fields
-  return {catalog:{brand,benefit,condition},erid:card.erid}
+  const {brand,benefit,condition,description,group}=record.fields
+  return {catalog:{brand,benefit,condition},description,group,erid:card.erid}
 }
 function demoCatalog() {
   return allReceipts().map(demoPartnerEntry).concat(beelineOffers.map(card=>demoCatalogEntry(card,card.id,'beeline',
@@ -416,16 +416,18 @@ export function mockMarketRequest(path:string,body?:object) {
     return {items:items.slice(offset,offset+48),more:items.length>offset+48,categories}
   }
   if (url.pathname==='/search') {
-    const {query,offset=0,radius=0}=body as {query:string;offset?:number;radius?:number}
-    const {topic,maximum}=questionBudget(query)
+    const {query,offset=0,radius=0,category=''}=body as {query:string;offset?:number;radius?:number;category?:string}
+    const {topic,maximum,nearby,discovery}=marketQuestion(query)
     const words=searchWords(topic)
-    const rank=(tokens:string[])=>offers.map(card=>({card,score:demoRank(card,tokens)})).filter(hit=>hit.score>0).sort((a,b)=>b.score-a.score || a.card.id.localeCompare(b.card.id))
+    const candidates=offers.filter(card=>(!category || card.group===category) && (!nearby || (!card.online && card.addresses.length>0)))
+    const rank=(tokens:string[],related=false)=>candidates.map(card=>({card,score:demoRank(card,tokens,related,discovery)})).filter(hit=>hit.score>0).sort((a,b)=>b.score-a.score || a.card.id.localeCompare(b.card.id))
     let hits=rank(words)
+    if (!hits.length && words.length) hits=rank(words,true)
     const exact=hits.length>0
     if (!exact && words.length) {
       hits=rank(keyboardWords(topic))
       if (!hits.length) {
-        const columns=offers.map(searchColumns)
+        const columns=candidates.map(searchColumns)
         const vocabulary=new Set(columns.flatMap(c=>c.slice(0,3).join(' ').split(' ')))
         const all=new Set(columns.flatMap(c=>c.join(' ').split(' ')))
         const corrected=words.map(w=>Array.from(all).some(t=>t.startsWith(w)) ? w : spellingWord(w,vocabulary))
@@ -433,7 +435,7 @@ export function mockMarketRequest(path:string,body?:object) {
       }
     }
     const spelling = !exact && hits.length > 0
-    const matched = hits.length ? hits.map(hit=>hit.card) : topic ? intentMatches(topic,offers) : offers
+    const matched = hits.length ? hits.map(hit=>hit.card) : words.length ? intentMatches(topic,candidates) : maximum!==undefined || nearby ? candidates : []
     const items = inRadius(matched.filter(card=>withinBudget(card,maximum)),radius)
     return {items:items.slice(offset,offset+48),total:items.length,more:items.length>offset+48,
       reply:(spelling ? 'По близкому написанию. ' : '')+searchReply(items.length)}

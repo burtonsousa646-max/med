@@ -1,7 +1,7 @@
 import { db } from './db.ts'
 import { beelineOffers } from '../shared/beeline-benefits.ts'
 import { catalogFields, catalogPatch, validCatalogFields, type CatalogRecord } from '../shared/market-catalog.ts'
-import { keyboardWords, searchColumns, searchReply, searchWords, spellingWord } from '../shared/market-search.ts'
+import { keyboardWords, marketQuestion, offerBudgetValue, relatedSearchWords, searchColumns, searchReply, searchWords, spellingWord } from '../shared/market-search.ts'
 import { promoDay } from '../shared/mvp-promo.ts'
 import { offerTheme } from '../shared/campaign-business.ts'
 import type { MarketOffer } from '../shared/market.ts'
@@ -51,6 +51,7 @@ export function initializeMarketCatalog() {
     create temp view staff_market_catalogue as select b.*,coalesce(e.version,0) version,
       case when e.patch is null then b.card else json_patch(b.card,e.patch) end effective
       from staff_market_base b left join market_edits e on e.entry_key=b.entry_key;`)
+    db.function('market_offer_price',{deterministic:true},raw=>offerBudgetValue(JSON.parse(String(raw)) as MarketOffer) ?? null)
     db.function('market_fold',{deterministic:true},raw=>String(raw ?? '').toLowerCase().replaceAll('ё','е'))
     db.exec('commit')
   } catch (err) { db.exec('rollback'); throw err }
@@ -76,19 +77,39 @@ function refreshSearchIndex() {
   } catch (err) { db.exec('rollback'); throw err }
 }
 
-export function searchMarket(query:string,offset:number) {
-  const words=searchWords(query)
-  if (!words.length) return {reply:searchReply(0),items:[],more:false,total:0}
+export function searchMarket(query:string,offset:number,category='') {
+  const {topic,maximum,nearby,discovery}=marketQuestion(query)
+  const words=searchWords(topic)
+  const eligibility=["c.published_at is not null and (c.until_day='' or c.until_day>=?)"]
+  const filters:(number|string)[]=[promoDay()]
+  if (category) {eligibility.push("json_extract(c.card,'$.group')=?");filters.push(category)}
+  if (maximum!==undefined) {eligibility.push('market_offer_price(c.card)<=?');filters.push(maximum)}
+  if (nearby) eligibility.push("json_extract(c.card,'$.online')=0 and json_array_length(c.card,'$.addresses')>0")
+  const where=eligibility.join(' and ')
+  if (!words.length) {
+    if (maximum===undefined && !nearby) return {reply:searchReply(0),items:[],more:false,total:0}
+    const from='from market_catalogue c where '+where
+    const total=Number(db.prepare('select count(*) n '+from).get(...filters)!.n)
+    const rows=db.prepare('select c.card '+from+' order by c.published_at desc,c.public_id limit 48 offset ?').all(...filters,offset)
+    return {reply:searchReply(total),items:rows.map(r=>JSON.parse(String(r.card)) as MarketOffer),more:offset+rows.length<total,total}
+  }
   refreshSearchIndex()
-  const expression=(tokens:string[])=>tokens.map(w=>'"'+w+'"'+(/^\d+$/.test(w) ? '' : '*')).join(' AND ')
+  const term=(word:string)=>'"'+word+'"'+(/^\d+$/.test(word) ? '' : '*')
+  // Разговорный подбор опирается на саму выгоду. Исключения в юридическом тексте часто перечисляют неподходящие товары.
+  const scope=(expression:string)=>discovery && expression ? '{brand headline category description place} : ('+expression+')' : expression
+  const expression=(tokens:string[])=>scope(tokens.map(term).join(' AND '))
   const from=`from market_fts join market_search_keys k on k.id=market_fts.rowid join market_catalogue c on c.entry_key=k.entry_key
-    where market_fts match ? and c.published_at is not null and (c.until_day='' or c.until_day>=?)`
-  const day=promoDay()
+    where market_fts match ? and ${where}`
   const count=db.prepare('select count(*) n '+from)
-  let expr=expression(words), total=Number(count.get(expr,day)!.n)
+  let expr=expression(words), total=Number(count.get(expr,...filters)!.n), correctedSpelling=false
   if (!total) {
-    const layout=expression(keyboardWords(query))
-    if (layout && layout!==expr && (total=Number(count.get(layout,day)!.n))) expr=layout
+    const related=scope(words.map(word=>'('+relatedSearchWords(word).map(term).join(' OR ')+')').join(' AND '))
+    total=Number(count.get(related,...filters)!.n)
+    if (total) expr=related
+  }
+  if (!total) {
+    const layout=expression(keyboardWords(topic))
+    if (layout && layout!==expr && (total=Number(count.get(layout,...filters)!.n))) {expr=layout;correctedSpelling=true}
   }
   if (!total) {
     const known=db.prepare('select 1 from market_vocab where term>=? and term<? limit 1')
@@ -98,10 +119,10 @@ export function searchMarket(query:string,offset:number) {
       return spellingWord(w,vocab.all(w[0],w[0]+'\uffff').map(r=>String(r.term)))
     })
     const retry=expression(corrected)
-    if (retry!==expr) {expr=retry;total=Number(count.get(expr,day)!.n)}
+    if (retry!==expr) {expr=retry;total=Number(count.get(expr,...filters)!.n);correctedSpelling=total>0}
   }
-  const rows=db.prepare('select c.card '+from+' order by bm25(market_fts,16,9,5,3,3,1),c.public_id limit 48 offset ?').all(expr,day,offset)
-  return {reply:(total && expr!==expression(words) ? 'По близкому написанию. ' : '')+searchReply(total),items:rows.map(r=>JSON.parse(String(r.card)) as MarketOffer),more:offset+rows.length<total,total}
+  const rows=db.prepare('select c.card '+from+' order by bm25(market_fts,16,9,5,3,3,1),c.public_id limit 48 offset ?').all(expr,...filters,offset)
+  return {reply:(correctedSpelling ? 'По близкому написанию. ' : '')+searchReply(total),items:rows.map(r=>JSON.parse(String(r.card)) as MarketOffer),more:offset+rows.length<total,total}
 }
 
 type RegistryRow = {entry_key:string; origin:CatalogRecord['origin']; public_id:string|null; published_at:number|null; until_day:string; card:string; effective:string; version:number}

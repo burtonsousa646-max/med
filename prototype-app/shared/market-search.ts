@@ -30,12 +30,20 @@ export function searchWords(query:string) {
 export function matchesWords(token:string,word:string) {
   return /^\d+$/.test(word) ? token===word : token.startsWith(word)
 }
-export function demoRank(card:MarketOffer,words:string[]) {
+const related: Record<string,string[]> = {
+  кофе:['капучино','латте','эспрессо'], обед:['ланч','столов','блюд','ресторан','пицц'],
+  подарок:['подар','букет'], подар:['подар','букет'], цветы:['цвет','букет'], цвет:['цвет','букет'],
+  поездк:['путешеств','страховк','отел'], поездки:['путешеств','страховк','отел'], фильм:['кино','сериал'],
+  кешбэк:['кешбэк','баллами'], завтрак:['круассан','пекар'],
+}
+export const relatedSearchWords = (word:string) => [word,...(related[word] ?? [])]
+export function demoRank(card:MarketOffer,words:string[],includeRelated=false,discovery=false) {
   if (!words.length) return 0
-  const columns=searchColumns(card).map(col=>col.split(' ')), weights=[16,9,5,3,3,1]
+  const columns=searchColumns(card).slice(0,discovery ? 5 : 6).map(col=>col.split(' ')), weights=[16,9,5,3,3,1]
   let score=0
   for (const word of words) {
-    const i=columns.findIndex(col=>col.some(t=>matchesWords(t,word)))
+    const variants=includeRelated ? relatedSearchWords(word) : [word]
+    const i=columns.findIndex(col=>col.some(t=>variants.some(v=>matchesWords(t,v))))
     if (i===-1) return 0
     score+=weights[i]
   }
@@ -71,4 +79,38 @@ export function spellingWord(word:string,vocabulary:Iterable<string>) {
     if (nearSpelling(word,root)) return root
   }
   return word
+}
+
+// Разговорный запрос разбирается одинаково для обоих источников каталога.
+// Без валюты сумма допустима в конце реплики. Даты и расстояния остаются поисковым текстом.
+const budgetPhrase = /(?:не\s+дороже|до|за\s+максимум)\s+(\d+(?:[ \u00a0\u202f]\d{3})*)(?:\s*(?:₽|руб[а-я]*|р\.)\s*(?=$|[\s,.!?])|(?=\s*[.!?]?$))/iu
+const nearbyPhrase = /(?:^|\s)(?:поближе|поблизости|рядом(?:\s+со\s+мной)?)(?=$|[\s,.!?])/iu
+const filler = new Set(('я мы вы хочу хотим можно ли мне нам где что какой какие какая есть дают дает найди найдите найти ищу подбери подберите подобрать '+
+  'покажи покажите покажешь предложи предложите посоветуй пожалуйста только ещё еще дешевле недорого подешевле недорогой недорогую выгодно').split(' '))
+export function marketQuestion(text:string) {
+  const match=budgetPhrase.exec(text)
+  const nearby=nearbyPhrase.test(text)
+  const content=text.replace(budgetPhrase,' ').replace(nearbyPhrase,' ')
+    .replace(/(?:^|\s)скидк[ауи]\s+на\s+/iu,' ')
+    .replace(/(?:^|\s)(?:недорог\S*\s+)?(?:пообедать|поесть|поужинать)(?=$|[\s,.!?])/iu,' обед ')
+    .replace(/(?:^|\s)позавтракать(?=$|[\s,.!?])/iu,' завтрак ')
+    .replace(/[,.!?]/g,' ').split(/\s+/).filter(word=>word && !filler.has(word.toLowerCase())).join(' ')
+  const discovery=normalize(content)!==normalize(text)
+  return {topic:content, maximum:match ? Number(match[1].replace(/\s/g,'')) : undefined, nearby, discovery}
+}
+export function refineMarketQuestion(previous:string, text:string) {
+  const next=marketQuestion(text), last=marketQuestion(previous)
+  if (searchWords(next.topic).length || (!next.nearby && next.maximum===undefined)) return text
+  const budget=next.maximum ?? last.maximum
+  return [last.topic, (last.nearby || next.nearby) && 'рядом', budget!==undefined && 'до '+budget+' ₽'].filter(Boolean).join(' ')
+}
+export function offerBudgetValue(card:MarketOffer) {
+  const {benefit,condition}=catalogFields(card)
+  const text=[condition,card.offer.title].join(' ').replace(/[\u00a0\u202f]/g,' ')
+  const explicit=/(?:^|\s)(?:за|(?:заказ[а-я]*|покупк[а-я]*)\s+от)\s+(\d+(?: \d{3})*)\s*(?:₽|руб)/iu.exec(text)
+  if (explicit) return Number(explicit[1].replace(/\s/g,''))
+  if (/бонус|балл|к[еэ]шб[еэ]к|скидк|на баланс|дарим|заработ/iu.test(text+' '+benefit)) return undefined
+  const price=/^(\d+(?:[ \u00a0\u202f]\d{3})*)\s*(?:₽|руб[а-я]*)$/iu.exec(benefit.trim())
+  if (price) return Number(price[1].replace(/\s/g,''))
+  return /^бесплатн(?:о|ый кофе)$/iu.test(benefit.trim()) ? 0 : undefined
 }

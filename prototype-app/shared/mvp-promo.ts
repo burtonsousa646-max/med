@@ -2,6 +2,7 @@ import { audienceGroups } from './campaign-draft.ts'
 import { normalizeBusinessWebsite } from './campaign-business.ts'
 import type { Tone } from './campaign-offer.ts'
 import type { SiteCompany } from './site-company.ts'
+import { matchingOfferLocationPoints, normalizeOfferAddress, validOfferLocationPoints, type OfferLocationPoint } from './offer-location.ts'
 
 export type Profile = { inn: string; company: string; addr: string; category?:string; website?: string }
 export type MvpSession = { hasDrafts?:boolean; role?: 'staff' | 'admin'; email: string; profile: Profile | null }
@@ -19,7 +20,7 @@ export const designs: { file: string; label: string; tone: Tone }[] = [
   { file: 'coffee-takeaway.png', label: 'Кофе с собой', tone: 'dark' },
 ]
 export type MvpTargeting = {
-  addresses?: string[]; online?: boolean; mode?: 'auto' | 'manual'; area?: string; city?: string
+  addresses?: string[]; locationPoints?: OfferLocationPoint[]; online?: boolean; mode?: 'auto' | 'manual'; area?: string; city?: string
   gender?: string; age?: string; income?: string; moment?: string; wishes?: string
 }
 export const [geo, gender, age, income, moment] = audienceGroups
@@ -35,11 +36,10 @@ export const areaOf = (t: MvpTargeting) => {
   const area = modeOf(t) === 'manual' ? t.area ?? geo.choices[0] : geo.choices[0]
   return t.online && area === geo.choices[0] ? geo.choices[2] : area
 }
-const normalized = (address: string) => address.trim().toLowerCase().replace(/\s+/g, ' ')
 export function addressError(addresses: string[], index: number) {
-  const address = normalized(addresses[index])
+  const address = normalizeOfferAddress(addresses[index])
   if (address.length < 5) return 'Укажите город, улицу и дом'
-  return addresses.some((other, i) => i !== index && normalized(other) === address) ? 'Эта точка уже добавлена' : ''
+  return addresses.some((other, i) => i !== index && normalizeOfferAddress(other) === address) ? 'Эта точка уже добавлена' : ''
 }
 export function targetingErrors(t: MvpTargeting) {
   const addresses = t.addresses?.length ? t.addresses : ['']
@@ -53,6 +53,7 @@ export function submittedTargeting(t: MvpTargeting): MvpTargeting {
   return {
     mode, area, city: area === geo.choices[1] ? t.city?.trim() : undefined,
     online: !!t.online, addresses: t.online ? [] : t.addresses?.map(address => address.trim()),
+    ...(t.locationPoints !== undefined && { locationPoints:matchingOfferLocationPoints(t.online ? [] : t.addresses,t.locationPoints) }),
     gender: mode === 'manual' ? t.gender : undefined, age: mode === 'manual' ? t.age : undefined,
     income: mode === 'manual' ? t.income : undefined, moment: mode === 'manual' ? t.moment : undefined,
     wishes: mode === 'manual' ? t.wishes?.trim() : undefined,
@@ -90,6 +91,7 @@ export function validPromo(value: unknown): value is Promo {
     && (p.via === undefined || VIA.includes(p.via)) && (p.design === 'plain' || designs.some(d => d.file === p.design))
     && typeof p.online === 'boolean' && ['auto', 'manual'].includes(p.mode ?? '')
     && Array.isArray(p.addresses) && p.addresses.length <= 10 && p.addresses.every(a => typeof a === 'string' && a.length <= 200)
+    && validOfferLocationPoints(p.addresses,p.locationPoints,p.online)
     && geo.choices.includes(p.area ?? '') && (!p.online || p.area !== geo.choices[0])
     && (p.city === undefined || (typeof p.city === 'string' && p.city.length <= 80))
     && (p.wishes === undefined || (typeof p.wishes === 'string' && p.wishes.length <= 400))

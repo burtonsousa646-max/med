@@ -13,6 +13,8 @@ WORKDIR /app/prototype-app
 COPY design-system /app/design-system
 COPY prototype-app/ ./
 ARG VITE_METRIKA_ID=
+ARG VITE_YANDEX_MAPS_API_KEY=
+ARG VITE_MAP_TILE_URL=
 ENV VITE_METRIKA_ID=$VITE_METRIKA_ID
 RUN pnpm test && pnpm build
 

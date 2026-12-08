@@ -1,28 +1,98 @@
-import { Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
+import { MapPin, Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react'
+import { normalizeOfferAddress } from '../../shared/offer-location'
 import { addressError, areaOf, filters, geo, modeOf, targetingErrors, whenLabel, type MvpTargeting } from '../../shared/mvp-promo'
 import { Check } from '../ui'
 import { ChoiceChips } from './ChoiceChips'
+import { OfferGeoMap, type GeoMapPoint } from './OfferGeoMap'
 
 type TargetingProps = { value:MvpTargeting; showErrors?:boolean; onChange:(patch:Partial<MvpTargeting>)=>void }
+
+type LocationPoint = NonNullable<MvpTargeting['locationPoints']>[number]
+type Coordinates = Pick<GeoMapPoint, 'latitude' | 'longitude'>
+
+function LocationPicker({ address, saved, id, onSave, onClose }: {
+  address:string; saved?:LocationPoint; id:string;
+  onSave:(point:Coordinates | null)=>void; onClose:()=>void
+}) {
+  const [picked,setPicked] = useState<Coordinates>()
+  const [ready,setReady] = useState(false)
+  const point = picked ?? saved
+  return <section className="mvp-location-picker" id={id} role="region" aria-label="Точка на карте">
+    <p className="mvp-location-picker__address">{address}</p>
+    <p className="bl-caption">Укажите место, где клиент сможет воспользоваться предложением.</p>
+    <OfferGeoMap className="mvp-location-picker__map" label="Выбор точки продаж"
+      initialCenter={saved} interactive onReadyChange={setReady}
+      points={point ? [{key:'location',label:address,latitude:point.latitude,longitude:point.longitude}] : []}
+      onPick={setPicked}/>
+    {ready && <p className="bl-caption" role="status">{picked ? 'Точка выбрана. Сохраните её, чтобы использовать на витрине.'
+      : saved ? 'Точка подтверждена. На карте можно указать новое место.' : 'Точку ещё не указали.'}</p>}
+    <div className="bl-row mvp-location-picker__actions">
+      <button className="bl-btn bl-btn--s bl-btn--primary" type="button" disabled={!ready || !picked}
+        onClick={()=>{if (ready && picked) onSave(picked)}}>Сохранить точку</button>
+      {saved && <button className="bl-btn bl-btn--s" type="button" onClick={()=>onSave(null)}>Сбросить точку</button>}
+      <button className="bl-btn bl-btn--s bl-btn--ghost" type="button" onClick={onClose}>Отмена</button>
+    </div>
+  </section>
+}
 
 export function OfferLocations({ value: t, onChange, showErrors=false }: TargetingProps) {
   const addresses = t.addresses?.length ? t.addresses : ['']
   const firstInvalid=addresses.findIndex((_,i)=>addressError(addresses,i))
+  const [active,setActive] = useState<number>()
+  const toggle = useRef<HTMLButtonElement>(null)
+  const pickerId = useId()
+  const points = t.locationPoints ?? []
+  function closePicker(restoreFocus=false) {
+    setActive(undefined)
+    if (restoreFocus) toggle.current?.focus()
+  }
+  function otherPoints(address:string) {
+    return points.filter(point=>normalizeOfferAddress(point.address)!==normalizeOfferAddress(address))
+  }
+  function changeAddresses(next:string[], changedAddress:string, changedIndex:number) {
+    closePicker()
+    const matchesAnotherRow = addresses.some((address, index)=>
+      index!==changedIndex && normalizeOfferAddress(address)===normalizeOfferAddress(changedAddress))
+    const remaining = otherPoints(changedAddress)
+    onChange({addresses:next, ...(!matchesAnotherRow && remaining.length!==points.length && {locationPoints:remaining})})
+  }
   return <section className="bl-section mvp-sheet">
       <fieldset className="mvp-group mvp-targeting" tabIndex={-1} id="promo-locations">
         <legend className="bl-h4">точки продаж</legend>
-        <Check label="Работаю только онлайн" checked={!!t.online} onChange={online => onChange({ online })}/>
+        <Check label="Работаю только онлайн" checked={!!t.online} onChange={online => {
+          closePicker()
+          onChange(online ? {online,locationPoints:[]} : {online})
+        }}/>
         {!t.online && <>
           {addresses.map((address, i) => {
-            const error = showErrors && addressError(addresses, i)
-            return <div className="mvp-address" key={i}>
-              <label className={'bl-field' + (error ? ' is-error' : '')}><span className="bl-field__label" id={'promo-point-label-'+i}>Адрес точки {i + 1}</span>
-                <input className="bl-input" id={i===firstInvalid?'promo-addresses':'promo-point-'+i} value={address} aria-invalid={!!error}
-                  aria-labelledby={'promo-point-label-'+i} aria-describedby={error?'promo-point-error-'+i:undefined} maxLength={200} placeholder="Город, улица, дом"
-                  onChange={e => onChange({ addresses: addresses.map((a, index) => index === i ? e.target.value : a) })}/>
-                {error && <span id={'promo-point-error-'+i} className="bl-field__caption">{error}</span>}
-              </label>
-              {addresses.length > 1 && <button type="button" className="bl-icon-btn" aria-label={'Удалить точку ' + (i + 1)} onClick={() => onChange({ addresses: addresses.filter((_, index) => index !== i) })}><X size={18}/></button>}
+            const invalid = addressError(addresses, i)
+            const error = showErrors && invalid
+            const saved = points.find(point=>normalizeOfferAddress(point.address)===normalizeOfferAddress(address))
+            const open = active===i && !invalid
+            return <div key={i}>
+              <div className="mvp-address">
+                <label className={'bl-field' + (error ? ' is-error' : '')}><span className="bl-field__label" id={'promo-point-label-'+i}>Адрес точки {i + 1}</span>
+                  <input className="bl-input" id={i===firstInvalid?'promo-addresses':'promo-point-'+i} value={address} aria-invalid={!!error}
+                    aria-labelledby={'promo-point-label-'+i} aria-describedby={error?'promo-point-error-'+i:undefined} maxLength={200} placeholder="Город, улица, дом"
+                    onChange={e => changeAddresses(addresses.map((a, index) => index === i ? e.target.value : a),address,i)}/>
+                  {error && <span id={'promo-point-error-'+i} className="bl-field__caption">{error}</span>}
+                </label>
+                {addresses.length > 1 && <button type="button" className="bl-icon-btn" aria-label={'Удалить точку ' + (i + 1)}
+                  onClick={()=>changeAddresses(addresses.filter((_,index)=>index!==i),address,i)}><X size={18}/></button>}
+              </div>
+              {!invalid && <button type="button" className="bl-btn bl-btn--s bl-btn--ghost mvp-address-map"
+                ref={open ? toggle : undefined} aria-expanded={open} aria-controls={open ? pickerId : undefined}
+                onClick={()=>open ? closePicker() : setActive(i)}>
+                <MapPin size={16} aria-hidden="true"/>{saved ? 'Уточнить на карте' : 'Указать на карте'}
+              </button>}
+              {open && <LocationPicker key={address} address={address.trim()} saved={saved} id={pickerId}
+                onClose={()=>closePicker(true)} onSave={point=>{
+                  const locationPoints = otherPoints(address)
+                  if (point) locationPoints.push({address:address.trim(),...point})
+                  onChange({locationPoints})
+                  closePicker(true)
+                }}/>}
             </div>
           })}
           {addresses.length < 10 && <button type="button" className="bl-btn mvp-add-point" onClick={() => {

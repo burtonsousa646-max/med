@@ -1,22 +1,33 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query'
-import { Link, Navigate, useLocation, useOutlet, useSearchParams } from 'react-router'
-import { ArrowUp, CreditCard, LayoutGrid, MonitorSmartphone, Shapes, ShoppingBag, Map as MapIcon, Sparkles, X, type LucideIcon } from 'lucide-react'
-import { Brand, Chip, Segmented } from '../ui'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { Link, Navigate, useLocation, useNavigate, useOutlet, useSearchParams } from 'react-router'
+import { CreditCard, LayoutGrid, MonitorSmartphone, Shapes, ShoppingBag, type LucideIcon } from 'lucide-react'
+import { Brand, Chip } from '../ui'
 import { CATS } from '../creative'
 import { analytics } from '../analytics'
-import { useReducedMotion } from 'motion/react'
-import { AnimatedReply, DistrictMap, Thinking, useQuestionHint } from './MarketDiscovery'
-import { distanceText, districtPoint, refineQuestion } from './market-nearby'
+import { MarketDayOffers } from './MarketDayOffers'
+import { MarketBookmarks, MarketDock } from './MarketBookmarks'
+import { MarketBrandShelf, MarketPreferencesPanel, matchesMarketInterest, useMarketPreferences } from './MarketPreferences'
+import { MarketAssistant, MarketAssistantLauncher } from './MarketDiscovery'
+import { DistrictMap } from './DistrictMap'
+import { distanceText, districtPoint, inRadius } from './market-nearby'
 import { partnerDemo } from './mvp-demo'
 import { marketRequest } from './market-request'
-import { OfferExposureScope } from './OfferExposure'
-import { BenefitCard } from './BenefitCard'
+import { OfferExposureScope, OfferExposureHidden } from './OfferExposure'
+import { PublishedNearby } from './PublishedNearby'
+import { BenefitCard, summaryFor } from './BenefitCard'
+import { featuredMarketOffers, MarketPromo } from './MarketPromo'
 import { PartnerCall } from './partner-call/PartnerCall'
 import { marketOfferPath } from '../../shared/market'
 import type { operations } from '../api.gen'
+import './market-catalog.css'
+import './market-desktop.css'
 
 type Page = operations['listMarketOffers']['responses'][200]['content']['application/json']
+function listPage(category: string, radius: number, offset: number, signal: AbortSignal) {
+  const params = new URLSearchParams({category, radius: String(radius), offset: String(offset)})
+  return marketRequest<Page>('/offers?' + params, signal)
+}
 const catalogCategories: Record<string,[string,LucideIcon]> = {
   shopping:['Покупки и подарки',ShoppingBag], ...CATS, finance:['Финансы и страхование',CreditCard],
   digital:['Цифровые сервисы',MonitorSmartphone], other:['Другие',Shapes],
@@ -27,71 +38,127 @@ function offerCount(total:number) {
   return total+' '+(form==='one' ? 'предложение' : form==='few' ? 'предложения' : 'предложений')
 }
 export default function Market() {
-  const [category,setCategory] = useState(''), [input,setInput] = useState(''), [search,setSearch] = useState('')
+  const [category,setCategory] = useState('')
   const [params,setParams] = useSearchParams()
-  const [turn,setTurn] = useState<{text:string; key:number} | null>(null)
-  const [animating,setAnimating] = useState(false)
-  const reduced = useReducedMotion()
-  const hint = useQuestionHint(partnerDemo && !turn && !input)
+  const [activePromoId,setActivePromoId] = useState('')
+  const [nearbyCity,setNearbyCity] = useState('')
+  const [nearbyPosition,setNearbyPosition] = useState<{latitude:number;longitude:number} | null>(null)
+  const [geoRadius,setGeoRadius] = useState(0)
+  const nearbyRow = useRef('')
+  const {pathname, state: routeState} = useLocation()
+  const navigate = useNavigate()
+  const mapScope = category
+  const mapState = useRef<{scope: string; value: object} | undefined>(undefined)
   const mapOpen = partnerDemo && params.get('view') === 'map'
+  const nearbyOpen = !partnerDemo && params.get('view') === 'nearby'
+  const cityOpen = partnerDemo && params.get('panel') === 'city'
+  const fromCenter = partnerDemo && !nearbyPosition && params.get('origin') === 'hamovniki'
   const radiusParam=Number(params.get('radius'))
-  const radius=partnerDemo && [500,1000,3000].includes(radiusParam) ? radiusParam : mapOpen ? 1000 : 0
-  function changeArea(value:number, map:boolean) {
+  const radius=fromCenter && [500,1000,3000].includes(radiusParam) ? radiusParam : 0
+  function changeCity(open:boolean) {
+    if (open === cityOpen) return
+    if (!open && routeState?.fromCityButton) {
+      void navigate(-1)
+      return
+    }
+    const next = new URLSearchParams(params)
+    if (open) next.set('panel','city')
+    else next.delete('panel')
+    setParams(next,{replace:!open,preventScrollReset:true,state:open ? {...routeState,fromCityButton:true} : routeState})
+  }
+  function changeArea(value:number, map:boolean, center=fromCenter) {
     const next=new URLSearchParams(params)
-    if (value) next.set('radius',String(value))
+    if (center && value) next.set('radius',String(value))
     else next.delete('radius')
-    if (map && value) next.set('view','map')
+    if (map) next.set('view','map')
     else next.delete('view')
-    setParams(next,{replace:true,preventScrollReset:true})
+    if (center) next.set('origin','hamovniki')
+    else next.delete('origin')
+    if (mapOpen && !map && routeState?.fromMapPreview) {
+      void navigate(-1)
+      return
+    }
+    const opening = map && !mapOpen
+    setParams(next,{replace:!opening, preventScrollReset:true, state:opening ? {...routeState,fromMapPreview:true} : routeState})
   }
-  function resetSearch() {
-    setTurn(null); setAnimating(false); setInput(''); setSearch('')
+  type PersonalView = 'search' | 'interests' | 'brands' | 'bookmarks'
+  const prefs = useMarketPreferences(partnerDemo ? 'demo' : 'main')
+  const [starter,setStarter] = useState<{text:string}|null>(null)
+  const searchTrigger = useRef('market-assistant-launch')
+  function changePanel(view:PersonalView,open:boolean,prompt?:string) {
+    if (view === 'search' && open) {
+      searchTrigger.current = document.activeElement?.id || 'market-assistant-launch'
+      setStarter(prompt ? {text:prompt} : null)
+    }
+    if (!open && routeState?.marketPanel === view) {
+      void navigate(-1)
+      return
+    }
+    const next = new URLSearchParams(params)
+    if (open) next.set('view',view)
+    else next.delete('view')
+    setParams(next, {replace:!open, preventScrollReset:true,
+      state:open ? {...routeState,marketPanel:view} : routeState})
   }
-  useEffect(()=>{
-    if (!turn || reduced) { setAnimating(false); return }
-    const timer=setTimeout(()=>setAnimating(false),1750)
-    return ()=>clearTimeout(timer)
-  },[turn,reduced])
+  function changeNearby(open:boolean) {
+    nearbyRow.current = ''
+    if (!open && routeState?.openedNearby) {
+      void navigate(-1)
+      return
+    }
+    const next = new URLSearchParams(params)
+    if (open) next.set('view','nearby')
+    else next.delete('view')
+    setParams(next,{replace:!open,preventScrollReset:true,state:open ? {openedNearby:true} : undefined})
+  }
   const legacyId = params.get('offer')
   const detail = useOutlet()
+  const assistantOpen = !detail && params.get('view') === 'search'
+  const view = params.get('view')
+  const bookmarksOpen = !detail && view === 'bookmarks'
+  const initialIntro = !detail && !legacyId && !view && !params.has('panel') && !fromCenter && !prefs.seenInterests
+  const preferencesView = !detail && (view === 'interests' || view === 'brands') ? view : initialIntro ? 'interests' : null
+  const hasOverlay = assistantOpen || bookmarksOpen || !!preferencesView || mapOpen || nearbyOpen || cityOpen
   const isOfferPage = !!detail
-  const {pathname} = useLocation()
   const position = useRef<{id:string;top:number} | null>(null)
   useLayoutEffect(()=>{
-    const last = position.current
-    if (!isOfferPage && last) {
-      document.getElementById('market-card-'+last.id)?.focus({preventScroll:true})
-      window.scrollTo(0,last.top)
-      position.current = null
-    } else window.scrollTo(0,0)
+    if (isOfferPage || !position.current) window.scrollTo(0,0)
   },[pathname,isOfferPage])
   const feed = useInfiniteQuery({queryKey:['market',category,radius],initialPageParam:0,placeholderData:keepPreviousData,enabled:!detail && !legacyId,
-    queryFn:({pageParam,signal})=>marketRequest<Page>('/offers?category='+encodeURIComponent(category)+'&radius='+radius+'&offset='+pageParam,signal),
+    queryFn:({pageParam,signal})=>listPage(category,radius,pageParam,signal),
     getNextPageParam:(last,_all,offset)=>last.more ? offset+last.items.length : undefined,refetchInterval:15_000,staleTime:0})
-  const results = useInfiniteQuery({queryKey:['market-search',search,radius],initialPageParam:0,enabled:!!search && !detail && !legacyId,
-    queryFn:({pageParam,signal})=>marketRequest<operations['searchMarketOffers']['responses'][200]['content']['application/json']>('/search',signal,{query:search,offset:pageParam,...(radius ? {radius} : {})}),
-    getNextPageParam:(last,_all,offset)=>last.more ? offset+last.items.length : undefined, refetchInterval:15_000,gcTime:0,retry:false,refetchOnWindowFocus:false})
-  useEffect(()=>{
-    const q=input.trim()
-    if (turn || q===search || detail) return
-    const timer=setTimeout(()=>{setSearch(q);if(q) {setCategory('');analytics.event('market_search')}},280)
-    return ()=>clearTimeout(timer)
-  },[input,search,isOfferPage,turn])
-  function ask(value:string) {
-    const text=value.trim()
-    if (!text) return
-    if (partnerDemo) {
-      const nearest=/^(?:поближе|ближе|сначала ближайшие|рядом)$/i.test(text)
-      if (nearest) changeArea(radius || 1000,true)
-      setSearch(nearest ? (turn ? search : '') : refineQuestion(turn ? search : '',text))
-      setInput('')
-    } else setSearch(text)
-    setAnimating(!reduced)
-    setTurn(last=>({text,key:(last?.key ?? 0)+1}))
-    setCategory(''); analytics.event('market_search')
+  const currentPages = feed.data?.pages
+  const items = useMemo(() => currentPages?.flatMap(page => page.items), [currentPages])
+  // Закладки и выбор брендов относятся ко всей витрине, в том числе при активном фильтре каталога.
+  const unfiltered = useInfiniteQuery({queryKey:['market','',0],initialPageParam:0,
+    enabled:!!(category || radius) && !detail && !legacyId,
+    queryFn:({pageParam,signal})=>listPage('',0,pageParam,signal),
+    getNextPageParam:(last,_all,offset)=>last.more && last.items.length ? offset+last.items.length : undefined,
+    staleTime:15_000,refetchInterval:15_000})
+  const base = category || radius || feed.isPlaceholderData ? unfiltered : feed
+  const first = base.data?.pages[0]
+  const nextOffset = first?.items.length ?? 0
+  const needsTail = !!first?.more && nextOffset>0
+  const tail = useQuery({queryKey:['market','personal-remainder',nextOffset],enabled:needsTail && !detail && !legacyId,
+    queryFn:async ({signal})=>{
+      const rest:Page['items']=[]
+      for (let offset=nextOffset; ; offset=nextOffset+rest.length) {
+        const page=await listPage('',0,offset,signal)
+        rest.push(...page.items)
+        if (!page.more || !page.items.length) return rest
+      }
+    },retry:false,staleTime:15_000,refetchInterval:15_000})
+  const allOffers = useMemo(()=>{
+    const offers = (first?.items ?? []).concat(needsTail ? tail.data ?? [] : [])
+    return [...new Map(offers.map(offer=>[offer.id,offer])).values()]
+  },[first,needsTail,tail.data])
+  const scopeOffers = useMemo(()=>inRadius(category ? allOffers.filter(o=>o.group===category) : allOffers,radius),[allOffers,category,radius])
+  const sourceLoading = base.isPending || (needsTail && tail.isPending)
+  const sourceError = base.isError || (needsTail && tail.isError)
+  function retryCatalog() {
+    void base.refetch()
+    if (needsTail) void tail.refetch()
   }
-  const items = (search ? results.data?.pages : feed.data?.pages)?.flatMap(p=>p.items)
-  const current = search ? results : feed
   const pages = feed.data?.pages
   const counts: Record<string,number> = pages?.[0].categories ?? {}
   // A previously deployed feed may not include category totals yet.
@@ -100,18 +167,35 @@ export default function Market() {
   }
   const sections = Object.entries(catalogCategories).filter(([key])=>counts[key] || category===key)
     .map(([key,[name,Icon]])=>({key,label:name.charAt(0).toUpperCase()+name.slice(1),Icon}))
-  const rememberCard = (id:string)=>{position.current={id,top:window.scrollY}}
+  const preferred = new Set(allOffers.filter(o=>prefs.brands.includes(summaryFor(o).brand) || matchesMarketInterest(o,prefs.interests)).map(o=>o.group))
+  const rankedSections = [...sections].sort((a,b)=>Number(preferred.has(b.key))-Number(preferred.has(a.key)))
+  const showPromo = !category && !radius
+  const promo = showPromo && !feed.error && !feed.isPlaceholderData
+    ? featuredMarketOffers(pages?.flatMap(page=>page.items) ?? []) : []
+  useLayoutEffect(()=>{
+    const last = position.current
+    if (!last || isOfferPage || feed.isPending || feed.isPlaceholderData) return
+    const control = document.getElementById(last.id)
+    const fallback = document.getElementById('market-heading')
+    const target = control ?? fallback
+    if (last.id !== 'market-nearby') target?.focus({preventScroll:true})
+    if (control) window.scrollTo(0,last.top)
+    else fallback?.scrollIntoView()
+    position.current = null
+  },[isOfferPage,feed.isPending,feed.isPlaceholderData])
+  const rememberControl = (id:string)=>{position.current={id,top:window.scrollY}}
+  const rememberCard = (id:string)=>rememberControl('market-card-'+id)
   if (!detail && legacyId) {
     const rest = new URLSearchParams(params)
     rest.delete('offer')
     return <Navigate replace to={{pathname:marketOfferPath(legacyId),search:rest.toString()}}/>
   }
-  return <div className="bl-page near">
+  return <div className="bl-page near market-page-shell">
     <header className="bl-header market-header">
       <Brand to="/market/" onClick={event=>{
         if (event.button!==0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
         position.current=null
-        setCategory(''); resetSearch()
+        setCategory(''); setNearbyCity(''); setNearbyPosition(null)
         window.scrollTo(0,0)
       }}/>
       <nav className="market-header__nav" aria-label="Меню маркета">
@@ -119,66 +203,86 @@ export default function Market() {
         <Link className="bl-btn bl-btn--s" to="/app/" onClick={()=>analytics.event('market_signup_click')}>Личный кабинет</Link>
       </nav>
     </header>
-    <OfferExposureScope>{detail ?? <>
+    <OfferExposureScope paused={mapOpen || cityOpen || !!preferencesView}>
+      <MarketBookmarks open={bookmarksOpen} offers={allOffers} error={sourceError} loading={sourceLoading}
+        onRetry={retryCatalog} onClose={()=>changePanel('bookmarks',false)} onAssistant={()=>changePanel('search',true)}/>
+      <MarketAssistant open={assistantOpen} category={category} radius={radius} offers={scopeOffers}
+        brands={prefs.brands} interests={prefs.interests} starter={starter} returnFocusId={searchTrigger.current}
+        loading={sourceLoading} error={sourceError} onRetry={retryCatalog} onClose={()=>changePanel('search',false)}/>
+      <MarketPreferencesPanel view={preferencesView} offers={allOffers} prefs={prefs}
+        loading={sourceLoading} error={sourceError} onRetry={retryCatalog}
+        onClose={()=>{if (preferencesView && !initialIntro) changePanel(preferencesView,false)}}/>
+      {detail ?? <OfferExposureHidden hidden={assistantOpen || bookmarksOpen}>
       <main className="near-main">
-        <section className="near-hero"><div className="bl-stack"><h1 className="bl-h1">Лучшее рядом</h1><p className="bl-h4">Скидки, кешбэк и подарки от партнёров</p></div>
-          <section className="near-ask" aria-label="Поиск по предложениям">
-            <span className="near-ai__label"><Sparkles size={14} aria-hidden="true"/>Умный поиск</span>
-            <form className={'near-ask__bar near-ai ym-disable-keys'+(animating ? ' is-busy' : '')} onSubmit={e=>{e.preventDefault();ask(input)}}>
-              <Sparkles size={20} aria-hidden="true" className="near-ai__icon"/>
-              <input type="search" aria-label="Поиск предложений" maxLength={500} value={input}
-                placeholder={turn ? 'Задайте новый вопрос' : partnerDemo ? hint : 'Бренд, товар или услуга'} onChange={e=>{
-                  setInput(e.target.value)
-                  if (!partnerDemo && turn) { setTurn(null); setAnimating(false) }
-                }}/>
-              {(search || turn) && <button type="button" className="bl-icon-btn" aria-label="Сбросить поиск" onClick={resetSearch}><X size={16}/></button>}
-              <button className="bl-btn bl-btn--primary near-ask__send" disabled={!input.trim()} aria-label={partnerDemo ? 'Спросить' : 'Найти'}><ArrowUp size={18}/></button>
-            </form>
-            {turn && <div className={'bl-section near-ask__panel'+(animating ? ' is-busy' : '')}>
-              {partnerDemo && <div className="near-ask__head"><p className="near-ask__me">{turn.text}</p>
-                <button className="bl-btn bl-btn--s bl-btn--ghost" onClick={resetSearch}>Новый вопрос</button></div>}
-              {animating || current.isPending ? <Thinking key={turn.key} offers={items ?? []}/> : items && !current.error && <>
-                <AnimatedReply key={turn.key} text={items.length ? 'В подборке '+offerCount(results.data?.pages[0].total ?? items.length)+'. '+(items[0].catalog?.brand ?? items[0].name)+' — '+(items[0].catalog?.condition || items[0].offer.title)+'.' : 'По этим условиям предложений нет. Попробуйте другой запрос.'}/>
-                {partnerDemo && <div className="near-ask__foot">{['До 300 ₽','Поближе'].map(q=><button className="bl-btn bl-btn--s" key={q} onClick={()=>ask(q)}>{q}</button>)}</div>}
-              </>}
-            </div>}
-          </section>
-        </section>
-        {partnerDemo && !input.trim() && !turn && !category && <PartnerCall />}
-        <div className="near-scroller market-filters" role="group" aria-label="Категории">
-          {[{key:'',label:'Всё',Icon:LayoutGrid},...sections].map(({key,label,Icon})=>
-            <Chip key={key} on={!search && category===key} onClick={()=>{resetSearch();setCategory(key);analytics.event('market_filter')}}>
-              <Icon size={18} aria-hidden="true"/>{label}
-            </Chip>)}
+        <OfferExposureHidden hidden={nearbyOpen}>
+          <MarketPromo suspended={hasOverlay} offers={promo} activeId={activePromoId} onActiveChange={setActivePromoId}
+            onNavigate={element=>rememberControl(element.id)}/>
+        </OfferExposureHidden>
+        {import.meta.env.DEV && partnerDemo && !category && <PartnerCall />}
+        {showPromo && !sourceError && !sourceLoading && <OfferExposureHidden hidden={nearbyOpen}>
+          <MarketDayOffers offers={allOffers} onNavigate={element=>rememberControl(element.id)}/>
+          <MarketBrandShelf offers={allOffers} brands={prefs.brands} onChoose={()=>changePanel('brands',true)} onNavigate={rememberControl}/>
+        </OfferExposureHidden>}
+        {partnerDemo && <DistrictMap key={mapScope} items={scopeOffers} open={mapOpen} cityOpen={cityOpen} fromCenter={fromCenter} radius={nearbyPosition ? geoRadius : radius}
+          position={nearbyPosition} onPosition={setNearbyPosition} onGeoRadius={setGeoRadius}
+          loading={sourceLoading}
+          error={sourceError}
+          initialState={mapState.current?.scope === mapScope ? mapState.current.value : undefined}
+          onStateChange={value=>{mapState.current={scope:mapScope,value}}}
+          onRetry={retryCatalog}
+          onOpenChange={open=>changeArea(radius,open)} onCityChange={changeCity}
+          onAreaChange={(center,value)=>changeArea(value,mapOpen,center)}
+          onOffer={id=>{rememberControl('market-nearby'); void navigate(marketOfferPath(id),{state:{fromCatalog:true,fromMap:mapOpen}})}}/>}
+        {!partnerDemo &&
+          <PublishedNearby open={nearbyOpen} city={nearbyCity} category={category} categories={catalogCategories}
+            position={nearbyPosition} onPosition={setNearbyPosition} onCity={setNearbyCity}
+            onCategory={key=>{setCategory(key);analytics.event('market_filter')}}
+            onOpen={()=>changeNearby(true)} onClose={()=>changeNearby(false)}
+            returnTo={'/market/'+(params.size ? '?'+params.toString() : '')} restored={nearbyRow.current}
+            onNavigate={key=>{nearbyRow.current=key;rememberControl('market-nearby')}}/>}
+        <div className="market-catalog-heading">
+          <h1 className="bl-h1 market-catalog-lead" id="market-heading" tabIndex={-1}>предложения</h1>
+          <button type="button" className="market-interest-edit" onClick={()=>changePanel('interests',true)}>мои интересы</button>
         </div>
-        {partnerDemo && <div className="market-map-tools" aria-label="Предложения рядом">
-          <button className="bl-btn near-mapbtn" aria-pressed={mapOpen} onClick={()=>changeArea(radius || 1000,!mapOpen)}><MapIcon size={18}/>{mapOpen ? 'Скрыть карту' : 'На карте'}</button>
-          <Segmented label="Радиус" value={radius} options={[[0,'Везде'],[500,'500 м'],[1000,'1 км'],[3000,'3 км']]} onChange={v=>changeArea(v,mapOpen)}/>
-          {radius>0 && <span className="bl-caption">Хамовники · сначала ближайшие</span>}
-        </div>}
-        {(current.isPending || current.isPlaceholderData) && <p role="status">Загружаем предложения…</p>}
-        {current.error ? <p role="alert">{current.error.message} <button className="bl-btn" onClick={()=>void current.refetch()}>Повторить</button></p> :
-          items && !animating && !current.isPlaceholderData && <>
-            {mapOpen && <DistrictMap items={items} radius={radius} onNavigate={rememberCard}/>}
-            {search && !turn && results.data && <p aria-live="polite">{results.data.pages[0].reply}</p>}
-            {!items.length && !search && <p className="near-empty" role="status">{radius ? 'В этом радиусе мест нет. Увеличьте радиус или выберите «Везде».' : category ? 'В этой категории пока нет предложений.' : 'Пока нет действующих предложений.'}</p>}
-            {search || radius ? <div key={turn?.key} className="market-catalog">{items.map((o,i)=>
-              <div key={o.id} className={turn ? 'market-result' : undefined} style={turn ? {animationDelay:Math.min(i,6)*70+'ms'} : undefined}>
-                {radius>0 && districtPoint(o.id) && <span className="bl-caption">{distanceText(districtPoint(o.id)!.distance)}</span>}
+        <div className="market-catalog-tools">
+          <MarketAssistantLauncher offers={scopeOffers} brands={prefs.brands} interests={prefs.interests}
+            suspended={hasOverlay} onOpen={draft=>changePanel('search',true,draft)}/>
+          <div className="near-scroller market-filters" role="group" aria-label="Категории"
+            onFocus={event=>{
+              const row=event.currentTarget
+              const bounds=row.getBoundingClientRect()
+              const chip=event.target.getBoundingClientRect()
+              if (chip.right>bounds.right-4) row.scrollLeft+=chip.right-bounds.right+4
+              else if (chip.left<bounds.left+4) row.scrollLeft-=bounds.left+4-chip.left
+            }}>
+            {[{key:'',label:'Всё',Icon:LayoutGrid},...sections].map(({key,label,Icon})=>
+              <Chip key={key} on={category===key} onClick={()=>{setCategory(key);analytics.event('market_filter')}}>
+                <Icon size={18} aria-hidden="true"/>{label}
+              </Chip>)}
+          </div>
+        </div>
+        {(feed.isPending || feed.isPlaceholderData) && <p role="status">Загружаем предложения…</p>}
+        {feed.error ? <p role="alert">{feed.error.message} <button className="bl-btn" onClick={()=>void feed.refetch()}>Повторить</button></p> :
+          items && !feed.isPlaceholderData && <OfferExposureHidden hidden={nearbyOpen}>
+            {!items.length && <p className="near-empty" role="status">{radius ? 'В этом радиусе мест нет. Увеличьте радиус или выберите «Везде».' : category ? 'В этой категории пока нет предложений.' : 'Пока нет действующих предложений.'}</p>}
+            {radius ? <div className="market-catalog">{items.map(o=>
+              <div key={o.id}>
+                {fromCenter && districtPoint(o.id) && <span className="bl-caption">{distanceText(districtPoint(o.id)!.distance)}</span>}
                 <BenefitCard offer={o} onNavigate={rememberCard}/>
               </div>)}</div> :
-              <div className="market-sections">{sections.map(({key,label})=>{
-                const offers = items.filter(o=>o.group===key)
+              <div className="market-sections">{rankedSections.map(({key,label})=>{
+                const offers = items.filter(o=>o.group===key).sort((a,b)=>Number(prefs.brands.includes(summaryFor(b).brand))-Number(prefs.brands.includes(summaryFor(a).brand)))
                 if (!offers.length) return null
-                return <section className="market-section" data-single={counts[key]===1} key={key} aria-labelledby={'market-section-'+key}>
-                  <header className="market-section__heading"><h2 id={'market-section-'+key}>{label}</h2><span>{offerCount(counts[key])}</span></header>
+                return <section className="market-section" key={key} aria-labelledby={'market-section-'+key}>
+                  <header className="market-section__heading"><h2 id={'market-section-'+key}>{label.charAt(0).toLowerCase()+label.slice(1)}</h2><span>{offerCount(counts[key])}</span></header>
                   <div className="market-catalog">{offers.map(o=><BenefitCard grouped key={o.id} offer={o} onNavigate={rememberCard}/>)}</div>
                 </section>
               })}</div>}
-            {current.hasNextPage && <button className="bl-btn" disabled={current.isFetchingNextPage} onClick={()=>{analytics.event('market_more');void current.fetchNextPage()}}>Показать ещё</button>}
-        </>}
+            {feed.hasNextPage && <button className="bl-btn" disabled={feed.isFetchingNextPage} onClick={()=>{analytics.event('market_more');void feed.fetchNextPage()}}>Показать ещё</button>}
+        </OfferExposureHidden>}
     </main>
+    {!hasOverlay && <MarketDock onBookmarks={()=>changePanel('bookmarks',true)} onAssistant={()=>changePanel('search',true)}/>}
     <footer className="near-foot bl-caption"><span>Реклама. Условия предложений предоставляют партнёры.</span><Link to="/app/?start=campaign" onClick={()=>analytics.event('market_signup_click')}>Разместить предложение</Link></footer>
-    </>}</OfferExposureScope>
+    </OfferExposureHidden>}</OfferExposureScope>
   </div>
 }

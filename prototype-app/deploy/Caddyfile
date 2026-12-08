@@ -34,7 +34,7 @@ http://:8081 {
 		header Cache-Control "public, max-age=31536000, immutable"
 		file_server
 	}
-	@static path /img/* /logos/* /video/* /design-system/* /contract-ocr/* /robots.txt /favicon.ico
+	@static path /img/* /logos/* /video/* /design-system/* /contract-ocr/* /vendor/* /nearby-map/* /robots.txt /favicon.ico
 	handle @static {
 		header Cache-Control no-cache
 		file_server

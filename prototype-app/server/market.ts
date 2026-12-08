@@ -6,9 +6,11 @@ import { Hono } from 'hono'
 import { db } from './db.ts'
 import { promoDay, type Receipt } from '../shared/mvp-promo.ts'
 import { campaignMarketCard } from '../shared/campaign-market.ts'
+import { catalogFields } from '../shared/market-catalog.ts'
+import { matchingOfferLocationPoints, normalizeOfferAddress } from '../shared/offer-location.ts'
 import { campaignLabels } from '../shared/cabinet-dashboard.ts'
 import type { PartnerCampaignStatus } from '../shared/mvp-promo.ts'
-import type { MarketOffer, Review } from '../shared/market.ts'
+import type { MarketNearbyResponse, MarketOffer, Review } from '../shared/market.ts'
 import type { IntakeData } from './campaign-intake.ts'
 
 db.exec(`create table if not exists market_publications (
@@ -54,8 +56,8 @@ export function readPartnerCampaign(id:string, _until:string): Pick<Receipt,'sta
 export function campaignCardCopy(id:string, erid:string) {
   const record=staffCatalogRecord(id)
   if (!record) return undefined
-  const {brand,benefit,condition}=record.fields
-  return {catalog:{brand,benefit,condition},erid}
+  const {brand,benefit,condition,description,group}=record.fields
+  return {catalog:{brand,benefit,condition},description,group,erid}
 }
 
 export function updateReview(id: string, employee: string, value: unknown) {
@@ -116,6 +118,7 @@ function updateCampaign(id:string, employee:string, version:number, input?:Pick<
     const publicId = prior?.public_id ?? randomUUID()
     const card=campaignMarketCard({id:publicId,name:String(contract?.company || data.business.name),offer:data.offer,erid,
       category:data.business.category,website:data.business.website,partner:data.mvp,online:data.online,addresses:data.addresses,
+      locationPoints:data.mvp?.locationPoints,
       image:data.offerImage?'/api/market/offers/'+publicId+'/image':'',logo:data.logoImage?'/api/market/offers/'+publicId+'/logo':''})
     const now = Date.now()
     db.prepare(`insert into market_publications values (?,?,?,?,?,?,?,?,?,?,?)
@@ -153,6 +156,29 @@ market.get('/offers', c => {
   const totals = db.prepare(`select json_extract(card,'$.group') category, count(*) total from market_catalogue where ${live} group by 1`).all(day)
   const categories = Object.fromEntries(totals.map(row=>[String(row.category),Number(row.total)]))
   return c.json({items:rows.slice(0,48).map(r=>JSON.parse(String(r.card)) as MarketOffer),more:rows.length>48,categories})
+})
+const nearbyOffers = db.prepare(`select card from market_catalogue where ${live}
+  and json_extract(card,'$.online')=0 and json_array_length(card,'$.addresses')>0
+  order by published_at desc,public_id`)
+market.get('/nearby', c => {
+  const items: MarketNearbyResponse['items'] = []
+  for (const row of nearbyOffers.all(promoDay())) {
+    const card = JSON.parse(String(row.card)) as MarketOffer
+    const { brand, benefit } = catalogFields(card)
+    const image = /^(?:https?:\/\/|\/(?!\/))/i.test(card.image) ? card.image : ''
+    const points = new Map(matchingOfferLocationPoints(card.addresses,card.locationPoints)
+      .map(({address,latitude,longitude}) => [normalizeOfferAddress(address), {latitude,longitude}]))
+    const seen = new Set<string>()
+    for (const rawAddress of card.addresses) {
+      if (typeof rawAddress !== 'string') continue
+      const address = rawAddress.trim(), key = normalizeOfferAddress(address)
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      const point = points.get(key)
+      items.push({ offerId:card.id, brand, title:card.offer.title, benefit, address, group:card.group, image, ...(point && {point}) })
+    }
+  }
+  return c.json({items})
 })
 const liveOffer = db.prepare(`select card from market_catalogue where public_id=? and ${live}`)
 const countSelections = db.prepare('select count(*) total from market_selections where public_id=?')
@@ -216,5 +242,7 @@ market.post('/search', bodyLimit({maxSize:4096,onError:c=>c.json({message:'Сл�
   if (typeof body?.query !== 'string' || !body.query.trim() || body.query.length > 500) return c.json({message:'Введите вопрос до 500 символов'},400)
   const offset=body.offset ?? 0
   if (!Number.isSafeInteger(offset) || offset<0) return c.json({message:'Некорректная страница'},400)
-  return c.json(searchMarket(body.query,offset))
+  const category=body.category ?? ''
+  if (typeof category!=='string' || category.length>32) return c.json({message:'Некорректная категория'},400)
+  return c.json(searchMarket(body.query,offset,category))
 })

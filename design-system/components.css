@@ -406,3 +406,7 @@ a:hover { color: var(--color-link-tertiary); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* Векторные фирменные знаки beeGPT для поиска и шапки диалога. */
+.bl-beegpt-logo { display: block; width: 100px; height: auto; flex: none; }
+.bl-beegpt-avatar { display: block; width: 56px; height: 56px; flex: none; padding: 4px; background: var(--color-static-white); border-radius: 50%; }

@@ -70,6 +70,20 @@
 .mvp-audience-mode .bl-chip.is-active { background: var(--color-brand-primary); color: var(--color-constant-01); }
 .mvp-address { display: flex; align-items: center; gap: var(--space-xs); }
 .mvp-address label { flex: 1; min-width: 0; }
+.mvp-address-map { margin-top: var(--space-xs); min-height: 44px; }
+.mvp-location-picker {
+  display: grid;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+  padding: clamp(8px, 2vw, 16px);
+  border-radius: var(--radius-500);
+  background: var(--color-background-primary);
+}
+.mvp-location-picker p { margin: 0; }
+.mvp-location-picker__address { font-weight: 500; overflow-wrap: anywhere; }
+.mvp-location-picker__map { min-height: 280px; border-radius: var(--radius-400); overflow: hidden; min-width: 0; }
+.mvp-location-picker__actions { flex-wrap: wrap; gap: var(--space-xs); }
+.mvp-location-picker__actions .bl-btn { min-height: 44px; }
 .mvp-submitted-points { list-style: none; margin: 0; padding: 0; }
 .mvp-submitted-points li + li { margin-top: var(--space-xs); }
 @media (max-width: 479px) {

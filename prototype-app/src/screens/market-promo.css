@@ -1,0 +1,387 @@
+/* Пределы для оригинала Столото шириной 478 физических пикселей. */
+:root {
+  --market-native-art-width: 478px;
+}
+
+.market-hd-art {
+  max-width: var(--market-native-art-width);
+}
+
+@media (resolution > 1dppx) {
+  :root { --market-native-art-width: 382px; }
+}
+
+@media (resolution > 1.25dppx) {
+  :root { --market-native-art-width: 318px; }
+}
+
+@media (resolution > 1.5dppx) {
+  :root { --market-native-art-width: 239px; }
+}
+
+@media (resolution > 2dppx) {
+  :root { --market-native-art-width: 182px; }
+}
+
+@media (resolution > 2.625dppx) {
+  :root { --market-native-art-width: 159px; }
+}
+
+@media (resolution > 3dppx) {
+  :root { --market-native-art-width: 119px; }
+}
+
+@media (resolution > 4dppx) {
+  :root { --market-native-art-width: 95px; }
+}
+
+@media (resolution > 5dppx) {
+  :root { --market-native-art-width: 79px; }
+}
+
+.market-promo {
+  position: relative;
+  color: #281f26;
+  border-radius: 40px;
+  isolation: isolate;
+}
+
+.market-promo__viewport {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  border-radius: inherit;
+}
+
+.market-promo__viewport::-webkit-scrollbar {
+  display: none;
+}
+
+.market-promo__track {
+  display: flex;
+}
+
+.market-promo__slide {
+  --field: linear-gradient(120deg, #f8edda, #f8f2e7 56%, #f6e1bf);
+  --art-width: 430px;
+  --art-height: 350px;
+  position: relative;
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+  background: var(--field);
+  color: #282430;
+  isolation: isolate;
+}
+
+.market-promo__link {
+  display: grid;
+  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+  align-items: center;
+  width: 100%;
+  min-height: 380px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  overflow: hidden;
+}
+
+.market-promo__link:focus-visible {
+  outline: 2px solid #1160a0;
+  outline-offset: -4px;
+}
+
+.market-promo__copy {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 32px 0 54px 38px;
+  overflow-wrap: anywhere;
+}
+
+.market-promo__brand,
+.market-promo__date,
+.market-promo__title,
+.market-promo__condition,
+.market-promo__action {
+  display: block;
+  margin: 0;
+}
+
+.market-promo__brand,
+.market-promo__date {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.market-promo__title {
+  font-size: clamp(32px, 5vw, 58px);
+  line-height: 1.02;
+  font-weight: 400;
+}
+
+.market-promo__condition {
+  max-width: 40ch;
+  font-size: 17px;
+  line-height: 22px;
+}
+
+.market-promo__legal {
+  margin: 0;
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.market-promo__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  margin-top: 3px;
+  font-weight: 500;
+}
+
+.market-promo__art {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  isolation: isolate;
+}
+
+.market-promo__art::before,
+.market-promo__art::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+
+.market-promo__art::before {
+  inset: -10%;
+  background: var(--atmosphere, none);
+  mask-image: radial-gradient(ellipse closest-side, #000 56%, transparent 100%);
+  z-index: -2;
+}
+
+.market-promo__art::after {
+  inset: -30% -32%;
+  background: var(--ornament, none);
+  mask-image: var(--ornament-mask, none);
+  z-index: -1;
+}
+
+.market-promo__image {
+  display: block;
+  width: min(94%, calc(var(--art-height) * 1.146));
+  height: auto;
+  object-fit: contain;
+  -webkit-mask-image: var(--matte-x, none), var(--matte-y, none);
+  -webkit-mask-composite: source-in;
+  mask-image: var(--matte-x, none), var(--matte-y, none);
+  mask-composite: intersect;
+}
+
+.market-promo__slide[data-promo-art="2725"] {
+  --field: radial-gradient(ellipse at 70% 8%, #fff8f8 0%, #fde2de 32%, transparent 64%), linear-gradient(154deg,#ffe6eb 0%,#ffe8df 42%,#fc9e93 100%);
+  --atmosphere: radial-gradient(ellipse at 50% 24%, #fffdfc 1%, #ffede9 32%, #ff9a8b 67%, transparent 85%);
+  --ornament: repeating-conic-gradient(from 13deg at 52% 58%,transparent 0 19deg,#fff7f280 20deg 20.45deg,transparent 21deg 31deg);
+  --ornament-mask: radial-gradient(ellipse,#000 26%,#000a 42%,transparent 68%);
+  --matte-x: linear-gradient(90deg,transparent,#000 7%,#000 89%,transparent);
+  --matte-y: linear-gradient(180deg,transparent,#000 7%,#000 78%,transparent);
+}
+
+.market-promo__slide[data-promo-art="3027"] {
+  --field: linear-gradient(130deg,#fff1ad 0%,#f9dd4b 52%,#f9d83d 100%);
+  --atmosphere: radial-gradient(ellipse at 50% 62%,#ffe374 12%,#f9dd4b 40%,transparent 76%);
+  --ornament: repeating-radial-gradient(ellipse at 50% 62%,transparent 0 52px,#fff8c7 54px 55px,transparent 57px 76px);
+  --ornament-mask: radial-gradient(ellipse at 50% 57%,transparent 8%,#000d 27%,#0009 56%,transparent 76%);
+  --matte-x: linear-gradient(90deg,transparent,#000 13%,#000 86%,transparent);
+  --matte-y: linear-gradient(180deg,transparent,#000 10%,#000 83%,transparent);
+}
+
+.market-promo__slide[data-promo-art="3183"] {
+  --field: linear-gradient(110deg,#f5f2f1 0%,#e2e6ed 60%);
+  --art-width: 500px;
+  --art-height: 420px;
+  --atmosphere: radial-gradient(circle at 50% 58%,#e2e6ed 35%,transparent 70%);
+  --ornament: repeating-linear-gradient(90deg,transparent 0 92px,#fcfcff 92px 93px,transparent 93px 148px), repeating-linear-gradient(0deg,transparent 0 69px,#fff 69px 70px,transparent 70px 132px);
+  --ornament-mask: radial-gradient(ellipse,#000 30%,#0007 50%,transparent 72%);
+  --matte-x: linear-gradient(90deg,transparent,#000 15%,#000 85%,transparent);
+  --matte-y: linear-gradient(180deg,transparent,#000 6%,#000 94%,transparent);
+}
+
+.market-promo__slide[data-promo-art="3183"] .market-promo__image {
+  object-fit: cover;
+  object-position: center 54%;
+  width: min(77%, 420px);
+  height: 330px;
+}
+
+.market-promo__slide[data-promo-art="4339"] {
+  --field: linear-gradient(127deg,#fff3ef,#fff 52%,#ffdfe4);
+  --atmosphere: radial-gradient(ellipse at 50% 50%,#fff 35%,#fff6f5 62%,transparent 82%);
+  --ornament: repeating-linear-gradient(129deg,#ffced7 0 12px,transparent 12px 30px);
+  --ornament-mask: linear-gradient(134deg,transparent 48%,#0009 76%,transparent 97%);
+  --matte-x: linear-gradient(90deg,transparent,#000 12%,#000 86%,transparent);
+  --matte-y: linear-gradient(180deg,transparent,#000 7%,#000 89%,transparent);
+}
+
+.market-promo__slide[data-promo-art="4263"] {
+  --field: linear-gradient(132deg,#fff1e6 0%,#fff1e6 40%,#ffb3af 100%);
+  --atmosphere: radial-gradient(ellipse at 34% 50%,#fff1e6 27%,transparent 68%),radial-gradient(ellipse at 79% 50%,#f88492 1%,#ffbfba 43%,transparent 75%);
+  --ornament: radial-gradient(ellipse at 80% 47%,#fff2e64d 13%,transparent 13.3%),radial-gradient(ellipse at 86% 54%,#da647c35 17%,transparent 17.3%),radial-gradient(ellipse at 71% 64%,#f9b9be 12%,transparent 12.3%);
+  --ornament-mask: radial-gradient(ellipse at 71% 50%,#000 32%,transparent 63%);
+  --matte-x: linear-gradient(90deg,transparent,#000 4%,#000 87%,transparent);
+  --matte-y: linear-gradient(180deg,transparent,#000 9%,#000 85%,transparent);
+}
+
+.market-promo__controls {
+  position: absolute;
+  z-index: 1;
+  left: 28px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.market-promo__dots {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.market-promo__dot,
+.market-promo__arrow {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+}
+
+.market-promo__arrow {
+  background: #ffffffa8;
+}
+
+.market-promo__dot::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 10px;
+  background: #44303b75;
+}
+
+.market-promo__dot[aria-pressed="true"]::before,
+.market-promo__dot[aria-current="true"]::before {
+  width: 21px;
+  background: #281f26;
+}
+
+@media (max-width: 760px) {
+  .market-promo {
+    border-radius: 0 0 40px 40px;
+  }
+
+  .market-page-shell .market-promo {
+    margin-inline: calc(-1 * var(--page-side, 16px));
+  }
+
+  .market-promo__link {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 499px;
+    min-height: 499px;
+    padding-bottom: 43px;
+  }
+
+  .market-promo__copy {
+    justify-items: center;
+    gap: 4px;
+    padding: 5px var(--gutter, 20px) 5px;
+    text-align: center;
+  }
+
+  .market-promo__art {
+    grid-row: 1;
+    container-type: size;
+    padding-top: var(--market-promo-top, 12px);
+  }
+
+  .market-promo__art::before {
+    inset: -27% -14% -13%;
+  }
+
+  .market-promo__art::after {
+    inset: -23% -35%;
+  }
+
+  .market-promo__image {
+    width: min(94cqw, calc(100cqh * 1.146), 310px);
+  }
+
+  .market-promo__slide[data-promo-art="3183"] .market-promo__image {
+    width: min(86cqw, 330px);
+    height: min(252px, 100cqh);
+  }
+
+  .market-promo__brand,
+  .market-promo__date {
+    font-size: 13px;
+    line-height: 16px;
+  }
+
+  .market-page-shell .market-promo__copy {
+    gap: 3px;
+  }
+
+  .market-promo__title {
+    font-size: 30px;
+    line-height: 32px;
+  }
+
+  .market-promo__condition {
+    font-size: 15px;
+    line-height: 19px;
+  }
+
+  .market-promo__controls {
+    right: 12px;
+    left: 12px;
+    bottom: 0;
+    justify-content: center;
+  }
+
+  .market-promo__dots {
+    gap: 0;
+  }
+}
+
+@media (max-width: 355px) {
+  .market-promo__title {
+    font-size: 28px;
+    line-height: 30px;
+  }
+
+  .market-promo__condition {
+    font-size: 14px;
+    line-height: 18px;
+  }
+
+  .market-promo__copy {
+    gap: 3px;
+  }
+}

@@ -51,6 +51,20 @@ export const beelineOffers: MarketOffer[] = publishedItems.map(item => {
   }
 })
 
+const stolotoCampaign = snapshot.items.find(item => item.id === 3027)
+const stolotoDetailBanner = 'https://api.partnerka.beeline.ru/static/prpl-import/ee9be037befcc02ef4df863e003435eb'
+
+// Подробная версия относится к конкретному креативу. При смене исходника используем новое изображение каталога.
+export function marketArtworkUrl(card: MarketOffer): string {
+  if (stolotoCampaign?.detail.bannerUrl === stolotoDetailBanner
+      && card.id === 'beef0000-0000-5000-8000-000000003027'
+      && card.image === stolotoCampaign.image && card.erid === stolotoCampaign.erid
+      && card.source?.url === snapshot.source+'offer?id=3027' && card.source.fetchedAt === snapshot.fetchedAt) {
+    return '/img/beeline-benefits/3027-promo-478.png?v=20261203-478'
+  }
+  return card.image
+}
+
 // Compare the served and bundled snapshots when the UI and API update at different times.
 type CatalogItem = {id:number; catalog?:{brand:string; benefit:string; condition:string}}
 const catalogItems: CatalogItem[] = snapshot.items

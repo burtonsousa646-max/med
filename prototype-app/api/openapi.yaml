@@ -570,6 +570,20 @@ paths:
                     type: object
                     additionalProperties: { type: integer, minimum: 1 }
         default: { $ref: '#/components/responses/Error' }
+  /market/nearby:
+    get:
+      operationId: listMarketNearbyOffers
+      responses:
+        '200':
+          description: Публичные адреса действующих офлайн-предложений. Одна строка на адрес предложения.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/MarketNearbyItem' } }
+        default: { $ref: '#/components/responses/Error' }
   /market/offers/{id}:
     parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
     get:
@@ -642,7 +656,15 @@ paths:
       operationId: searchMarketOffers
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [query], properties: { query: { type: string, maxLength: 500 }, offset: { type: integer, minimum: 0 } } } } }
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string, maxLength: 500 }
+                offset: { type: integer, minimum: 0 }
+                category: { type: string, maxLength: 32, description: Группа офферов. Фильтр применяется до подсчёта результатов и разбиения на страницы. }
       responses:
         '200':
           description: Ответ и подходящие действующие предложения
@@ -1495,6 +1517,11 @@ components:
           required: [code, off, cond, site, till]
           additionalProperties: true
           description: Редактируемые поля промокампании, допускающие частичное заполнение
+          properties:
+            locationPoints:
+              type: array
+              maxItems: 10
+              items: { $ref: '#/components/schemas/OfferLocationPoint' }
         contractInput:
           type: object
           properties:
@@ -1536,6 +1563,11 @@ components:
         via: { type: string, enum: [файл раз в неделю, постбэк, коннектор 1С] }
         design: { type: string, enum: [plain, coffee-ivory.png, coffee-teal.png, coffee-takeaway.png] }
         addresses: { type: array, maxItems: 10, items: { type: string, maxLength: 200 } }
+        locationPoints:
+          description: Подтверждённые вручную точки только для перечисленных публичных адресов офлайн-предложения.
+          type: array
+          maxItems: 10
+          items: { $ref: '#/components/schemas/OfferLocationPoint' }
         online: { type: boolean }
         mode: { type: string, enum: [auto, manual] }
         area: { type: string, enum: [рядом с точкой, весь город, вся Россия] }
@@ -1802,7 +1834,34 @@ components:
       required: [catalog, erid]
       properties:
         catalog: { $ref: '#/components/schemas/MarketOffer/properties/catalog' }
+        description: { type: string, maxLength: 12000 }
+        group: { type: string }
         erid: { type: string }
+    GeographicPoint:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90, description: Широта WGS84 в градусах }
+        longitude: { type: number, minimum: -180, maximum: 180, description: Долгота WGS84 в градусах }
+    OfferLocationPoint:
+      allOf:
+        - $ref: '#/components/schemas/GeographicPoint'
+        - type: object
+          required: [address]
+          properties:
+            address: { type: string, minLength: 1, maxLength: 200 }
+    MarketNearbyItem:
+      type: object
+      required: [offerId, brand, title, benefit, address, group, image]
+      properties:
+        offerId: { type: string, minLength: 1, description: Публичный идентификатор предложения }
+        brand: { type: string }
+        title: { type: string }
+        benefit: { type: string }
+        address: { type: string, minLength: 1 }
+        group: { type: string }
+        image: { type: string, description: URL изображения или пустая строка }
+        point: { $ref: '#/components/schemas/GeographicPoint' }
     MarketOffer:
       type: object
       required: [id, name, offer, erid, category, group, online, addresses, website, image, logo]
@@ -1821,6 +1880,10 @@ components:
         group: { type: string }
         online: { type: boolean }
         addresses: { type: array, items: { type: string } }
+        locationPoints:
+          description: Известные точные положения публичных адресов офлайн-предложения.
+          type: array
+          items: { $ref: '#/components/schemas/OfferLocationPoint' }
         website: { type: string }
         image: { type: string }
         logo: { type: string }

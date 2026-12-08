@@ -1,4 +1,5 @@
 import type { MarketOffer } from '../../shared/market'
+import { offerBudgetValue } from '../../shared/market-search'
 import { emptyOffer } from '../../shared/campaign-offer'
 import { marketGroups } from '../../shared/market-catalog'
 import { OFFERS } from './near-offers'
@@ -53,7 +54,7 @@ function priceOf(id: string) {
   return undefined
 }
 export function withinBudget(card: MarketOffer, maximum: number | undefined) {
-  return maximum === undefined || (priceOf(card.id) ?? Infinity) <= maximum
+  return maximum === undefined || (priceOf(card.id) ?? offerBudgetValue(card) ?? Infinity) <= maximum
 }
 export function intentMatches(topic: string, cards: MarketOffer[]) {
   const intent = intents.find(([pattern])=>pattern.test(topic.toLowerCase()))

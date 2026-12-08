@@ -76,6 +76,8 @@ services:
       target: web
       args:
         VITE_METRIKA_ID: ${VITE_METRIKA_ID:-}
+        VITE_YANDEX_MAPS_API_KEY: ${VITE_YANDEX_MAPS_API_KEY:-}
+        VITE_MAP_TILE_URL: ${VITE_MAP_TILE_URL:-}
     environment:
       SITE_ADDRESS: :8080
     ports:

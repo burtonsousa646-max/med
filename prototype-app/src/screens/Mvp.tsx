@@ -593,7 +593,7 @@ export function MvpDone() {
             {me.inn === session.profile?.inn && <Link className="bl-btn" to={'/app/materials?campaign='+encodeURIComponent(id)}>Создать постер A4</Link>}
             <Link className="bl-btn bl-btn--dark" to="/app/campaigns/formats">Создать ещё кампанию</Link>
             <Link className="bl-btn" to="/app/campaigns/new" onClick={e => {
-              try { sessionStorage.setItem(draftKey(session), JSON.stringify({ key: crypto.randomUUID(), step:2, promo: p })) }
+              try { sessionStorage.setItem(draftKey(session), JSON.stringify({ key: crypto.randomUUID(), step:2, promo: { ...p, locationPoints:[] } })) }
               catch { e.preventDefault(); toast('Не удалось скопировать условия в черновик') }
             }}>Создать на основе этой кампании</Link>
           </div>

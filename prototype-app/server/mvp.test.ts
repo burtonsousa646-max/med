@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import type { Promo } from '../shared/mvp-promo.ts'
+import type { MarketNearbyResponse } from '../shared/market.ts'
 import { validPromo } from '../shared/mvp-promo.ts'
 import { periodStart } from '../shared/cabinet-dashboard.ts'
 import { PreviewInbox } from './preview-inbox.ts'
@@ -29,6 +30,7 @@ const profile = { inn:'7707083893', company:'Магазин', addr:'Москва
 const promo = { code:'TEST20', off:'20', cond:'на первую покупку', site:'shop.example.test', till:'2099-07-01', fee:'9', check:'2500', via:'постбэк', design:'coffee-teal.png',
   addresses:[profile.addr, 'Москва, ул. Вторая, 33'], online:false, mode:'manual', area:'весь город', city:'Самара',
   gender:'женщины', age:'35 и старше', income:'выше среднего', moment:'день зарплаты', wishes:'По выходным' } satisfies Promo
+const locationPoint = {address:promo.addresses[0],latitude:55.742,longitude:37.585}
 const contractDetails={legalName:'ООО Партнёр',kpp:'770101001',ogrn:'1027700132195',legalAddress:'г. Самара',signer:'Анна Иванова',signerRole:'Директор',bank:'Банк',bik:'044525225',account:'40702810000000000001',correspondentAccount:'30101810000000000001',taxSystem:'УСН'}
 function signedContract(email:string) {
   const id=randomUUID()
@@ -69,9 +71,17 @@ test('partner access requires a verified session, including reads after logout',
 
 test('independent account drafts, optimistic updates, company scoping and atomic retirement on submission',async t=>{
   const email='draft-owner@example.test',cookie=await login(email),other=await login('draft-other@example.test')
-  const id=randomUUID(),extra=randomUUID(),data={promo:{...promo,site:''},step:1,adReviewed:false,audienceReviewed:false,sourceReady:true}
-  const path='/drafts/'+id, write=(version:number,patch=data)=>api.request(path,post({version,data:patch},cookie))
+  const id=randomUUID(),extra=randomUUID(),data={promo:{...promo,site:'',locationPoints:[locationPoint]},step:1,adReviewed:false,audienceReviewed:false,sourceReady:true}
+  const path='/drafts/'+id
+  const write=(version:number,patch:Omit<typeof data,'promo'> & {promo:Promo}=data)=>api.request(path,post({version,data:patch},cookie))
+  for (const invalid of [
+    {...data.promo, addresses:['Москва, Новый адрес, 5']},
+    {...data.promo, online:true},
+    {...data.promo, locationPoints:[locationPoint,locationPoint]},
+    {...data.promo, locationPoints:[{...locationPoint,longitude:181}]},
+  ]) assert.equal((await write(0,{...data,promo:invalid})).status,422)
   assert.equal((await write(0)).status,200)
+  assert.deepEqual((await (await api.request(path,{headers:{cookie}})).json()).data.promo.locationPoints,[locationPoint])
   assert.equal((await api.request('/drafts/'+extra,post({version:0,data},cookie))).status,200)
   assert.equal((await api.request(path,{headers:{cookie:other}})).status,404)
   assert.deepEqual(await (await api.request('/drafts',{headers:{cookie:other}})).json(),[])
@@ -274,7 +284,7 @@ test('print sources use verified email and current INN for both intake paths, in
   assert.equal((await detail(owner,id)).status,404)
 })
 
-test('publication requires all staff confirmations, persists after restart and expires everywhere', async () => {
+test('publication requires all staff confirmations, persists after restart and expires everywhere', async t => {
   const owner = await login('market-owner@example.test')
   const member = 'moderator@example.test'
   db.prepare('insert into v4_staff_members values (?,?,?)').run(member,Date.now(),'fixture')
@@ -285,18 +295,27 @@ test('publication requires all staff confirmations, persists after restart and e
   assert.equal((await staff.request('/team',{headers:{cookie:moderator}})).status,403)
   const partner = {...profile,category:'Кофейня',addr:'Юридический адрес партнёра'}
   await api.request('/company',post(partner,owner))
-  const submission = await api.request('/campaigns',post({inn:profile.inn,key:signedContract('market-owner@example.test'),promo:{...promo,design:'plain'}},owner))
+  const campaignKey = signedContract('market-owner@example.test')
+  const launch = (target: Promo) => api.request('/campaigns',post({inn:profile.inn,key:campaignKey,promo:target},owner))
+  assert.equal((await launch({...promo,locationPoints:[{...locationPoint,address:partner.addr}]})).status,422)
+  const submission = await launch({...promo,design:'plain',locationPoints:[{...locationPoint,address:locationPoint.address.toUpperCase()}]})
   assert.equal(submission.status,201)
   const {id} = await submission.json()
   const reviewPath = '/submissions/'+id+'/review'
   const save = (reviewed:boolean,paid:boolean,erid:string,version:number,cookie=moderator) => staff.request(reviewPath,post({reviewed,paid,erid,version},cookie))
   const publicApi = (path:string) => app.request('/api/market/offers'+path)
   const feed = async () => (await (await publicApi('')).json()).items.filter((o: {source?:unknown})=>!o.source)
+  const nearby = async (): Promise<MarketNearbyResponse['items']> => {
+    const response = await app.request('/api/market/nearby')
+    assert.equal(response.status,200)
+    return (await response.json()).items
+  }
   assert.equal((await save(true,true,'ExampleErid',0,owner)).status,401)
   assert.equal((await save(true,true,'ExampleErid',0,'')).status,401)
   assert.equal((await save(true,true,'bad erid',0)).status,400)
   assert.equal((await save(false,true,'ExampleErid',0)).status,200)
   assert.deepEqual(await feed(),[])
+  assert.deepEqual(await nearby(),[])
   assert.equal((await save(true,false,'ExampleErid',0)).status,409)
   assert.equal((await save(true,true,'',1)).status,200)
   assert.deepEqual(await feed(),[])
@@ -312,6 +331,32 @@ test('publication requires all staff confirmations, persists after restart and e
   assert.equal(live[0].image,'')
   assert.equal((await publicApi('/'+key+'/image')).status,404)
   assert.deepEqual(live[0].addresses,promo.addresses)
+  assert.deepEqual(live[0].locationPoints,[locationPoint])
+  const publicAddresses = await nearby()
+  assert.deepEqual(publicAddresses.map(row=>[row.offerId,row.address,row.point]), [
+    [key,promo.addresses[0],{latitude:locationPoint.latitude,longitude:locationPoint.longitude}],
+    [key,promo.addresses[1],undefined],
+  ])
+  for (const row of publicAddresses) {
+    assert.deepEqual(Object.keys(row).filter(field=>field!=='point').sort(),['address','benefit','brand','group','image','offerId','title'])
+  }
+  const importedId = randomUUID(), onlineId = randomUUID()
+  const legacyAddress = 'Москва, ул. Третья, 1'
+  const importedCard = {...live[0],id:importedId,addresses:[legacyAddress,legacyAddress.toUpperCase()],image:'data:image/png;base64,AAAA'}
+  const insertImport = db.prepare('insert into market_imports values (?,?,?,?)')
+  const deleteImports = db.prepare('delete from market_imports where public_id in (?,?)')
+  insertImport.run(importedId,Date.now()-1,promo.till,JSON.stringify(importedCard))
+  insertImport.run(onlineId,Date.now()-1,promo.till,JSON.stringify({...importedCard,id:onlineId,online:true}))
+  t.after(()=>deleteImports.run(importedId,onlineId))
+  const imported = (await nearby()).filter(row=>row.offerId===importedId)
+  assert.equal(imported.length,1)
+  assert.equal(imported[0].address,legacyAddress)
+  assert.equal(imported[0].image,'')
+  assert.equal(imported[0].point,undefined)
+  assert.ok(!(await nearby()).some(row=>row.offerId===onlineId))
+  db.prepare('update market_imports set card=? where public_id=?').run(JSON.stringify({...importedCard,locationPoints:undefined}),importedId)
+  assert.deepEqual((await nearby()).filter(row=>row.offerId===importedId),imported)
+  deleteImports.run(importedId,onlineId)
   assert.equal(live[0].group,'food')
   for (const privateValue of [id,partner.inn,partner.addr,member,'market-owner@example.test',promo.via,promo.wishes,promo.check]) {
     assert.ok(!JSON.stringify(live).includes(privateValue!),String(privateValue))
@@ -334,6 +379,7 @@ test('publication requires all staff confirmations, persists after restart and e
   await save(true,false,'ExampleErid',3)
   assert.equal(await partnerStatus(),'stopped')
   assert.equal((await publicApi('/'+key)).status,404)
+  assert.deepEqual(await nearby(),[])
   const resumed = await (await save(true,true,'ExampleErid',4)).json()
   assert.equal(resumed.review.publicId,key)
   assert.equal(await partnerStatus(),'published')
@@ -341,6 +387,7 @@ test('publication requires all staff confirmations, persists after restart and e
   assert.equal(await partnerStatus(),'archived')
   assert.deepEqual(await feed(),[])
   assert.equal((await publicApi('/'+key)).status,404)
+  assert.deepEqual(await nearby(),[])
   const search = await app.request('/api/market/search',post({query:'Кофейня'}))
   assert.deepEqual((await search.json()).items.filter((o:{source?:unknown})=>!o.source),[])
   const receipt = await api.request('/campaigns/'+id,{headers:{cookie:owner}})

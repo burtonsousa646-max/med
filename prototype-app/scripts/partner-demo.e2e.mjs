@@ -4,10 +4,10 @@ import { fillMissingContractFields, contractPageText } from './contract-fixture.
 import { join } from 'node:path'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { build } from 'vite'
+import { build, preview as previewBuild } from 'vite'
 import { chromium } from 'playwright'
 
-const origin = 'https://ad.napovtor.ru'
+const liveOrigin = 'https://ad.napovtor.ru'
 const live = process.env.DEMO_LIVE === '1'
 test('built partner demo: email, INN, campaign, reload and re-entry without API calls', { timeout:120_000 }, async t => {
   const demoDir=live ? '' : await mkdtemp(join(tmpdir(),'partner-demo-build-'))
@@ -15,25 +15,32 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
     t.after(()=>rm(demoDir,{recursive:true,force:true}))
     await build({mode:'partner-demo',logLevel:'error',build:{outDir:demoDir}})
   }
-  const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH})
+  // Вложенный OCR-воркер загружает файлы напрямую, минуя Playwright route.fulfill.
+  const server = live ? null : await previewBuild({mode:'partner-demo',logLevel:'error',build:{outDir:demoDir},preview:{host:'127.0.0.1',port:0,allowedHosts:['ad.napovtor.ru']}})
+  if(server)t.after(()=>new Promise(resolve=>server.httpServer.close(resolve)))
+  const origin = server ? 'http://ad.napovtor.ru:'+server.httpServer.address().port : liveOrigin
+  const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    args:live?[]:['--host-resolver-rules=MAP ad.napovtor.ru 127.0.0.1','--unsafely-treat-insecure-origin-as-secure='+origin]})
   t.after(()=>browser.close())
   const context = await browser.newContext({viewport:{width:1157,height:900},reducedMotion:'reduce'})
   const unexpected = []
   await context.route('**/*',async route => {
     const req = route.request(), url = new URL(req.url())
+    if (!['http:','https:'].includes(url.protocol)) return route.continue()
+    // Иконку Carnica подменяем локально, чтобы проверка не зависела от CDN.
+    if (url.origin !== origin && url.pathname === '/upload/images/carnica/icons/IconChevronDown.svg')
+      return route.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg"/>'})
     if (url.origin !== origin || !['GET','HEAD'].includes(req.method()) || url.pathname.startsWith('/api/')) {
       unexpected.push(req.method()+' '+url.pathname)
       return route.abort()
     }
-    if (live) return route.continue()
-    const file = url.pathname === '/' || /^\/(?:app|market)(?:\/|$)/.test(url.pathname) ? 'index.html' : url.pathname
-    return route.fulfill({path:join(demoDir,file)})
+    return route.continue()
   })
   const page = await context.newPage()
   page.on('pageerror',error=>unexpected.push(error.message))
   page.setDefaultTimeout(12_000)
   await page.goto(origin+'/')
-  await page.getByRole('link',{name:'войти',exact:true}).click()
+  await page.getByRole('link',{name:/^войти(?: в кабинет)?$/i}).click()
   async function signIn(checkReload, tab=page, email='partner@example.test') {
     assert.equal(await tab.getByLabel('рабочая почта').inputValue(),email)
     await tab.getByRole('button',{name:'Получить тестовый код'}).click()
@@ -222,10 +229,46 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   const visitor = await context.newPage()
   visitor.on('pageerror',e=>unexpected.push(e.message))
   await visitor.goto(origin+'/market/')
-  await visitor.getByRole('searchbox',{name:'Поиск предложений'}).fill('гортензий')
+  const interests = visitor.getByRole('dialog',{name:'что вам интересно?'})
+  const searchLauncher = visitor.getByRole('button',{name:/Бренд, товар или услуга.*beeGPT/})
+  if (live) await interests.or(searchLauncher).first().waitFor()
+  if (!live || await interests.isVisible()) await interests.getByRole('button',{name:'пропустить'}).click()
+  if (!live) {
+    const daily = visitor.getByRole('region',{name:'акции дня'}).getByRole('link')
+    await daily.first().waitFor()
+    assert.equal(await visitor.locator('.partner-call, .call-compact').count(),0)
+    const ids = await daily.evaluateAll(cards=>cards.map(card=>card.id))
+    assert.equal(ids.length,5)
+    assert.equal(new Set(ids).size,ids.length)
+    const dailyOffer = daily.last()
+    const ticket = new URL(await dailyOffer.getAttribute('href'),origin)
+    await dailyOffer.click()
+    await visitor.waitForURL(url=>url.pathname===ticket.pathname)
+    await visitor.goBack()
+    await visitor.waitForFunction(id=>document.activeElement?.id===id,ids.at(-1))
+    const promo = visitor.getByRole('region',{name:'Подборка предложений'})
+    if (await promo.count()) {
+      await visitor.emulateMedia({reducedMotion:'no-preference'})
+      assert.equal(await promo.getByRole('button',{name:/автосмену баннеров/}).count(),0)
+      await visitor.emulateMedia({reducedMotion:'reduce'})
+    }
+    const categories = visitor.getByRole('group',{name:'Категории',exact:true})
+    assert.ok(await categories.evaluate(row=>row.scrollWidth>row.clientWidth &&
+      new Set([...row.children].map(chip=>chip.offsetTop)).size===1))
+    await categories.getByRole('button').last().focus()
+    assert.ok(await categories.evaluate(row=>row.scrollLeft>0))
+  }
+  await searchLauncher.click()
+  const assistant=visitor.getByRole('dialog',{name:'beeGPT'})
+  const question=assistant.getByRole('searchbox',{name:'Поиск предложений'})
+  await question.fill('гортензий')
+  await question.press('Enter')
   await visitor.getByText('Найдено предложений: 1',{exact:true}).waitFor()
-  await visitor.getByText('Купон на корзину гортензий',{exact:true}).waitFor()
-  await visitor.getByRole('button',{name:'Сбросить поиск'}).click()
+  await assistant.getByText('Купон на корзину гортензий',{exact:true}).waitFor()
+  await assistant.getByRole('link',{name:/Подробнее: Флаувау/}).click()
+  await visitor.getByRole('link',{name:'К диалогу beeGPT'}).click()
+  await assistant.getByText('Купон на корзину гортензий',{exact:true}).waitFor()
+  await visitor.keyboard.press('Escape')
   const offer=visitor.locator('.near-card').filter({hasText:'На дегустацию по субботам'})
   await visitor.locator('.near-card').first().waitFor()
   assert.equal(await offer.count(),0)

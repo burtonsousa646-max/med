@@ -547,6 +547,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/market/nearby": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMarketNearbyOffers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/market/offers/{id}": {
         parameters: {
             query?: never;
@@ -1539,6 +1555,8 @@ export interface components {
             };
             /** @description Редактируемые поля промокампании, допускающие частичное заполнение */
             promo: {
+                locationPoints?: components["schemas"]["OfferLocationPoint"][];
+            } & {
                 [key: string]: unknown;
             };
             contractInput?: {
@@ -1587,6 +1605,8 @@ export interface components {
             /** @enum {string} */
             design: "plain" | "coffee-ivory.png" | "coffee-teal.png" | "coffee-takeaway.png";
             addresses: string[];
+            /** @description Подтверждённые вручную точки только для перечисленных публичных адресов офлайн-предложения. */
+            locationPoints?: components["schemas"]["OfferLocationPoint"][];
             online: boolean;
             /** @enum {string} */
             mode: "auto" | "manual";
@@ -1827,7 +1847,30 @@ export interface components {
         };
         MarketCardCopy: {
             catalog: components["schemas"]["MarketOffer"]["catalog"];
+            description?: string;
+            group?: string;
             erid: string;
+        };
+        GeographicPoint: {
+            /** @description Широта WGS84 в градусах */
+            latitude: number;
+            /** @description Долгота WGS84 в градусах */
+            longitude: number;
+        };
+        OfferLocationPoint: components["schemas"]["GeographicPoint"] & {
+            address: string;
+        };
+        MarketNearbyItem: {
+            /** @description Публичный идентификатор предложения */
+            offerId: string;
+            brand: string;
+            title: string;
+            benefit: string;
+            address: string;
+            group: string;
+            /** @description URL изображения или пустая строка */
+            image: string;
+            point?: components["schemas"]["GeographicPoint"];
         };
         MarketOffer: {
             /** Format: uuid */
@@ -1853,6 +1896,8 @@ export interface components {
             group: string;
             online: boolean;
             addresses: string[];
+            /** @description Известные точные положения публичных адресов офлайн-предложения. */
+            locationPoints?: components["schemas"]["OfferLocationPoint"][];
             website: string;
             image: string;
             logo: string;
@@ -3456,6 +3501,29 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    listMarketNearbyOffers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Публичные адреса действующих офлайн-предложений. Одна строка на адрес предложения. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MarketNearbyItem"][];
+                    };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getMarketOffer: {
         parameters: {
             query?: never;
@@ -3616,6 +3684,8 @@ export interface operations {
                 "application/json": {
                     query: string;
                     offset?: number;
+                    /** @description Группа офферов. Фильтр применяется до подсчёта результатов и разбиения на страницы. */
+                    category?: string;
                 };
             };
         };

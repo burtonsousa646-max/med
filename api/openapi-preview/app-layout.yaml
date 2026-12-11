@@ -1,0 +1,83 @@
+openapi: 3.1.0
+info:
+  title: Доступ к кабинету и проверка приглашения
+  version: 1.0.0
+  description: Кандидат на включение в единый API вместе с обработчиками Gateway.
+servers:
+  - url: /api
+tags:
+  - name: partners
+    description: Доступ к кабинету и приглашения партнёров.
+security:
+  - Access: []
+paths:
+  /v1/partners/access:
+    get:
+      operationId: getPartnerAccess
+      summary: Получить роль и действующие разрешения текущего пользователя
+      tags: [partners]
+      responses:
+        '200':
+          description: Права из подтверждённого контекста сессии.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [role, permissions]
+                properties:
+                  role: { type: string, minLength: 1 }
+                  permissions:
+                    type: array
+                    uniqueItems: true
+                    items: { type: string, minLength: 1 }
+        '401':
+          $ref: ../openapi-shared/auth-partners.yaml#/components/responses/Unauthorized
+        '500':
+          $ref: ../openapi-shared/auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ../openapi-shared/auth-partners.yaml#/components/responses/Unavailable
+  /v1/partners/invitations/{invitationId}:
+    get:
+      operationId: checkPartnerInvitation
+      summary: Проверить действительность приглашения и право получателя
+      tags: [partners]
+      parameters:
+        - name: invitationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Приглашение доступно текущему пользователю и может быть принято.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invitationId, expiresAt]
+                properties:
+                  invitationId: { type: string, format: uuid }
+                  expiresAt: { type: string, format: date-time }
+        '400':
+          $ref: ../openapi-shared/auth-partners.yaml#/components/responses/AuthPartnersInvalidRequest
+        '401':
+          $ref: ../openapi-shared/auth-partners.yaml#/components/responses/Unauthorized
+        '404':
+          $ref: ../openapi-shared/auth-partners.yaml#/components/responses/NotFound
+        '409':
+          $ref: ../openapi-shared/auth-partners.yaml#/components/responses/Conflict
+        '500':
+          $ref: ../openapi-shared/auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ../openapi-shared/auth-partners.yaml#/components/responses/Unavailable
+components:
+  securitySchemes:
+    Access:
+      type: apiKey
+      in: cookie
+      name: access_token

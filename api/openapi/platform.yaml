@@ -113,7 +113,19 @@ components:
       type: object
       description: Белый список флагов личного кабинета.
       additionalProperties: false
-      properties: {}
+      properties:
+        app.section.dashboard:
+          description: Доступность раздела «Главная».
+          type: boolean
+        app.section.my-campaigns:
+          description: Доступность раздела «Мои кампании».
+          type: boolean
+        app.section.stats:
+          description: Доступность раздела «Статистика».
+          type: boolean
+        app.section.organization:
+          description: Доступность раздела «Организация».
+          type: boolean
     BackofficeFeatureFlags:
       type: object
       description: Белый список флагов бэкофиса.

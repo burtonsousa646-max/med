@@ -13,6 +13,10 @@ service PartnersService {
   rpc EnsureUserProfile(EnsureUserProfileRequest) returns (EnsureUserProfileResponse);
   // Возвращает профиль для подтверждённого пользователя. До членства организация отсутствует.
   rpc GetUserProfile(GetUserProfileRequest) returns (GetUserProfileResponse);
+  // Снимок действующих прав для пользователя из подтверждённой сессии.
+  rpc GetUserAccess(GetUserAccessRequest) returns (GetUserAccessResponse);
+  // Проверяет ожидающее приглашение без изменения данных.
+  rpc CheckInvitation(CheckInvitationRequest) returns (CheckInvitationResponse);
   // Для оформления кампании. Сначала используется текущее членство, иначе регистрируется свободный ИНН.
   rpc ResolveCampaignOrganization(ResolveCampaignOrganizationRequest) returns (ResolveCampaignOrganizationResponse);
   // Проверяет действующую пару. Для неподтверждённой пары NOT_FOUND без данных организации.
@@ -104,3 +108,24 @@ message RevokeInvitationRequest {
 }
 
 message RevokeInvitationResponse {}
+
+// Идентификаторы пользователя и организации задаёт Gateway из контекста сессии.
+message GetUserAccessRequest {
+  string user_id = 1;
+  optional string organization_id = 2;
+}
+
+message GetUserAccessResponse {
+  string role_code = 1;
+  repeated string permissions = 2;
+}
+
+message CheckInvitationRequest {
+  string user_id = 1;
+  string verified_email = 2;
+  string invitation_id = 3;
+}
+
+message CheckInvitationResponse {
+  Invitation invitation = 1;
+}

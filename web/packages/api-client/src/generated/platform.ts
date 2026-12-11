@@ -205,7 +205,16 @@ export interface components {
         /** @description Белый список флагов лендинга. */
         LandingFeatureFlags: Record<string, never>;
         /** @description Белый список флагов личного кабинета. */
-        AppFeatureFlags: Record<string, never>;
+        AppFeatureFlags: {
+            /** @description Доступность раздела «Главная». */
+            "app.section.dashboard"?: boolean;
+            /** @description Доступность раздела «Мои кампании». */
+            "app.section.my-campaigns"?: boolean;
+            /** @description Доступность раздела «Статистика». */
+            "app.section.stats"?: boolean;
+            /** @description Доступность раздела «Организация». */
+            "app.section.organization"?: boolean;
+        };
         /** @description Белый список флагов бэкофиса. */
         BackofficeFeatureFlags: Record<string, never>;
         Organization: {

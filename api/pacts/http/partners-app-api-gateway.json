@@ -58,6 +58,52 @@
       "response": {
         "status": 204
       }
+    },
+    {
+      "description": "чтение доступов кабинета",
+      "providerStates": [
+        {
+          "name": "у пользователя подтверждена сессия и есть права кабинета"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/partners/access"
+      },
+      "response": {
+        "body": {
+          "permissions": [
+            "stats.access"
+          ],
+          "role": "partner-employee"
+        },
+        "headers": {
+          "Cache-Control": "no-store",
+          "Content-Type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "чтение флагов кабинета для навигации",
+      "providerStates": [
+        {
+          "name": "флаг статистики включён для пользователя"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/feature-flags/app"
+      },
+      "response": {
+        "body": {
+          "app.section.stats": true
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 200
+      }
     }
   ],
   "metadata": {

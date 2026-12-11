@@ -109,6 +109,7 @@ async function definition(id: string): Promise<AppDefinition> {
         path: '/v1/items/{id}',
         controller: resource,
         handler: 'item',
+        access: 'public' as const,
       },
       {
         operationId: 'privateOperation',
@@ -116,6 +117,7 @@ async function definition(id: string): Promise<AppDefinition> {
         path: '/v1/private',
         controller: resource,
         handler: 'privateOperation',
+        access: 'session' as const,
       },
       {
         operationId: 'getFeatureFlags',
@@ -123,6 +125,7 @@ async function definition(id: string): Promise<AppDefinition> {
         path: '/v1/feature-flags',
         controller: flags,
         handler: 'getFeatureFlags',
+        access: 'public' as const,
       },
     ],
   }

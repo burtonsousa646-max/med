@@ -126,6 +126,7 @@ describe('K4: приоритет пересекающихся маршрутов
                   path: '/v1/{first}',
                   controller: ConflictingController,
                   handler: 'first',
+                  access: 'session' as const,
                 },
                 {
                   operationId: 'second',
@@ -133,6 +134,7 @@ describe('K4: приоритет пересекающихся маршрутов
                   path: '/v1/{second}',
                   controller: ConflictingController,
                   handler: 'second',
+                  access: 'session' as const,
                 },
               ],
             },
@@ -195,6 +197,7 @@ describe('K4: приоритет пересекающихся маршрутов
         path: parameterPath,
         controller: parameterController,
         handler: 'parameter',
+        access: 'session' as const,
       }
       const literalBinding = {
         operationId: 'literal',
@@ -202,6 +205,7 @@ describe('K4: приоритет пересекающихся маршрутов
         path: literalPath,
         controller: literalController,
         handler: 'literal',
+        access: 'public' as const,
       }
       const operations = literalFirst
         ? [literalBinding, parameterBinding]

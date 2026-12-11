@@ -170,7 +170,14 @@ describe('K9: отмена gRPC при разрыве HTTP', () => {
           id,
           documentFile,
           operations: [
-            { operationId: 'call', method: 'POST', path: '/v1/call', controller, handler: 'call' },
+            {
+              operationId: 'call',
+              method: 'POST',
+              path: '/v1/call',
+              controller,
+              handler: 'call',
+              access: 'public' as const,
+            },
           ],
         }
       }),

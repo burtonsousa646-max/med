@@ -55,6 +55,7 @@ it('K8: недоступный Unleash даёт false без потери гот
               path: '/v1/feature-flags',
               controller,
               handler: 'getFeatureFlags',
+              access: 'public' as const,
             },
           ],
         },

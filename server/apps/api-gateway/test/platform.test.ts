@@ -72,7 +72,16 @@ describe('Общий API платформы', () => {
       for (const name of ['landing', 'app', 'backoffice']) {
         const response = await fetch(`${base}/api/v1/feature-flags/${name}`)
         expect(response.status).toBe(200)
-        expect(await response.json()).toEqual({})
+        expect(await response.json()).toEqual(
+          name === 'app'
+            ? {
+                'app.section.dashboard': false,
+                'app.section.my-campaigns': false,
+                'app.section.organization': false,
+                'app.section.stats': false,
+              }
+            : {},
+        )
       }
       const suggestions = await fetch(`${base}/api/v1/suggestions/parties`, {
         method: 'POST',

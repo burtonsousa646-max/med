@@ -4,7 +4,7 @@ import { MicroserviceOptions, Transport } from '@nestjs/microservices'
 import { ExpressAdapter, NestExpressApplication } from '@nestjs/platform-express'
 import { ConfigModule } from '@platform/config'
 import { PROTO_LOADER_OPTIONS, protoPath } from '@platform/contracts'
-import { FeatureFlagsModule } from '@platform/feature-flags'
+import { FeatureFlagsClient, FeatureFlagsModule } from '@platform/feature-flags'
 import { GrpcHealthController, HealthController, HealthModule, HealthState } from '@platform/health'
 import { PlatformLogger, PlatformLoggerModule, createPlatformLogger } from '@platform/logger'
 import express, { ErrorRequestHandler, NextFunction, Request, Response, Router } from 'express'
@@ -15,12 +15,14 @@ import type { OpenApiValidatorOpts } from 'express-openapi-validator/dist/openap
 import 'reflect-metadata'
 import type { GatewayOptions } from './app.types.ts'
 import { AuthPolicy } from './auth/policy.ts'
+import { SectionAccessPolicy } from './auth/section-access-policy.ts'
 import { RequestContexts } from './context.ts'
 import { GatewayError, PublicOnlyAccessPolicy, SafeExceptionFilter, sendError } from './errors.ts'
 import { FeatureFlagsService } from './feature-flags.ts'
 import { RequestScope } from './grpc'
 import { ShutdownCoordinator } from './lifecycle'
 import { APP_REGISTRY, OpenApiRegistry } from './openapi'
+import { PartnersGrpcClient } from './partners/client.ts'
 
 /** Создаёт HTTP и gRPC инфраструктуру Gateway с заданным реестром приложений. */
 export async function createGateway(options: GatewayOptions) {
@@ -123,6 +125,12 @@ export async function createGateway(options: GatewayOptions) {
     await app.close()
   })
   const access = new PublicOnlyAccessPolicy()
+  const hasSectionOperations = definitions.some((definition) =>
+    definition.operations.some((binding) => typeof binding.access === 'object'),
+  )
+  const sectionAccess = hasSectionOperations
+    ? new SectionAccessPolicy(app.get(PartnersGrpcClient), app.get(FeatureFlagsClient))
+    : undefined
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store')
     if (req.method === 'GET' && ['/health/live', '/health/ready'].includes(req.path)) {
@@ -222,14 +230,25 @@ export async function createGateway(options: GatewayOptions) {
         return
       }
       void (async () => {
-        if (options.authPolicy)
+        const scope = contexts.get(req)
+        const policy = route.binding.access
+        if (options.authPolicy) {
           await options.authPolicy.authorize(
             req,
             route.operation,
-            contexts.get(req),
+            scope,
+            policy,
             route.binding.userActivity,
           )
-        else access.assertAllowed(route.operation)
+        } else {
+          access.assertAllowed(route.operation)
+        }
+        if (typeof policy === 'object') {
+          const identity = options.authPolicy?.getIdentity(req)
+          if (!identity || !sectionAccess) throw new GatewayError(503)
+          await sectionAccess.authorize(policy, identity, scope)
+        }
+        if (scope.signal.aborted || res.writableEnded) throw new GatewayError(503)
         next()
       })().catch((cause: unknown) => {
         sendError(res, cause)

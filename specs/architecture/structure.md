@@ -311,6 +311,8 @@ Host использует имя `@platform/<app>-host`. Модули кабин
 
 `web/apps/partners-app/host` — `@platform/partners-app-host`. Первый модуль — `web/apps/partners-app/modules/auth`, пакет `@partners-app/auth-module`. Host создаёт общий store, API-клиент, QueryClient и роутер, подключает провайдеры и управляет layout. `/app/auth` открывает layout авторизации с модулем входа, `/app/dashboard` и вложенные маршруты — layout кабинета с сайдбаром и соответствующим маршруту модулем. Модули получают данные через consumer общих провайдеров. Неизвестные маршруты показывают Empty State. Старые ссылки приглашений `/app/invitations/<invitationId>` переходят на `/app/dashboard/invitations/<invitationId>`. Модель сессии и интеграция — в [дизайне 005](../features/005-email-auth/design.md#интеграция-входа-в-spa-кабинета).
 
+Целевая схема App Layout по ADR 0015 заменяет маршруты кабинета из приведённого выше описания при поставке фичи 010. Host владеет Sidebar, Top App Bar и реестром разделов. `/app` открывает каркас, `/app/auth` — вход, разделы открываются по `/app/<chapter>`, Dashboard — по `/app/dashboard`, приглашение — по `/app/invitations/<id>`. Проверка интерфейса использует права Partners и флаги, а серверный допуск — правила ADR 0014.
+
 ### Host
 
 ```

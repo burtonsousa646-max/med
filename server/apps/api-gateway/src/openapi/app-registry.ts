@@ -32,6 +32,7 @@ export function createAppRegistry(
         ...operations,
         ...(
           [
+            ['getPartnerAccess', 'GET', '/v1/partners/access', false],
             ['getOwnPartnerProfile', 'GET', '/v1/partners/profile', false],
             ['createPartnerInvitation', 'POST', '/v1/partners/invitations/{invitationId}', true],
             ['acceptPartnerInvitation', 'PATCH', '/v1/partners/invitations/{invitationId}', true],

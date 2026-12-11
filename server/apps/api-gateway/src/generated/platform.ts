@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/v1/partners/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Получить роль и действующие разрешения текущего пользователя
+         * @description Пользователь определяется по подтверждённой сессии. Клиент не передаёт идентификатор пользователя, организацию или роль. Пустой массив permissions означает подтверждённую роль без разрешений. Если права нельзя подтвердить, возвращается 503, а не успешный ответ с пустым массивом.
+         */
+        get: operations["getPartnerAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/partners/profile": {
         parameters: {
             query?: never;
@@ -200,6 +220,30 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PartnerAccess: {
+            /** @description Код назначенной пользователю роли. */
+            role: string;
+            /** @description Уникальные коды действующих разрешений текущего пользователя. */
+            permissions: string[];
+        };
+        /** @description Ответ 403 при подтверждённом запрете доступа ко всему разделу. */
+        SectionAccessDenied: {
+            /** @constant */
+            code: "section_access_denied";
+            /** @description Сообщение «Нет доступа к разделу». */
+            message: string;
+            details: {
+                /** @description Идентификатор раздела из политики операции Gateway, совпадающий с ключом раздела в реестре host. Host скрывает текущий раздел, только если ответ относится к нему и к текущей сессии. */
+                section: string;
+            };
+        };
+        /** @description Ответ 403 при запрете отдельного действия в доступном разделе. */
+        OperationAccessDenied: {
+            /** @constant */
+            code: "operation_access_denied";
+            /** @description Сообщение о запрете действия. Host оставляет раздел открытым и показывает уведомление с предложением обновить страницу. */
+            message: string;
+        };
         /** @description Набор флагов определяется значением web-app. */
         FeatureFlags: components["schemas"]["LandingFeatureFlags"] | components["schemas"]["AppFeatureFlags"] | components["schemas"]["BackofficeFeatureFlags"];
         /** @description Белый список флагов лендинга. */
@@ -217,6 +261,13 @@ export interface components {
         };
         /** @description Белый список флагов бэкофиса. */
         BackofficeFeatureFlags: Record<string, never>;
+        AuthPartnersError: {
+            code: string;
+            message: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
         Organization: {
             /** Format: uuid */
             organizationId: string;
@@ -231,13 +282,6 @@ export interface components {
             phone?: string;
             organization?: components["schemas"]["Organization"];
             canInvite: boolean;
-        };
-        AuthPartnersError: {
-            code: string;
-            message: string;
-            details?: {
-                [key: string]: unknown;
-            };
         };
         InvitationRequest: {
             /** Format: email */
@@ -366,28 +410,8 @@ export interface components {
         };
     };
     responses: {
-        /** @description Ошибка параметров или тела запроса. */
-        AuthPartnersInvalidRequest: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
         /** @description Неверный код или недействительная сессия. Код access_expired допускает тихое обновление. */
         Unauthorized: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Ресурс отсутствует или недоступен пользователю. */
-        NotFound: {
             headers: {
                 "Cache-Control"?: "no-store";
                 [name: string]: unknown;
@@ -408,6 +432,26 @@ export interface components {
         };
         /** @description Временная недоступность зависимости или истечение дедлайна. */
         Unavailable: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Ошибка параметров или тела запроса. */
+        AuthPartnersInvalidRequest: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Ресурс отсутствует или недоступен пользователю. */
+        NotFound: {
             headers: {
                 "Cache-Control"?: "no-store";
                 [name: string]: unknown;
@@ -554,6 +598,30 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getPartnerAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Права из подтверждённого контекста сессии. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartnerAccess"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     getOwnPartnerProfile: {
         parameters: {
             query?: never;

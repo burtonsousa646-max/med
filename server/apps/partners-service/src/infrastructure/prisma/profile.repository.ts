@@ -20,7 +20,15 @@ export class PrismaProfileRepository implements ProfileRepository {
     return this.db.$transaction(
       async (tx) => {
         await tx.userProfile.createMany({
-          data: [{ id: newUserId, registrationId, registrationEmail: email, contactEmail: email }],
+          data: [
+            {
+              id: newUserId,
+              registrationId,
+              registrationEmail: email,
+              contactEmail: email,
+              roleCode: 'partner-employee',
+            },
+          ],
           skipDuplicates: true,
         })
         return tx.userProfile.findUniqueOrThrow({
@@ -57,6 +65,35 @@ export class PrismaProfileRepository implements ProfileRepository {
         return organizationView({ id, inn, customerName: customerName ?? null })
       },
       { isolationLevel: 'ReadCommitted' },
+    )
+  }
+
+  /** Читает роль и разрешения из одного снимка данных. */
+  async findAccess(userId: string, organizationId?: string) {
+    return this.db.$transaction(
+      async (tx) => {
+        const profile = await tx.userProfile.findUnique({
+          where: { id: userId, ...(organizationId && { organizationId }) },
+          select: {
+            role: {
+              select: {
+                code: true,
+                permissions: {
+                  select: { permission: { select: { code: true, sectionCode: true } } },
+                },
+              },
+            },
+          },
+        })
+        if (!profile) return null
+        return {
+          role: {
+            code: profile.role.code,
+            permissions: profile.role.permissions.map(({ permission }) => permission),
+          },
+        }
+      },
+      { isolationLevel: 'RepeatableRead' },
     )
   }
 

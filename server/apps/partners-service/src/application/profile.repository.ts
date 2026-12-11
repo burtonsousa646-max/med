@@ -22,4 +22,10 @@ export interface ProfileRepository {
   ): Promise<{ id: string; registrationEmail: string }>
   resolveOrganization(userId: string, inn: string, customerName?: string): Promise<Organization>
   find(userId: string, organizationId?: string): Promise<Profile | null>
+  findAccess(
+    userId: string,
+    organizationId?: string,
+  ): Promise<{
+    role: { code: string; permissions: { code: string; sectionCode: string | null }[] }
+  } | null>
 }

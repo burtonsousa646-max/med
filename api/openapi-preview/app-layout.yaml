@@ -12,33 +12,7 @@ security:
   - Access: []
 paths:
   /v1/partners/access:
-    get:
-      operationId: getPartnerAccess
-      summary: Получить роль и действующие разрешения текущего пользователя
-      tags: [partners]
-      responses:
-        '200':
-          description: Права из подтверждённого контекста сессии.
-          headers:
-            Cache-Control:
-              schema: { type: string, const: no-store }
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [role, permissions]
-                properties:
-                  role: { type: string, minLength: 1 }
-                  permissions:
-                    type: array
-                    uniqueItems: true
-                    items: { type: string, minLength: 1 }
-        '401':
-          $ref: ../openapi-shared/auth-partners.yaml#/components/responses/Unauthorized
-        '500':
-          $ref: ../openapi-shared/auth-partners.yaml#/components/responses/Internal
-        '503':
-          $ref: ../openapi-shared/auth-partners.yaml#/components/responses/Unavailable
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1partners~1access
   /v1/partners/invitations/{invitationId}:
     get:
       operationId: checkPartnerInvitation

@@ -19,6 +19,7 @@ const invitationId = '018f4ca0-f068-7762-8a00-000000000003'
 const identity = { userId, verifiedEmail: 'verified@example.test' }
 const auth = { validateSession: vi.fn().mockResolvedValue(identity) }
 const partners = {
+  getUserAccess: vi.fn().mockResolvedValue({ roleCode: 'partner-employee', permissions: [] }),
   getUserProfile: vi.fn().mockResolvedValue({ profile: { userId, canInvite: false } }),
   createInvitation: vi.fn().mockResolvedValue({
     invitation: { invitationId, expiresAt: { seconds: '1800000000', nanos: 0 } },
@@ -65,6 +66,44 @@ beforeEach(() => {
 })
 afterAll(async () => {
   await gateway.close()
+})
+describe('010/T2: чтение прав кабинета', () => {
+  const path = '/api/v1/partners/access'
+
+  it('отклоняет анонимный запрос до вызова Partners', async () => {
+    expect((await fetch(base + path)).status).toBe(401)
+    expect(partners.getUserAccess).not.toHaveBeenCalled()
+  })
+
+  it('R4.1 и R5.4: читает права пользователя из сессии без кеша', async () => {
+    partners.getUserAccess.mockResolvedValueOnce({
+      roleCode: 'partner-employee',
+      permissions: ['campaigns.section.access'],
+    })
+    const initial = await fetch(base + path, { headers })
+    expect(initial.status).toBe(200)
+    expect(initial.headers.get('cache-control')).toBe('no-store')
+    expect(await initial.json()).toEqual({
+      role: 'partner-employee',
+      permissions: ['campaigns.section.access'],
+    })
+    const updated = await fetch(base + path, { headers })
+    expect(updated.status).toBe(200)
+    expect(await updated.json()).toEqual({ role: 'partner-employee', permissions: [] })
+    expect(auth.validateSession).toHaveBeenCalledWith(
+      { accessToken: 'token', userActivity: false },
+      expect.anything(),
+    )
+    expect(partners.getUserAccess).toHaveBeenCalledTimes(2)
+    expect(partners.getUserAccess).toHaveBeenCalledWith({ userId }, expect.anything())
+  })
+
+  it('возвращает временную ошибку, если Partners не подтвердил права', async () => {
+    partners.getUserAccess.mockRejectedValueOnce(new Error('private'))
+    const response = await fetch(base + path, { headers })
+    expect(response.status).toBe(503)
+    expect(await response.text()).not.toContain('private')
+  })
 })
 describe('006/T4: профиль и приглашения', () => {
   it('не продлевает сессию при чтении профиля и использует пользователя из Auth', async () => {

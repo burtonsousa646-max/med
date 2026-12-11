@@ -15,6 +15,8 @@ tags:
   - name: partners
     description: Профиль и приглашения партнёра.
 paths:
+  /v1/partners/access:
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1partners~1access
   /v1/partners/profile:
     $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1partners~1profile
   /v1/partners/invitations/{invitationId}:
@@ -98,6 +100,12 @@ components:
       in: cookie
       name: refresh_token
   schemas:
+    PartnerAccess:
+      $ref: ../openapi-shared/auth-partners.yaml#/components/schemas/PartnerAccess
+    SectionAccessDenied:
+      $ref: ../openapi-shared/auth-partners.yaml#/components/schemas/SectionAccessDenied
+    OperationAccessDenied:
+      $ref: ../openapi-shared/auth-partners.yaml#/components/schemas/OperationAccessDenied
     FeatureFlags:
       description: Набор флагов определяется значением web-app.
       anyOf:

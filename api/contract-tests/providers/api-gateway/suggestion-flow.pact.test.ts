@@ -234,7 +234,16 @@ it('R1–R4/R6.1–R6.5: четыре вида работают в общем AP
       await (
         await fetch(`${baseUrl}/api/v1/feature-flags/${app === 'cabinet' ? 'app' : app}`)
       ).json(),
-    ).toEqual({})
+    ).toEqual(
+      app === 'cabinet'
+        ? {
+            'app.section.dashboard': false,
+            'app.section.my-campaigns': false,
+            'app.section.organization': false,
+            'app.section.stats': false,
+          }
+        : {},
+    )
   }
 })
 

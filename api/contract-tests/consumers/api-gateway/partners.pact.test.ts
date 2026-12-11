@@ -19,6 +19,15 @@ describe('Контракт Gateway → Partners', () => {
     })
     const interactions = [
       {
+        name: 'прочитать действующую роль пользователя',
+        state: 'пользователю назначена роль сотрудника партнёра',
+        method: 'GetUserAccess',
+        request: { user_id: userId },
+        response: { role_code: 'partner-employee' },
+        call: (client: PartnersGrpcClient) =>
+          client.getUserAccess({ userId }, new RequestScope(3000)),
+      },
+      {
         name: 'прочитать профиль',
         state: 'профиль существует',
         method: 'GetUserProfile',

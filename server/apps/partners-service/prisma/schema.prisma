@@ -8,11 +8,13 @@ datasource db {
 }
 
 model UserProfile {
-  id                String  @id @db.Uuid
-  registrationId    String  @unique @map("registration_id") @db.Uuid
-  registrationEmail String  @map("registration_email")
-  contactEmail      String? @map("contact_email")
+  id                String     @id @db.Uuid
+  registrationId    String     @unique @map("registration_id") @db.Uuid
+  registrationEmail String     @map("registration_email")
+  contactEmail      String?    @map("contact_email")
   phone             String?
+  roleCode          String     @default("partner-employee") @map("role_code")
+  role              AccessRole @relation(fields: [roleCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
 
   organizationId       String?        @map("organization_id") @db.Uuid
   organization         Organization?  @relation("Membership", fields: [organizationId], references: [id], onDelete: Restrict)
@@ -21,6 +23,7 @@ model UserProfile {
   foundedOrganizations Organization[] @relation("Founder")
 
   @@index([organizationId])
+  @@index([roleCode])
   @@map("user_profiles")
 }
 
@@ -78,4 +81,43 @@ model InvitationDelivery {
 
   @@index([state, nextAttemptAt, lockUntil])
   @@map("invitation_deliveries")
+}
+
+model AccessRole {
+  code        String                 @id
+  title       String
+  users       UserProfile[]
+  permissions AccessRolePermission[]
+
+  @@map("access_roles")
+}
+
+enum AccessPermissionKind {
+  section
+  action
+
+  @@map("access_permission_kind")
+}
+
+model AccessPermission {
+  code        String                 @id
+  kind        AccessPermissionKind
+  sectionCode String?                @map("section_code")
+  section     AccessPermission?      @relation("SectionActions", fields: [sectionCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
+  actions     AccessPermission[]     @relation("SectionActions")
+  roles       AccessRolePermission[]
+
+  @@index([sectionCode])
+  @@map("access_permissions")
+}
+
+model AccessRolePermission {
+  roleCode       String           @map("role_code")
+  permissionCode String           @map("permission_code")
+  role           AccessRole       @relation(fields: [roleCode], references: [code], onDelete: Cascade, onUpdate: Restrict)
+  permission     AccessPermission @relation(fields: [permissionCode], references: [code], onDelete: Cascade, onUpdate: Restrict)
+
+  @@id([roleCode, permissionCode])
+  @@index([permissionCode])
+  @@map("access_role_permissions")
 }

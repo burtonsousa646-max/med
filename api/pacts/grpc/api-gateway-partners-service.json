@@ -103,6 +103,59 @@
       "type": "Synchronous/Messages"
     },
     {
+      "description": "прочитать действующую роль пользователя",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage GetUserAccessResponse {\n    string role_code = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "8c70bf75c7c83d56718d396137aab497",
+          "expectations": {
+            "request": {
+              "user_id": "018f4ca0-f068-7762-8a00-000000001002"
+            },
+            "response": {
+              "role_code": "partner-employee"
+            }
+          },
+          "service": ".platform.partners.v1.PartnersService/GetUserAccess"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "пользователю назначена роль сотрудника партнёра"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDEwMDI=",
+          "contentType": "application/protobuf;message=.platform.partners.v1.GetUserAccessRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.partners.v1.GetUserAccessRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "ChBwYXJ0bmVyLWVtcGxveWVl",
+            "contentType": "application/protobuf;message=.platform.partners.v1.GetUserAccessResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.partners.v1.GetUserAccessResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
       "description": "прочитать профиль",
       "interactionMarkup": {
         "markup": "```protobuf\nmessage GetUserProfileResponse {\n    message .platform.partners.v1.UserProfile profile = 1;\n}\n```\n",

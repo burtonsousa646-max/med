@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <radialGradient id="brand" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="matrix(-23.62 -53.85 45.13 -130.54 46.42 50.43)">
+      <stop offset=".1394" stop-color="#a6fffd"/>
+      <stop offset=".9752" stop-color="#ffc800"/>
+    </radialGradient>
+  </defs>
+  <rect width="48" height="48" rx="24" fill="url(#brand)"/>
+  <g transform="translate(12 14.5)" fill="#28303f">
+<path d="M14.2292 0H13.5797V19.0002H14.2292C14.4485 14.0505 18.4349 10.0437 23.3184 9.82078V9.16632C18.4409 8.94204 14.4585 4.9117 14.2292 0Z" fill="url(#beegpt-logo-paint0_linear_39797_8232)"></path>
+<path d="M9.0893 0H9.73867V19.0002H9.08916C8.87002 14.0505 4.88348 10.045 0 9.82078V9.16632C4.8775 8.94204 8.85989 4.9117 9.0893 0Z" fill="url(#beegpt-logo-paint1_linear_39797_8232)"></path>
+<defs>
+<linearGradient id="beegpt-logo-paint0_linear_39797_8232" x1="6.84509" y1="4.26994" x2="12.5693" y2="2.36222" gradientUnits="userSpaceOnUse">
+<stop stop-color="#3B475E"></stop>
+<stop offset="1" stop-color="#28303F"></stop>
+</linearGradient>
+<linearGradient id="beegpt-logo-paint1_linear_39797_8232" x1="6.84509" y1="4.26994" x2="12.5693" y2="2.36222" gradientUnits="userSpaceOnUse">
+<stop stop-color="#3B475E"></stop>
+<stop offset="1" stop-color="#28303F"></stop>
+</linearGradient>
+</defs>
+</g>
+</svg>

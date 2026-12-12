@@ -1,0 +1,132 @@
+#audience.cv6-audience {
+  --audience-pad: clamp(20px, 2vw, 32px);
+  container-type: inline-size;
+  padding-block: clamp(44px, 6vw, 98px);
+  scroll-margin-top: 14px;
+}
+#audience.cv6-audience h2 {
+  margin: 0 auto clamp(24px, 3vw, 44px);
+  max-width: 32ch;
+  font-size: var(--cv6-type-section);
+  line-height: var(--cv6-leading-section);
+  letter-spacing: var(--cv6-heading-tracking);
+  font-weight: var(--font-weight-regular);
+  text-align: center;
+  text-wrap: balance;
+}
+#audience.cv6-audience .cv6-audience-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: clamp(12px, 1.5vw, 24px);
+}
+#audience.cv6-audience article {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: clamp(20px, 2vw, 32px);
+}
+#audience.cv6-audience h3 {
+  margin: 0;
+  font-size: var(--cv6-type-card);
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+  font-weight: 500;
+  text-wrap: balance;
+}
+#audience.cv6-audience .cv6-audience-copy {
+  padding: var(--audience-pad);
+}
+#audience.cv6-audience .cv6-audience-copy p {
+  margin-top: clamp(14px, 1.7vw, 24px);
+  font-size: clamp(16px, 1.3vw, 21px);
+  line-height: 1.38;
+  text-wrap: pretty;
+}
+#audience.cv6-audience .cv6-geo {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  color: #fff;
+  background: #2456a6;
+}
+#audience.cv6-audience .cv6-geo__photo {
+  grid-area: 1 / 1;
+  align-self: end;
+  z-index: -1;
+  display: block;
+  width: 100%;
+  height: auto;
+  transform: scale(1.14);
+  transform-origin: center 70%;
+  mask-image: linear-gradient(transparent, #000 18%);
+}
+#audience.cv6-audience .cv6-geo .cv6-audience-copy {
+  grid-area: 1 / 1;
+  /* Сохраняет место для лица и телефона при переносе текста. */
+  padding-bottom: 65%;
+}
+#audience.cv6-audience .cv6-offers {
+  --row-gap: clamp(8px, 0.9vw, 14px);
+  background: #dce7fa;
+}
+#audience.cv6-audience .cv6-offers__table {
+  margin: auto var(--audience-pad) calc(var(--audience-pad) - var(--row-gap));
+  border-collapse: separate;
+  border-spacing: 0 var(--row-gap);
+  table-layout: fixed;
+  font-size: clamp(16px, 1.55vw, 23px);
+  line-height: 1.25;
+}
+#audience.cv6-audience .cv6-offers__table :is(th, td) {
+  text-align: left;
+}
+#audience.cv6-audience .cv6-offers__table th {
+  width: 50%;
+  padding: 0 0 2px;
+  font-size: 0.9em;
+  font-weight: 400;
+  color: #42526b;
+}
+#audience.cv6-audience .cv6-offers__table td {
+  padding-block: clamp(12px, 1.35vw, 22px);
+  background: white;
+  vertical-align: middle;
+}
+#audience.cv6-audience .cv6-offers__table td:first-child {
+  padding-inline: clamp(12px, 1.6vw, 24px) 6px;
+  border-radius: 12px 0 0 12px;
+}
+#audience.cv6-audience .cv6-offers__table td:last-child {
+  padding-inline: 0 clamp(10px, 1.2vw, 18px);
+  border-radius: 0 12px 12px 0;
+}
+#audience.cv6-audience .cv6-offers__table td span {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+}
+#audience.cv6-audience .cv6-offers__table svg {
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+}
+@container (540px <= width < 692px) {
+  #audience.cv6-audience .cv6-geo {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  #audience.cv6-audience .cv6-geo__photo {
+    grid-area: 1 / 2;
+    align-self: stretch;
+    height: 100%;
+    object-fit: cover;
+    mask-image: linear-gradient(90deg, transparent, #000 18%);
+  }
+
+  #audience.cv6-audience .cv6-geo .cv6-audience-copy {
+    align-self: center;
+    padding-bottom: var(--audience-pad);
+  }
+}

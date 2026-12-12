@@ -1,0 +1,7 @@
+/* Импорт через CSS сохраняет токены при production tree shaking пакета Carnica. */
+@import '@carnica/themes/tokens.css';
+
+/* Сохраняем контраст подписей на белых и серых поверхностях из палитры Carnica. */
+.carnica-theme[data-t-id="modules-ThemeProvider"] {
+  --color-text-secondary: var(--color-static-grey-600);
+}

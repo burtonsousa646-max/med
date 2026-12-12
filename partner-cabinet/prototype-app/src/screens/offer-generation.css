@@ -1,0 +1,24 @@
+/* The dot field resolves into the existing creative without replacing its canvas. */
+.offer-reveal.offer-generation {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--color-static-white);
+  backdrop-filter: none;
+}
+.offer-generation > canvas { display: block; width: 100%; height: 100%; color: var(--color-static-violet-600); }
+.offer-reveal.offer-generation[data-ready=true] {
+  animation: offer-generation-resolve 1200ms cubic-bezier(.22,1,.36,1) both;
+}
+.campaign-page .offer-reveal.offer-generation[data-ready=true] { animation-duration: 180ms; }
+.offer-reveal.offer-generation[data-paused=true] { animation-play-state: paused; }
+@keyframes offer-generation-resolve {
+  0%, 32% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .offer-reveal.offer-generation { display: none; animation: none; }
+}

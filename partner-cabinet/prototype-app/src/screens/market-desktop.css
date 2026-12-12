@@ -1,0 +1,58 @@
+@media (min-width: 981px) {
+  .bl-page.market-page-shell {
+    --page-max: 1440px;
+    --page-side: clamp(40px, 6vw, 88px);
+  }
+
+  .market-page-shell > .near-main {
+    gap: var(--space-xl);
+    padding-block: var(--space-l) var(--space-6xl);
+  }
+
+  .market-page-shell .market-day,
+  .market-page-shell .mpref-shelf {
+    padding-block: var(--space-4xl);
+  }
+
+  .market-page-shell .market-day__rail { gap: var(--space-m); }
+  .market-page-shell .market-day__heading { margin-bottom: var(--space-xl); }
+  .market-page-shell .mpref-shelf-list { gap: var(--space-l); }
+  .market-page-shell .published-nearby { gap: var(--space-m); }
+  .market-page-shell .market-catalog-lead {
+    font-size: 36px;
+    line-height: 40px;
+  }
+
+  .market-page-shell .market-catalog-tools { gap: var(--space-m); }
+  .market-page-shell .market-assistant-launch { max-width: 584px; }
+  .market-page-shell .market-catalog-heading { margin-top: var(--space-l); }
+  .market-page-shell .market-filters { gap: var(--space-xs); }
+
+  .market-page-shell .market-sections { gap: var(--space-4xl); }
+  .market-page-shell .market-section__heading { margin-bottom: var(--space-m); }
+  .market-page-shell .market-section__heading h2 { font-size: 22px; line-height: 26px; }
+  .market-page-shell :is(.market-catalog, .market-bookmarks__list) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-m) var(--space-l);
+    align-items: stretch;
+  }
+
+  :is(.market-catalog, .market-bookmarks__list) .catalog-offer.near-card {
+    --card-media-width: 108px;
+    padding: var(--space-s);
+    column-gap: var(--space-m);
+    border-radius: 32px;
+  }
+  :is(.market-catalog, .market-bookmarks__list) .catalog-offer__art, :is(.market-catalog, .market-bookmarks__list) .catalog-offer__placeholder {
+    align-self: center;
+    aspect-ratio: 1;
+    min-height: 0;
+    border-radius: 22px;
+  }
+  :is(.market-catalog, .market-bookmarks__list) .catalog-offer__copy { padding: 4px 4px 0 0; gap: var(--space-xs); }
+  :is(.market-catalog, .market-bookmarks__list) .catalog-offer__main { gap: 4px; }
+  :is(.market-catalog, .market-bookmarks__list) .catalog-offer__benefit { font-size: 18px; line-height: 22px; }
+}
+@media (min-width: 1500px) {
+  .market-page-shell :is(.market-catalog, .market-bookmarks__list) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

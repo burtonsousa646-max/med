@@ -1,0 +1,189 @@
+.cv6-story {
+  --story-radius: clamp(16px, 1.5vw, 24px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "title action" "steps steps";
+  container-type: inline-size;
+  align-items: center;
+  gap: clamp(24px, 3vw, 48px);
+  margin-bottom: clamp(44px, 6vw, 98px);
+  padding: clamp(24px, 3.2vw, 52px);
+  border-radius: var(--radius-800);
+  color: var(--cv6-ink);
+  background: var(--color-background-secondary);
+  scroll-margin-top: var(--space-m);
+}
+.cv6-story h2 {
+  grid-area: title;
+  margin: 0;
+  font-size: var(--cv6-type-section);
+  line-height: var(--cv6-leading-section);
+  letter-spacing: var(--cv6-heading-tracking);
+  font-weight: var(--font-weight-regular);
+}
+.cv6-story__action { grid-area: action; }
+.cv6-story__steps {
+  grid-area: steps;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.cv6-story__frame {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  container-type: inline-size;
+  aspect-ratio: 1.2;
+  background: #fae3aa;
+}
+.cv6-story__panorama {
+  position: absolute;
+  top: 25%;
+  left: 0;
+  display: block;
+  width: 200%;
+  height: auto;
+  max-width: none;
+  transform: translateY(-25%);
+}
+.cv6-story__frame[data-scene="owner"] { border-radius: var(--story-radius) 0 0 var(--story-radius); }
+.cv6-story__frame[data-scene="guest"] { border-radius: 0 var(--story-radius) var(--story-radius) 0; }
+.cv6-story__frame[data-scene="guest"] .cv6-story__panorama { left: -100%; }
+.cv6-story__phone-shot {
+  position: absolute;
+  inset: 0;
+  transform: scale(1.13);
+  transform-origin: 60% 22%;
+}
+.cv6-story__hand {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: auto;
+}
+.cv6-story__screen {
+  /* Наклон и границы стекла в кадре 1374 × 1145. */
+  position: absolute;
+  top: 6.6cqw;
+  left: 35.9cqw;
+  width: 39.2cqw;
+  height: 85cqw;
+  overflow: hidden;
+  container-type: inline-size;
+  border-radius: 3.8cqw 3.7cqw 0 0;
+  background: #f0f3f5;
+  transform: matrix(1, .116, -.14, 1, 0, 0);
+  transform-origin: top left;
+}
+.cv6-story__coupon {
+  position: relative;
+  width: 100%;
+  transform: translateY(-11.8%);
+}
+.cv6-story__coupon img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* Подписи лежат на текстовых полях исходного снимка купона (390 × 844). */
+.cv6-story__offer {
+  position: absolute;
+  inset: 47.6% 6% 38.1%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1cqw;
+  background: white;
+  line-height: 1;
+}
+.cv6-story__offer span, .cv6-story__promo span {
+  color: #53617a;
+  font-size: max(8px, 4.8cqw);
+}
+.cv6-story__offer strong {
+  font-size: max(13px, 8.5cqw);
+  font-weight: 600;
+  letter-spacing: -.035em;
+}
+.cv6-story__offer b {
+  padding: 1.1cqw 3cqw;
+  border-radius: 2cqw;
+  background: #ffc800;
+  font-size: max(10px, 5.8cqw);
+  font-weight: 500;
+}
+.cv6-story__promo {
+  position: absolute;
+  inset: 68.7% 26% 23.5% 15%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1.1cqw;
+  background: #f0f3f5;
+  line-height: 1.05;
+}
+.cv6-story__promo strong {
+  font-size: max(11px, 7.6cqw);
+  font-weight: 500;
+  white-space: nowrap;
+}
+@container (max-width: 108px) {
+  .cv6-story__offer { gap: .7cqw; }
+  .cv6-story__offer span, .cv6-story__promo span { font-size: 7px; }
+  .cv6-story__offer strong { font-size: max(10px, 8.5cqw); }
+  .cv6-story__offer b {
+    padding-block: .6cqw;
+    font-size: 8px;
+  }
+  .cv6-story__promo strong { font-size: max(8px, 8.8cqw); }
+}
+.cv6-story__caption {
+  display: flex;
+  align-items: baseline;
+  gap: clamp(8px, 1vw, 18px);
+  padding: clamp(14px, 1.5vw, 24px) 6% 0 0;
+  margin: 0;
+  font-size: clamp(20px, 2vw, 32px);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -.03em;
+  text-wrap: balance;
+}
+.cv6-story__caption span {
+  font-size: 15px;
+  color: var(--cv6-muted);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+@media (max-width: 660px) {
+  .cv6-story {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "title" "steps" "action";
+    padding: clamp(16px, 4vw, 26px);
+  }
+  .cv6-story__action { justify-self: start; }
+}
+@container (max-width: 580px) {
+  .cv6-story__steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-l);
+  }
+  .cv6-story .cv6-story__frame {
+    aspect-ratio: 1.28;
+    border-radius: var(--story-radius);
+  }
+  .cv6-story .cv6-story__frame[data-scene="offer"] { aspect-ratio: 1.2; }
+}
+@container (450px <= width <= 580px) {
+  .cv6-story__steps li {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-l);
+    align-items: center;
+  }
+  .cv6-story__caption { padding: 0; }
+}

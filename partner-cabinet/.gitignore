@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+*.sqlite*
+prototype-app/backups/
+prototype-app/output/

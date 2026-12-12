@@ -1,0 +1,191 @@
+.carnica-journey {
+  --journey-rule: var(--color-border-secondary);
+  color: var(--color-text-primary);
+  font-family: var(--font-primary);
+  min-width: 0;
+}
+
+.carnica-journey :where(h2, p) {
+  margin: 0;
+}
+
+.carnica-journey h2 {
+  max-width: 19ch;
+  font-size: var(--cv6-type-section);
+  font-weight: var(--font-weight-regular);
+  line-height: var(--cv6-leading-section);
+  letter-spacing: var(--cv6-heading-tracking);
+  text-wrap: balance;
+}
+
+.carnica-journey__question p,
+.carnica-journey__invitation > p {
+  color: var(--color-text-secondary);
+  font-size: 1rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+.carnica-journey__section {
+  padding-block: clamp(var(--space-4xl), 8vw, var(--space-1200));
+}
+
+.carnica-journey__faq {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: var(--space-2xl) var(--space-5xl);
+}
+
+.carnica-journey__question {
+  border-bottom: 1px solid var(--journey-rule);
+}
+
+.carnica-journey__question:first-child {
+  border-top: 1px solid var(--journey-rule);
+}
+
+.carnica-journey .carnica-journey__question-title {
+  gap: var(--space-m);
+  min-height: var(--space-5xl);
+  padding-block: var(--space-m);
+}
+
+.carnica-journey .carnica-journey__question-title > span:first-child {
+  font-size: clamp(1rem, .75rem + 1vw, 1.5rem);
+  line-height: 1.3;
+}
+
+.carnica-journey__question p {
+  max-width: 58ch;
+  padding-bottom: var(--space-l);
+}
+
+.carnica-journey__callout {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  min-height: clamp(335px, 30vw, 520px);
+  overflow: hidden;
+  border-radius: var(--radius-800);
+  background: #173c85;
+  color: #fff;
+  scroll-margin-top: 20px;
+}
+.carnica-journey__scene,
+.carnica-journey__callout::before {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.carnica-journey__scene {
+  z-index: -2;
+}
+.carnica-journey__barber {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 64% 12%;
+}
+.carnica-journey__callout::before {
+  content: '';
+  z-index: -1;
+  background: linear-gradient(90deg, rgb(5 26 73 / .67), rgb(5 26 73 / .49) 36%, transparent 65%);
+}
+.carnica-journey__invitation {
+  align-self: center;
+  width: 53%;
+  box-sizing: border-box;
+  padding: clamp(24px, 4vw, 68px);
+}
+.carnica-journey__invitation h2 {
+  max-width: 13ch;
+  font-size: var(--cv6-type-display);
+  line-height: var(--cv6-leading-display);
+}
+.carnica-journey__invitation > p {
+  max-width: 38ch;
+  margin: clamp(14px, 1.5vw, 24px) 0 0;
+  color: inherit;
+  font-size: clamp(16px, 1.4vw, 21px);
+  line-height: 1.36;
+}
+.carnica-journey__invitation small {
+  display: block;
+  margin-top: 12px;
+  color: #e2edff;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.carnica-journey__invitation a {
+  margin-top: clamp(20px, 2.4vw, 36px);
+}
+.cv6 .carnica-journey__invitation a:focus-visible {
+  outline-color: #fff;
+}
+
+.carnica-journey__footer,
+.carnica-journey__footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-s) var(--space-l);
+}
+
+.carnica-journey__footer {
+  justify-content: space-between;
+  padding-block: var(--space-3xl);
+  color: var(--color-text-secondary);
+  font-family: var(--font-primary);
+  font-size: var(--font-size-2xs);
+}
+
+.carnica-journey__footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.carnica-journey__footer { align-items: center; }
+
+@media (max-width: 1100px) {
+  .carnica-journey__faq {
+    padding-block: clamp(var(--space-2xl), 6vw, var(--space-4xl));
+  }
+
+  .carnica-journey .carnica-journey__question-title {
+    min-height: 44px;
+    padding-block: var(--space-s);
+  }
+}
+
+@media (max-width: 900px) {
+  .carnica-journey__faq {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-l);
+  }
+}
+
+@media (min-width: 601px) and (max-width: 760px) {
+  .carnica-journey__callout { min-height: max(335px, 790px - 61vw); }
+}
+
+@media (max-width: 600px) {
+  .carnica-journey__callout {
+    grid-template-rows: auto;
+    min-height: clamp(420px, 880px - 76vw, 610px);
+    border-radius: var(--radius-600);
+  }
+  .carnica-journey__invitation {
+    align-self: start;
+    width: 100%;
+    padding: clamp(22px, 5.5vw, 32px);
+  }
+  .carnica-journey__barber {
+    object-position: center 36%;
+  }
+  .carnica-journey__callout::before {
+    background: linear-gradient(180deg, rgb(5 26 73 / .63), rgb(5 26 73 / .41) 36%, transparent 55%);
+  }
+}

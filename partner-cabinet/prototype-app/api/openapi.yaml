@@ -1,0 +1,2544 @@
+openapi: 3.1.0
+info:
+  title: партнерская платформа билайн
+  version: 0.1.0
+  description: |
+    Контракт — источник правды. Интерфейс (src/) ходит только по этим запросам,
+    тестовый сервер (server/) их реализует. Настоящий бэкенд реализует этот же файл,
+    после чего server/ удаляется, а интерфейс получает адрес в VITE_API_URL.
+
+    Демо-особенности, которых не будет в бою:
+    - Компания определяется cookie `demo`: каждый посетитель получает свою копию кофейни «Зерно».
+      В бою — авторизация по бизнес-ID.
+    - `Session.clock` двигает время для показа: «первые 48 часов» или «через 2 недели».
+    - Оплата, ЭДО и подтверждение через бизнес-ID — заглушки, отвечают сразу.
+    - Кликов как событий сервер не хранит: click_id собирается из номера кампании (`bl<id>x<случайные символы>`),
+      по нему сервер находит кампанию. В бою click_id выдаёт сервис переходов и хранит каждый клик.
+
+    Отслеживание результата. В каждой ссылке объявления — UTM-метки и click_id. Партнёр передаёт click_id
+    в заказ или заявку и сообщает о результате одним из способов: ответом своего сервера на /postback,
+    загрузкой CSV или отметкой в кабинете. Купон и подписку билайн видит сам: погашение и платёж со счёта.
+    Заявки и заказы по промокоду приходят со статусом «ждёт» и сроком на спор; не оспоренные к сроку
+    засчитываются сами.
+servers:
+  - url: /api
+tags:
+  - { name: служебные }
+  - { name: справочники }
+  - { name: сессия }
+  - { name: компания }
+  - { name: кампании }
+  - { name: подтверждение }
+  - { name: деньги и документы }
+  - { name: отслеживание }
+
+paths:
+  /v6/special-project-requests:
+    post:
+      operationId: submitSpecialProjectRequest
+      summary: Оставить заявку на спецпроект с публичного лендинга
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [requestId, company, email, consent]
+              properties:
+                requestId: { type: string, format: uuid, description: Идентификатор для повторной отправки заявки }
+                company: { type: string, minLength: 1, maxLength: 160 }
+                email: { type: string, format: email, maxLength: 254 }
+                brief: { type: string, maxLength: 2000 }
+                consent: { type: boolean, const: true }
+      responses:
+        '201':
+          description: Заявка сохранена и ожидает отправки команде
+          content: { application/json: { schema: { $ref: '#/components/schemas/SpecialProjectReceipt' } } }
+        '200':
+          description: Эта заявка уже была принята
+          content: { application/json: { schema: { $ref: '#/components/schemas/SpecialProjectReceipt' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/code:
+    post:
+      operationId: requestMvpLogin
+      summary: Отправить одноразовый код для общего входа
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [email], properties: { email: { type: string, format: email } } }
+      responses:
+        '200':
+          description: Код отправлен
+          content:
+            application/json:
+              schema: { type: object, required: [challenge], properties: { challenge: { type: string, format: uuid } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/verify:
+    post:
+      operationId: verifyMvpLogin
+      summary: Проверить код и создать восьмичасовую сессию кабинета
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, challenge, code]
+              properties:
+                email: { type: string, format: email }
+                challenge: { type: string, format: uuid }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200': { description: Установлена HttpOnly cookie platform_session }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/session:
+    get:
+      security: [{ mvpSession: [] }]
+      operationId: getMvpSession
+      responses:
+        '200':
+          description: Подтверждённая почта и профиль
+          content: { application/json: { schema: { $ref: '#/components/schemas/MvpSession' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/companies:
+    get:
+      operationId: listPartnerCompanies
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Организации этого партнёра, последняя выбранная в начале списка
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/MvpProfile' } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/company:
+    post:
+      security: [{ mvpSession: [] }]
+      operationId: confirmMvpCompany
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/MvpProfile' }
+                - type: object
+                  dependentRequired: { draftId: [draftVersion] }
+                  properties:
+                    draftId: { type: string, format: uuid }
+                    draftVersion: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Профиль сохранён
+          content: { application/json: { schema: { $ref: '#/components/schemas/MvpSession' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/logout:
+    post:
+      security: [{ mvpSession: [] }]
+      operationId: endMvpSession
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object } } }
+      responses:
+        '200': { description: Сессия отозвана }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/offer-ai:
+    post:
+      summary: Предложить формулировку оффера для подтверждённого партнёра
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/OfferAiInput' } } }
+      responses:
+        '200': { description: Результат генерации, content: { application/json: { schema: { $ref: '#/components/schemas/OfferAiResponse' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/offer-image:
+    post:
+      summary: Создать изображение для витрины по описанию партнёра
+      security: [{ mvpSession: [] }]
+      operationId: generatePartnerOfferImage
+      parameters:
+        - { name: X-Mvp-Account, in: header, required: true, schema: { type: string, format: email } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [input]
+              properties:
+                input: { type: string, description: 'JSON с полями category, title, description (до 2000 символов) и variant' }
+      responses:
+        '200':
+          description: Изображение для карточки оффера
+          headers:
+            X-Offer-Image-Source: { schema: { type: string, enum: [demo, api] } }
+          content: { image/png: { schema: { type: string, format: binary } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/poster-sources:
+    get:
+      operationId: listPartnerPosterSources
+      security: [{ mvpSession: [] }]
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: Кампании подтверждённой почты и выбранной компании
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more]
+                properties:
+                  more: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, title, code]
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+                        code: { type: string }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/poster-sources/{id}:
+    get:
+      operationId: getPartnerPosterSource
+      security: [{ mvpSession: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Текст и изображения для печатного макета
+          content: { application/json: { schema: { $ref: '#/components/schemas/PartnerPosterSource' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/site-assets:
+    post:
+      operationId: importPartnerSite
+      summary: Прочитать страницу компании в кабинете партнёра
+      security: [{ mvpSession: [] }]
+      requestBody: { $ref: '#/paths/~1v4~1site-assets/post/requestBody' }
+      responses:
+        '200': { $ref: '#/paths/~1v4~1site-assets/post/responses/200' }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/site-search:
+    post:
+      operationId: findIndexedCompany
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [website], properties: { website: { type: string, maxLength: 250 } } }
+      responses:
+        '200':
+          description: Название и описание по указанной странице из поиска Яндекса
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [company]
+                properties:
+                  company:
+                    type: object
+                    nullable: true
+                    properties:
+                      brandName: { type: string, maxLength: 80 }
+                      activity: { type: string, maxLength: 100 }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/dashboard:
+    get:
+      operationId: getPartnerDashboardOverview
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Дневные показатели и последние отправленные заявки в пределах доступа
+          content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardOverview' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/statistics/responses:
+    get:
+      operationId: getPartnerMarketResponses
+      security: [{ mvpSession: [] }]
+      parameters: [{ name: days, in: query, schema: { type: integer, enum: [7, 30, 90], default: 7 } }]
+      responses:
+        '200':
+          description: Действия на витрине по кампаниям партнёра за выбранный период
+          content: { application/json: { schema: { $ref: '#/components/schemas/MarketResponseReport' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/dashboard/rows:
+    post:
+      operationId: getPartnerDashboardRows
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardSearch' } } }
+      responses:
+        '200':
+          description: Страница реестра с учётом поиска и статуса в пределах доступа
+          content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardList' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/dashboard:
+    get:
+      operationId: getStaffDashboardOverview
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Дневные показатели и последние отправленные заявки в пределах доступа
+          content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardOverview' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/dashboard/rows:
+    post:
+      operationId: getStaffDashboardRows
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardSearch' } } }
+      responses:
+        '200':
+          description: Страница реестра с учётом поиска и статуса в пределах доступа
+          content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardList' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/contracts/read-file:
+    post:
+      operationId: readPartnerRequisitesFile
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ContractPreparation/properties/attachment' } } }
+      responses:
+        '200':
+          description: Распознанные реквизиты для проверки партнёром
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inn, details]
+                properties:
+                  inn: {type: string}
+                  details: { $ref: '#/components/schemas/ContractDetails' }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/contracts/defaults:
+    get:
+      operationId: getContractDefaults
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Реквизиты текущей организации из последнего договора этого партнёра или из реестра
+          content: { application/json: { schema: { $ref: '#/components/schemas/ContractDetails' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/contracts/reusable:
+    get:
+      operationId: getReusablePartnerContract
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Подтверждённый договор текущей компании, который менеджер разрешил использовать повторно
+          content: { application/json: { schema: { anyOf: [{ $ref: '#/components/schemas/CampaignContract' }, {type: 'null'}] } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/contracts/{id}/signed-copy:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: uploadPartnerSignedCopy
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, file]
+              properties:
+                version: { type: integer, minimum: 1 }
+                file: { $ref: '#/components/schemas/ContractPreparation/properties/attachment' }
+      responses:
+        '200':
+          description: Загружен подписанный экземпляр текущей версии договора до подтверждения менеджером
+          content: { application/json: { schema: { $ref: '#/components/schemas/CampaignContract' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/contracts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getPartnerContract
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Текущая версия договора
+          content: { application/json: { schema: { anyOf: [{ $ref: '#/components/schemas/CampaignContract' }, {type: 'null'}] } } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: preparePartnerContract
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ContractPreparation' } } }
+      responses:
+        '200':
+          description: Договор сформирован
+          content: { application/json: { schema: { $ref: '#/components/schemas/CampaignContract' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/contracts/{id}/pdf:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: downloadPartnerContract
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Заполненная версия для подписания
+          content: { application/pdf: { schema: { type: string, format: binary } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/contracts/{id}/email:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: sendPartnerContract
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Письмо с PDF передано почтовому сервису
+          content: { application/json: { schema: { type: object, properties: { sent: { type: boolean } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/contracts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getStaffContract
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Текущая версия договора
+          content: { application/json: { schema: { $ref: '#/components/schemas/CampaignContract' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/contracts/{id}/pdf:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: downloadStaffContract
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Заполненная версия для подписания
+          content: { application/pdf: { schema: { type: string, format: binary } } }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/contracts/{id}/email:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: sendStaffContract
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Письмо с PDF передано почтовому сервису
+          content: { application/json: { schema: { type: object, properties: { sent: { type: boolean } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/contracts/{id}/signed-copy:
+    get:
+      operationId: downloadStaffSignedCopy
+      security: [{ mvpSession: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: version, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '200':
+          description: Подписанный экземпляр, загруженный партнёром
+          content:
+            application/pdf: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/contracts/{id}/confirm:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: confirmSignedContract
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: { type: integer, minimum: 1 }
+                signedCopyAt: { type: [integer, 'null'], description: Время загрузки подтверждаемого экземпляра }
+                reusable: { type: boolean, default: false }
+      responses:
+        '200':
+          description: Менеджер подтвердил получение подписанной версии
+          content: { application/json: { schema: { $ref: '#/components/schemas/CampaignContract' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/drafts:
+    get:
+      security: [{ mvpSession: [] }]
+      operationId: listPartnerDrafts
+      responses:
+        '200':
+          description: Черновики партнёра для текущей компании в порядке обновления
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, code, title, step, updatedAt]
+                  properties:
+                    id: { type: string, format: uuid }
+                    code: { type: string }
+                    title: { type: string }
+                    step: { type: integer, minimum: 1, maximum: 3 }
+                    updatedAt: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/drafts/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      security: [{ mvpSession: [] }]
+      operationId: getPartnerDraft
+      parameters:
+        - { name: includeSubmission, in: query, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Черновик, идентификатор отправленной кампании при includeSubmission=true или null
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - { type: 'null' }
+                  - type: object
+                    required: [submissionId]
+                    properties:
+                      submissionId: { type: string, format: uuid }
+                  - type: object
+                    required: [data, version, updatedAt]
+                    properties:
+                      data: { $ref: '#/components/schemas/PartnerDraftData' }
+                      version: { type: integer }
+                      updatedAt: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      security: [{ mvpSession: [] }]
+      operationId: savePartnerDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, version]
+              properties:
+                data: { $ref: '#/components/schemas/PartnerDraftData' }
+                version: { type: integer, minimum: 0, description: 0 для нового черновика }
+                keepAttachment: { type: boolean, description: Сохранить прежнее приложение к договору }
+      responses:
+        '200':
+          description: Сохранённая версия
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, updatedAt]
+                properties:
+                  version: { type: integer }
+                  updatedAt: { type: integer }
+        '409': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/campaigns:
+    get:
+      security: [{ mvpSession: [] }]
+      operationId: listMvpCampaigns
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+      responses:
+        '200':
+          description: До 25 заявок владельца в порядке отправки от новых к старым
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more]
+                properties:
+                  more: { type: boolean }
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, code, company, submittedAt, status]
+                      properties:
+                        id: { type: string, format: uuid }
+                        status: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+                        code: { type: string }
+                        company: { type: string }
+                        submittedAt: { type: integer, description: Unix time в миллисекундах }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      security: [{ mvpSession: [] }]
+      operationId: submitMvpCampaign
+      description: Отправка на модерацию. Сервер проверяет подписанный договор, привязанный к ключу кампании, компании и партнёру.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inn, key, promo]
+              properties:
+                inn: { type: string }
+                key: { type: string, format: uuid }
+                draftVersion: { type: integer, minimum: 1, description: Версия сохранённого черновика при отправке }
+                reusableContract:
+                  type: object
+                  required: [id, version]
+                  properties:
+                    id: { type: string, format: uuid }
+                    version: { type: integer, minimum: 1 }
+                awaitSignature: { type: boolean, description: Передать готовые материалы менеджеру на этапе договора до подтверждения подписи }
+                promo: { $ref: '#/components/schemas/MvpPromo' }
+      responses:
+        '200': { $ref: '#/components/responses/MvpAccepted' }
+        '201': { $ref: '#/components/responses/MvpAccepted' }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/campaigns/{id}:
+    get:
+      security: [{ mvpSession: [] }]
+      operationId: getMvpCampaign
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Принятая заявка владельца
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, profile, promo, submittedAt, status, publicId, approved, paid]
+                properties:
+                  approved: { type: boolean }
+                  paid: { type: boolean }
+                  contract: { anyOf: [{ $ref: '#/components/schemas/CampaignContract' }, {type: 'null'}] }
+                  id: { type: string, format: uuid }
+                  publicId: { type: [string, 'null'], format: uuid }
+                  status: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+                  profile: { $ref: '#/components/schemas/MvpProfile' }
+                  promo: { $ref: '#/components/schemas/MvpPromo' }
+                  marketCopy: { $ref: '#/components/schemas/MarketCardCopy' }
+                  submittedAt: { type: integer }
+        default: { $ref: '#/components/responses/Error' }
+  /market/offers:
+    get:
+      operationId: listMarketOffers
+      parameters:
+        - { name: offset, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: category, in: query, schema: { type: string, maxLength: 32 } }
+      responses:
+        '200':
+          description: До 48 действующих опубликованных предложений
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, more, categories]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/MarketOffer' } }
+                  more: { type: boolean }
+                  categories:
+                    description: Число действующих предложений в каждом разделе всего каталога
+                    type: object
+                    additionalProperties: { type: integer, minimum: 1 }
+        default: { $ref: '#/components/responses/Error' }
+  /market/nearby:
+    get:
+      operationId: listMarketNearbyOffers
+      responses:
+        '200':
+          description: Публичные адреса действующих офлайн-предложений. Одна строка на адрес предложения.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/MarketNearbyItem' } }
+        default: { $ref: '#/components/responses/Error' }
+  /market/offers/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      operationId: getMarketOffer
+      responses:
+        '200':
+          description: Опубликованное предложение по публичному идентификатору
+          content: { application/json: { schema: { $ref: '#/components/schemas/MarketOffer' } } }
+        '404': { $ref: '#/components/responses/Error' }
+  /market/offers/{id}/{asset}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: asset, in: path, required: true, schema: { type: string, enum: [image, logo] } }
+    get:
+      operationId: getMarketImage
+      responses:
+        '200':
+          description: Изображение действующего предложения
+          content: { 'image/*': { schema: { type: string, format: binary } } }
+        '404': { description: Изображение недоступно }
+  /market/offers/{id}/exposure:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      operationId: recordOfferExposure
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [exposureId, placement, clicked], properties: { exposureId: { type: string, format: uuid }, placement: { type: string, enum: [market] }, clicked: { type: boolean } } }
+      responses:
+        '200': { description: Показ или переход учтён один раз }
+        default: { $ref: '#/components/responses/Error' }
+  /market/offers/{id}/actions:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      operationId: recordMarketAction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [eventId, kind]
+              properties:
+                eventId: { type: string, format: uuid }
+                kind: { $ref: '#/components/schemas/MarketAction' }
+      responses:
+        '200': { description: Событие принято }
+        default: { $ref: '#/components/responses/Error' }
+  /market/offers/{id}/selection:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      operationId: selectMarketOffer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [selectionKey]
+              properties:
+                selectionKey: { type: string, format: uuid, description: Случайный ключ для одного предложения в этом браузере }
+      responses:
+        '200':
+          description: Число выборов после учёта действия
+          content: { application/json: { schema: { type: object, required: [selectionCount], properties: { selectionCount: { type: integer, minimum: 0 } } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /market/search:
+    post:
+      operationId: searchMarketOffers
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [query]
+              properties:
+                query: { type: string, maxLength: 500 }
+                offset: { type: integer, minimum: 0 }
+                category: { type: string, maxLength: 32, description: Группа офферов. Фильтр применяется до подсчёта результатов и разбиения на страницы. }
+      responses:
+        '200':
+          description: Ответ и подходящие действующие предложения
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reply, items, total, more]
+                properties:
+                  total: { type: integer }
+                  more: { type: boolean }
+                  reply: { type: string }
+                  items: { type: array, items: { $ref: '#/components/schemas/MarketOffer' } }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/offers:
+    get:
+      operationId: listStaffOffers
+      security: [{ mvpSession: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: status, in: query, schema: { type: string, enum: [published, unpublished, expired] } }
+        - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: Реестр предложений
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, items]
+                properties:
+                  total: { type: integer }
+                  items: { type: array, items: { $ref: '#/components/schemas/CatalogRecord' } }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/offers/{key}:
+    parameters: [{ name: key, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      operationId: getStaffOffer
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Карточка для редактирования
+          content: { application/json: { schema: { $ref: '#/components/schemas/CatalogRecord' } } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: editStaffOffer
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, fields]
+              properties:
+                version: { type: integer, minimum: 0 }
+                fields: { $ref: '#/components/schemas/CatalogFields' }
+      responses:
+        '200':
+          description: Сохранённая версия
+          content: { application/json: { schema: { $ref: '#/components/schemas/CatalogRecord' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/notifications:
+    get:
+      security: [{ mvpSession: [] }]
+      operationId: campaignNotifications
+      parameters: [{ name: before, in: query, schema: { type: integer, minimum: 0 } }]
+      responses:
+        '200':
+          description: Изменения статуса кампаний владельца
+          content: { application/json: { schema: { $ref: '#/components/schemas/CampaignNotifications' } } }
+  /mvp/notifications/read:
+    post:
+      security: [{ mvpSession: [] }]
+      operationId: readCampaignNotifications
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [through], properties: { through: {type: integer, minimum: 1} } } } }
+      responses:
+        '200': { description: Уведомления отмечены прочитанными }
+  /v4/staff/board:
+    get:
+      security: [{ mvpSession: [] }]
+      operationId: staffCampaignBoard
+      responses:
+        '200':
+          description: Кампании во всех этапах
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CampaignBoardCard' } } } }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/submissions/{id}/stage:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      security: [{ mvpSession: [] }]
+      operationId: moveCampaign
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/CampaignStageChange' } } }
+      responses:
+        '200': { description: Этап сохранён }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/submissions/{id}/registry:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      security: [{ mvpSession: [] }]
+      operationId: resolveSubmissionRegistry
+      summary: Получить сохранённые реквизиты заявки или загрузить их по ИНН
+      responses:
+        '200':
+          description: Реквизиты из DaData и время проверки
+          content: { application/json: { schema: { $ref: '#/components/schemas/RegistryDetails' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/submissions/{id}/review:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      security: [{ mvpSession: [] }]
+      operationId: updateSubmissionReview
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ReviewInput' } } }
+      responses:
+        '200':
+          description: Результат проверки и публикации
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [review, changed]
+                properties:
+                  changed: { type: boolean }
+                  review: { $ref: '#/components/schemas/SubmissionReview' }
+        '409': { description: Версия проверки изменилась }
+        default: { $ref: '#/components/responses/Error' }
+  /health:
+    get:
+      tags: [служебные]
+      summary: Готовность API и SQLite без создания демо-сессии
+      operationId: getHealth
+      responses:
+        '200':
+          description: API и база доступны
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+        '500': { $ref: '#/components/responses/Error' }
+  /autocomplete/address:
+    post:
+      operationId: suggestOfferAddress
+      summary: Подсказки DaData для адреса точки продаж
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [query], properties: {query: {type: string, minLength: 3, maxLength: 200}}}
+      responses:
+        '200':
+          description: Подходящие варианты адреса
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [addresses]
+                properties:
+                  addresses: {type: array, maxItems: 6, items: {type: string, maxLength: 200}}
+        default: { $ref: '#/components/responses/Error' }
+  /autocomplete/party:
+    post:
+      operationId: suggestPartnerCompany
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [query], properties: { query: {type: string, minLength: 2, maxLength: 120} } } } }
+      responses:
+        '200':
+          description: Действующие компании для выбора по названию
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [companies]
+                properties:
+                  companies:
+                    type: array
+                    items: {type: object, required: [inn, name, address], properties: {inn: {type: string}, name: {type: string}, address: {type: string}}}
+        default: { $ref: '#/components/responses/Error' }
+  /autocomplete/inn:
+    post:
+      tags: [компания]
+      summary: Найти действующий бизнес по ИНН для настройки кампании
+      description: Серверный поиск через DaData. Телефон не передаётся. Юридический адрес возвращается отдельно и не считается подтверждённой точкой кампании. Без DADATA_API_KEY возвращает 503.
+      operationId: autocompleteInn
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [inn]
+              properties:
+                inn: { type: string, pattern: '^(\d{10}|\d{12})$' }
+      responses:
+        '200':
+          description: Сведения о найденном бизнесе
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [profile]
+                properties:
+                  profile: { $ref: '#/components/schemas/BusinessProfile' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v4/offer-cutout:
+    post:
+      tags: [кампании]
+      summary: Удалить фон изображения оффера
+      operationId: cutOutV4OfferImage
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: PNG с альфа-каналом
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v4/offer-image:
+    post:
+      tags: [кампании]
+      summary: Создать новое изображение внутри текущего оффера
+      description: Локальное демо возвращает подготовленные варианты. BeePartners создаёт изображение по тексту. При наличии исходного фото возвращается 409. Поля оффера не меняются.
+      operationId: generateV4OfferImage
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [input]
+              properties:
+                input: { type: string, description: 'JSON: category (3–100 символов), title (5–90 символов), variant (целое 0–999999)' }
+                image: { type: string, format: binary, description: Необязательное исходное фото в PNG до 5 МБ }
+      responses:
+        '200':
+          description: Новый PNG с прозрачным фоном
+          headers:
+            X-Offer-Image-Source:
+              schema: { type: string, enum: [demo, api] }
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '415': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v4/offer-ai:
+    post:
+      tags: [кампании]
+      summary: Собрать или отредактировать черновик оффера через помощника
+      operationId: generateV4Offer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/OfferAiInput' }
+      responses:
+        '200':
+          description: Проверенный ответ помощника или отключённый режим
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/OfferAiResponse' }
+        '400': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v4/site-assets:
+    post:
+      tags: [кампании]
+      summary: Найти логотип и изображения на сайте компании
+      operationId: getV4SiteAssets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [website]
+              properties:
+                profileOnly: { type: boolean }
+                brandOnly: { type: boolean, description: Найти профиль и логотип или иконку без фотографий }
+                website: { type: string, maxLength: 250 }
+      responses:
+        '200':
+          description: Изображения для выбора в редакторе
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [assets, profile]
+                properties:
+                  profile:
+                    type: object
+                    required: [name, subject, description]
+                    properties:
+                      name: { type: string }
+                      subject: { type: string }
+                      offerText: { type: string, maxLength: 6000, description: Явно указанные в тексте страницы условия со скидкой и промокодом }
+                      description: { type: string }
+                  assets:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SiteAsset'
+        '400': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /v4/draft/email:
+    post:
+      tags: [кампании]
+      summary: Отправить код подтверждения на email для заполненной заявки V4
+      operationId: sendV4EmailCode
+      parameters:
+        - name: X-Draft-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        '200':
+          description: Код отправлен
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: sent }
+        '400': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /v4/draft:
+    parameters:
+      - name: X-Draft-Key
+        in: header
+        required: true
+        description: Секретный идентификатор черновика, хранится в браузере.
+        schema: { type: string, format: uuid }
+      - name: X-Draft-Revision
+        in: header
+        required: true
+        schema: { type: integer, minimum: 1 }
+    put:
+      tags: [кампании]
+      summary: Сохранить черновик кампании v4 после принятия оферты
+      operationId: saveV4Draft
+      requestBody: { $ref: '#/components/requestBodies/V4Draft' }
+      responses:
+        '200':
+          description: Черновик сохранён
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: saved }
+        '400': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+    post:
+      tags: [кампании]
+      summary: Сохранить заполненную заявку и поставить письмо в очередь
+      description: Для POST нужны email в JSON заявки и emailCode. Повторная отправка тех же данных с действительным кодом возвращает ранее принятую заявку.
+      operationId: submitV4Draft
+      requestBody: { $ref: '#/components/requestBodies/V4Draft' }
+      responses:
+        '200': { $ref: '#/components/responses/V4Accepted' }
+        '201': { $ref: '#/components/responses/V4Accepted' }
+        '400': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+  /catalog:
+    get:
+      tags: [справочники]
+      summary: Типы офферов, цели, сигналы, места показа и прочие справочники
+      operationId: getCatalog
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Catalog' } } } }
+
+  /session:
+    get:
+      tags: [сессия]
+      summary: Кто вошёл
+      operationId: getSession
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+    patch:
+      tags: [сессия]
+      summary: Демо — роль вошедшего и время с запуска
+      operationId: patchSession
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SessionPatch' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+  /session/login:
+    post:
+      tags: [сессия]
+      summary: Вход по бизнес-ID или без входа, по ИНН
+      operationId: login
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [provider], properties: { provider: { $ref: '#/components/schemas/ProviderId' } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+  /session/reset:
+    post:
+      tags: [сессия]
+      summary: Демо — начать заново с чистой копией компании
+      operationId: resetDemo
+      responses:
+        '200': { $ref: '#/components/responses/Session' }
+
+  /company:
+    get:
+      tags: [компания]
+      summary: Реквизиты, точки, люди, согласия
+      operationId: getCompany
+      responses:
+        '200': { $ref: '#/components/responses/Company' }
+    patch:
+      tags: [компания]
+      operationId: patchCompany
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CompanyPatch' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Company' }
+  /company/points:
+    post:
+      tags: [компания]
+      summary: Добавить точку продаж
+      operationId: addPoint
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [addr], properties: { addr: { type: string, minLength: 5 } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Company' }
+        '400': { $ref: '#/components/responses/Error' }
+  /company/points/{pointId}:
+    patch:
+      tags: [компания]
+      summary: Включить или исключить точку из рекламы
+      operationId: patchPoint
+      parameters: [{ name: pointId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [active], properties: { active: { type: boolean } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Company' }
+        '409': { $ref: '#/components/responses/Error' }
+  /company/members:
+    post:
+      tags: [компания]
+      summary: Пригласить бухгалтера
+      operationId: inviteMember
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Company' }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /campaigns:
+    get:
+      tags: [кампании]
+      operationId: listCampaigns
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Campaign' } } } } }
+    post:
+      tags: [кампании]
+      summary: Новая кампания выбранного типа, в статусе черновика
+      operationId: createCampaign
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [type], properties: { type: { $ref: '#/components/schemas/OfferType' } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Campaign' }
+  /campaigns/{id}:
+    parameters: [{ $ref: '#/components/parameters/CampaignId' }]
+    get:
+      tags: [кампании]
+      summary: Кампания с прогнозом, проверкой текста и шагом запуска
+      operationId: getCampaign
+      responses:
+        '200': { $ref: '#/components/responses/Campaign' }
+        '404': { $ref: '#/components/responses/Error' }
+    patch:
+      tags: [кампании]
+      summary: Изменить настройки. Исправленный текст отклонённой кампании сразу уходит на повторную проверку
+      operationId: patchCampaign
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampaignPatch' } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Campaign' }
+        '404': { $ref: '#/components/responses/Error' }
+  /campaigns/{id}/submit:
+    parameters: [{ $ref: '#/components/parameters/CampaignId' }]
+    post:
+      tags: [кампании]
+      summary: Принять оферту, оплатить и запустить; сотрудник отправляет на подтверждение руководителю
+      description: |
+        Руководитель: нужна `acceptOffer: true`. СБП и карта списываются сразу, счёт ставит статус `invoice`,
+        постоплата и купон с подпиской запускаются без оплаты. Сотрудник: статус `approval` и `approvalToken`.
+      operationId: submitCampaign
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { acceptOffer: { type: boolean } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Campaign' }
+        '400': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /campaigns/{id}/invoice-paid:
+    parameters: [{ $ref: '#/components/parameters/CampaignId' }]
+    post:
+      tags: [кампании]
+      summary: Демо — оплата по счёту поступила
+      operationId: markInvoicePaid
+      responses:
+        '200': { $ref: '#/components/responses/Campaign' }
+  /campaigns/{id}/stats:
+    parameters: [{ $ref: '#/components/parameters/CampaignId' }]
+    get:
+      tags: [кампании]
+      summary: Статистика на момент `Session.clock`
+      operationId: getStats
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Stats' } } } }
+        '409': { $ref: '#/components/responses/Error' }
+  /campaigns/{id}/tips/{tipId}:
+    parameters:
+      - { $ref: '#/components/parameters/CampaignId' }
+      - { name: tipId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [кампании]
+      summary: Применить совет из статистики
+      operationId: applyTip
+      responses:
+        '200': { $ref: '#/components/responses/Campaign' }
+  /special-requests:
+    post:
+      tags: [кампании]
+      summary: Заявка на спецпроект менеджеру
+      operationId: createSpecialRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [kind, task, budget]
+              properties:
+                kind: { type: string, enum: [game, section, raffle, segment] }
+                task: { type: string, minLength: 10 }
+                budget: { type: string }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: integer } } } } } }
+        '400': { $ref: '#/components/responses/Error' }
+
+  /approvals/{token}:
+    parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+    get:
+      tags: [подтверждение]
+      summary: Что просит подтвердить сотрудник. Открывается по ссылке без входа
+      operationId: getApproval
+      responses:
+        '200': { $ref: '#/components/responses/Approval' }
+        '404': { $ref: '#/components/responses/Error' }
+  /approvals/{token}/confirm:
+    parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [подтверждение]
+      summary: Руководитель принимает оферту через бизнес-ID. Если нужна оплата СБП или картой — следующий шаг pay
+      operationId: confirmApproval
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [provider], properties: { provider: { $ref: '#/components/schemas/ProviderId' } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Approval' }
+  /approvals/{token}/pay:
+    parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [подтверждение]
+      operationId: payApproval
+      responses:
+        '200': { $ref: '#/components/responses/Approval' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /balance:
+    get:
+      tags: [деньги и документы]
+      summary: Баланс, выплаты по купонам и подпискам, операции
+      operationId: getBalance
+      responses:
+        '200': { $ref: '#/components/responses/Balance' }
+  /balance/topups:
+    post:
+      tags: [деньги и документы]
+      summary: Пополнить по СБП (в демо зачисляется сразу)
+      operationId: topUp
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [amount], properties: { amount: { type: integer, minimum: 1000 } } } } }
+      responses:
+        '200': { $ref: '#/components/responses/Balance' }
+  /documents:
+    get:
+      tags: [деньги и документы]
+      summary: Оферта, счета, акты, отчёты агента
+      operationId: listDocuments
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Document' } } } } }
+
+  /tracking:
+    get:
+      tags: [отслеживание]
+      summary: Адрес для ответов сервера партнёра, ключ, состояние подключения
+      operationId: getTracking
+      responses:
+        '200': { $ref: '#/components/responses/Tracking' }
+  /tracking/test:
+    post:
+      tags: [отслеживание]
+      summary: Демо — отправить тестовое событие так, как его прислал бы сервер партнёра
+      operationId: testTracking
+      responses:
+        '200': { $ref: '#/components/responses/Tracking' }
+        '409': { $ref: '#/components/responses/Error' }
+  /postback:
+    get:
+      tags: [отслеживание]
+      summary: Ответ сервера партнёра о результате перехода (S2S)
+      description: |
+        Вызывает сервер партнёра, не браузер. Авторизация — ключ из GET /tracking. Повтор с тем же order_id
+        не создаёт новую конверсию, а меняет статус существующей: так приходят подтверждение, отказ и возврат.
+        Без status заявка и заказ встают в «ждёт» со сроком на спор, купон и подписка засчитываются сразу.
+      operationId: postback
+      parameters:
+        - { name: key, in: query, required: true, schema: { type: string } }
+        - { name: click_id, in: query, required: true, schema: { type: string }, description: 'из ссылки объявления' }
+        - { name: order_id, in: query, schema: { type: string }, description: 'номер заказа или заявки у партнёра; по нему повторы' }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/ConversionStatus' } }
+        - { name: amount, in: query, schema: { type: number }, description: 'сумма заказа, ₽ — для процента с покупки' }
+      responses:
+        '200': { $ref: '#/components/responses/Conversion' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /conversions:
+    get:
+      tags: [отслеживание]
+      summary: Конверсии компании, новые сверху. Не оспоренные к сроку становятся подтверждёнными
+      operationId: listConversions
+      parameters:
+        - { name: campaignId, in: query, schema: { type: integer } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Conversion' } } } } }
+  /conversions/{conversionId}:
+    patch:
+      tags: [отслеживание]
+      summary: Подтвердить или оспорить конверсию до конца срока на спор
+      operationId: patchConversion
+      parameters: [{ name: conversionId, in: path, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [approved, rejected] }
+                note: { type: string, description: 'причина отказа: дубль, не дозвонились, не наш регион' }
+      responses:
+        '200': { $ref: '#/components/responses/Conversion' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /conversions/import:
+    post:
+      tags: [отслеживание]
+      summary: Загрузить статусы файлом CSV
+      description: |
+        Столбцы click_id, order_id, status, amount; разделитель «;» или «,»; первая строка может быть заголовком.
+        Каждая строка обрабатывается как один вызов /postback. Ошибочные строки пропускаются и перечисляются в ответе.
+      operationId: importConversions
+      requestBody:
+        required: true
+        content: { text/csv: { schema: { type: string } } }
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [created, updated, errors]
+                properties:
+                  created: { type: integer }
+                  updated: { type: integer }
+                  errors:
+                    type: array
+                    items: { type: object, required: [line, message], properties: { line: { type: integer }, message: { type: string } } }
+
+  /showcase/{id}/act:
+    post:
+      tags: [витрина]
+      summary: Абонент нажал кнопку оффера на витрине «лучшее рядом»
+      description: |
+        Демо: витрина показывает кампании демо-компании из GET /campaigns (статус live, место showcase),
+        а нажатие абонента приходит сюда. В бою витрина — сервис билайна для абонентов, этот вызов делает сервис переходов.
+        Переход и промокод: ссылка с click_id, результат потом пришлёт партнёр. Заявка из формы билайна встаёт в «ждёт»
+        со сроком на спор. Купон и подписка оплачиваются со счёта телефона и засчитываются сразу.
+      operationId: showcaseAct
+      parameters: [{ $ref: '#/components/parameters/CampaignId' }]
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clickId, url, conversion]
+                properties:
+                  clickId: { type: string }
+                  url: { type: string, description: 'trackingUrl с подставленным click_id' }
+                  conversion: { oneOf: [{ $ref: '#/components/schemas/Conversion' }, { type: 'null' }], description: 'null — у перехода и промокода результат присылает партнёр' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /showcase/ask:
+    post:
+      tags: [витрина]
+      summary: ИИ-поиск по витрине «лучшее рядом»
+      description: |
+        Абонент пишет, что ищет, обычными словами. Ответ — короткая реплика, подобранные офферы и кнопки-уточнения,
+        следующая реплика абонента приходит вместе с прошлыми ходами. Учитываются район, время, сигналы абонента и что он уже смотрел.
+        Демо: каталог и сигналы присылает сама витрина. В бою каталог берёт сервис витрины, сигналы — профиль абонента.
+        Без ключа ANTHROPIC_API_KEY на сервере или при сбое модели отвечает поиск по словам (source: rules).
+        Лимит — 20 вопросов за 10 минут на посетителя.
+      operationId: showcaseAsk
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/AskRequest' } } }
+      responses:
+        '200': { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/AskAnswer' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    mvpSession: { type: apiKey, in: cookie, name: platform_session }
+  requestBodies:
+    V4Draft:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [draft]
+            properties:
+              draft: { type: string, description: 'JSON с данными бизнеса, оффера и аудитории. При отправке обязательны contactName, business.phone и business.inn. Режим настройки — setupMode.' }
+              offerImage: { type: string, format: binary, description: 'Изображение оффера, до 5 МиБ' }
+              logoImage: { type: string, format: binary, description: 'Логотип, до 5 МиБ' }
+              emailCode: { type: string, pattern: '^[0-9]{6}$', description: 'Одноразовый код из письма. Обязателен при POST.' }
+  parameters:
+    CampaignId: { name: id, in: path, required: true, schema: { type: integer } }
+
+  responses:
+    MvpAccepted:
+      description: Новая или ранее принятая заявка
+      content:
+        application/json:
+          schema: { type: object, required: [id, created], properties: { id: { type: string, format: uuid }, created: { type: boolean } } }
+    V4Accepted:
+      description: Заявка записана в SQLite и поставлена в очередь на отправку
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [id, status]
+            properties:
+              id: { type: string, format: uuid }
+              status: { type: string, const: accepted }
+    Error: { description: ошибка, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Session: { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Session' } } } }
+    Company: { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Company' } } } }
+    Campaign: { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Campaign' } } } }
+    Approval: { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Approval' } } } }
+    Balance: { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Balance' } } } }
+    Tracking: { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Tracking' } } } }
+    Conversion: { description: ok, content: { application/json: { schema: { $ref: '#/components/schemas/Conversion' } } } }
+
+  schemas:
+    SpecialProjectReceipt:
+      type: object
+      required: [id, status]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [accepted] }
+    RegistryDetails:
+      type: object
+      required: [legalName, kpp, ogrn, legalAddress, manager, managerRole, okved, checkedAt, requiresReview]
+      properties:
+        legalName: { type: string }
+        kpp: { type: string }
+        ogrn: { type: string }
+        legalAddress: { type: string }
+        manager: { type: string }
+        managerRole: { type: string }
+        okved: { type: string }
+        checkedAt: { type: integer, description: Время проверки в миллисекундах Unix }
+        requiresReview: { type: boolean }
+    MvpProfile:
+      type: object
+      required: [inn, company, addr]
+      properties:
+        inn: { type: string, pattern: '^(\d{10}|\d{12})$' }
+        company: { type: string, minLength: 2, maxLength: 80 }
+        addr: { type: string, maxLength: 200 }
+        category: { type: string, maxLength: 100 }
+        website: { type: string, maxLength: 250 }
+    PartnerDraftData:
+      type: object
+      required: [promo, step, adReviewed, audienceReviewed, sourceReady]
+      properties:
+        step: { type: integer, minimum: 1, maximum: 3, description: Оффер → Аудитория → Договор }
+        adReviewed: { type: boolean }
+        audienceReviewed: { type: boolean }
+        sourceReady: { type: boolean }
+        sourceText: { type: string, maxLength: 6000, description: Исходные условия для сверки в редакторе }
+        creativeSource: { type: string, maxLength: 2000, description: Исходный текст о предложении для подготовки изображения }
+        imported:
+          type: object
+          required: [website, values]
+          properties:
+            website: { type: string, maxLength: 250 }
+            manual: { type: array, uniqueItems: true, items: { type: string, enum: [brandName, activity, cond, off, code, till, terms, logo] } }
+            values: { type: object, properties: { terms: { type: string, maxLength: 6000 } }, additionalProperties: { type: string, maxLength: 100 } }
+        promo:
+          type: object
+          required: [code, off, cond, site, till]
+          additionalProperties: true
+          description: Редактируемые поля промокампании, допускающие частичное заполнение
+          properties:
+            terms: { type: string, maxLength: 6000 }
+            locationPoints:
+              type: array
+              maxItems: 10
+              items: { $ref: '#/components/schemas/OfferLocationPoint' }
+        contractInput:
+          type: object
+          properties:
+            method: { type: string, enum: [inn, file, manual] }
+            editing: { type: boolean }
+            inn: { type: string, maxLength: 64 }
+            lookupInn: { type: string, maxLength: 64 }
+            manual:
+              type: object
+              required: [inn, fields]
+              properties:
+                inn: { type: string, maxLength: 64 }
+                fields: { type: object, additionalProperties: { type: string, maxLength: 2000 } }
+            beforeEdit:
+              type: object
+              required: [partnerIsRightsHolder]
+              properties:
+                fields: { type: object, additionalProperties: { type: string, maxLength: 2000 } }
+                partnerIsRightsHolder: { type: boolean }
+            fileSource:
+              type: object
+              required: [name, inn]
+              properties:
+                name: { type: string, maxLength: 200 }
+                inn: { type: string, pattern: '^(?:[0-9]{10}|[0-9]{12})?$' }
+                enteredInn: { type: string, maxLength: 64 }
+            confirmedInn: { type: string, pattern: '^(\d{10}|\d{12})$' }
+            companyName: { type: string, maxLength: 80 }
+            fields: { type: object, additionalProperties: { type: string } }
+            fileFields: { $ref: '#/components/schemas/ContractDetails' }
+            attachment:
+              type: object
+              required: [name, type, base64]
+              properties:
+                name: { type: string }
+                type: { type: string, enum: [application/pdf, image/png, image/jpeg] }
+                base64: { type: string, maxLength: 4194304 }
+    MvpSession:
+      type: object
+      required: [email, profile]
+      properties:
+        email: { type: string, format: email }
+        hasDrafts: { type: boolean }
+        role: { type: string, enum: [staff, admin] }
+        profile: { anyOf: [{ $ref: '#/components/schemas/MvpProfile' }, { type: 'null' }] }
+    MvpPromo:
+      type: object
+      required: [code, off, cond, site, till, design, addresses, online, mode, area]
+      properties:
+        brandName: { type: string, maxLength: 80 }
+        activity: { type: string, maxLength: 100 }
+        code: { type: string, pattern: '^[A-ZА-ЯЁ0-9]{4,20}$' }
+        off: { type: string, description: Скидка от 1 до 90 процентов }
+        cond: { type: string, maxLength: 60 }
+        terms: { type: string, maxLength: 6000 }
+        site: { type: string, maxLength: 250 }
+        till: { type: string, format: date }
+        fee: { type: string, description: Комиссия от 3 до 50 процентов }
+        check: { type: string, description: Средний чек от 1 до 9999999 рублей }
+        via: { type: string, enum: [файл раз в неделю, постбэк, коннектор 1С] }
+        design: { type: string, enum: [plain, coffee-ivory.png, coffee-teal.png, coffee-takeaway.png] }
+        addresses: { type: array, maxItems: 10, items: { type: string, maxLength: 200 } }
+        locationPoints:
+          description: Подтверждённые вручную точки только для перечисленных публичных адресов офлайн-предложения.
+          type: array
+          maxItems: 10
+          items: { $ref: '#/components/schemas/OfferLocationPoint' }
+        online: { type: boolean }
+        mode: { type: string, enum: [auto, manual] }
+        area: { type: string, enum: [рядом с точкой, весь город, вся Россия] }
+        city: { type: string, maxLength: 80 }
+        gender: { type: string, enum: [любой, женщины, мужчины] }
+        age: { type: string, enum: [любой, 18–34, 35 и старше] }
+        income: { type: string, enum: [любой, средний, выше среднего] }
+        moment: { type: string, enum: [любые, недавно переехали, день зарплаты] }
+        wishes: { type: string, maxLength: 400 }
+        logo:
+          type: object
+          required: [name, src]
+          properties:
+            name: { type: string, maxLength: 255 }
+            src: { type: string, maxLength: 80000 }
+            website: { type: string, maxLength: 250 }
+        photo:
+          type: object
+          required: [name, src]
+          properties:
+            name: { type: string, maxLength: 255 }
+            src: { type: string, maxLength: 550000, description: Сжатое изображение PNG или WebP в формате data URL }
+            variant: { type: integer, minimum: 0, maximum: 999999, description: Номер сгенерированного варианта }
+    OfferAiPatch:
+      type: object
+      additionalProperties: false
+      properties: &offerAiFields
+        title: { type: string, maxLength: 90 }
+        promo: { type: string, maxLength: 24 }
+        discount: { type: string }
+        until: { type: string }
+        tone: { type: string, enum: [red, green, blue, violet, magenta, teal, dark, light] }
+        gift: { type: boolean }
+        zoom: { type: boolean }
+        layout: { type: string, enum: [split, photo, text, artwork] }
+    ReviewStatus: { type: string, enum: [review, awaiting_payment, published, expired] }
+    PartnerPosterSource:
+      type: object
+      required: [brand, headline, subline, benefit, terms, image, logo]
+      properties:
+        brand: { type: string }
+        headline: { type: string }
+        subline: { type: string }
+        benefit: { type: string }
+        terms: { type: string }
+        image: { type: string }
+        logo: { type: string }
+    ContractDetails:
+      type: object
+      additionalProperties: { type: string }
+    ContractPreparation:
+      type: object
+      required: [inn, details, version]
+      properties:
+        draftVersion: { type: integer, minimum: 1 }
+        inn: { type: string }
+        version: { type: integer, minimum: 0 }
+        partnerIsRightsHolder: { type: boolean, description: Партнёр является правообладателем зарегистрированного товарного знака }
+        details: { $ref: '#/components/schemas/ContractDetails' }
+        attachment:
+          type: object
+          required: [name, type, base64]
+          properties:
+            name: { type: string }
+            type: { type: string, enum: [application/pdf, image/png, image/jpeg] }
+            base64: { type: string, contentEncoding: base64 }
+    CampaignContract:
+      type: object
+      required: [id, email, inn, company, details, createdAt, version, signedAt, signedBy, sentAt, attachmentName, submissionId]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        inn: { type: string }
+        company: { type: string }
+        partnerIsRightsHolder: { type: boolean }
+        details: { $ref: '#/components/schemas/ContractDetails' }
+        createdAt: { type: integer }
+        version: { type: integer }
+        signedAt: { type: [integer, 'null'] }
+        signedCopyName: { type: [string, 'null'] }
+        signedCopyAt: { type: [integer, 'null'] }
+        reusable: { type: boolean }
+        reused: { type: boolean }
+        signedBy: { type: [string, 'null'] }
+        sentAt: { type: [integer, 'null'] }
+        attachmentName: { type: [string, 'null'] }
+        submissionId: { type: [string, 'null'] }
+    MarketAction: { type: string, enum: [open, reveal, site, route] }
+    MarketResponseReport:
+      type: object
+      required: [since, impressionSince, today, hasCampaigns, daily, items]
+      properties:
+        since: { type: integer, description: Начало сбора событий витрины в миллисекундах Unix }
+        impressionSince: { type: integer, description: Начало учёта показов на витрине }
+        today: { type: integer, description: Текущий календарный день по Москве }
+        hasCampaigns: { type: boolean }
+        daily:
+          type: array
+          items:
+            type: object
+            required: [day, opens, clicks]
+            properties:
+              day: { type: integer }
+              opens: { type: integer }
+              clicks: { type: integer }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, title, code, online, opens, reveals, sites, routes, marketShows, marketClicks, landingShows, landingClicks]
+            properties:
+              id: { type: string }
+              title: { type: string }
+              code: { type: string }
+              online: { type: boolean }
+              marketShows: { type: integer }
+              marketClicks: { type: integer }
+              landingShows: { type: integer, deprecated: true, enum: [0] }
+              landingClicks: { type: integer, deprecated: true, enum: [0] }
+              opens: { type: integer }
+              reveals: { type: integer }
+              sites: { type: integer }
+              routes: { type: integer }
+    CabinetDashboardSearch:
+      type: object
+      properties:
+        q: { type: string, maxLength: 120 }
+        days: { type: string, enum: ['0', '7', '30', '90'] }
+        status: { type: string, enum: ['', authorization, contract, review, published, stopped, archived, signature, signature_review, awaiting_payment, preparing, attention] }
+        sort: { type: string, enum: [newest, oldest, name] }
+        page: { type: string, pattern: '^[1-9][0-9]*$' }
+    CabinetChannel: { type: string, enum: [online, places, unspecified] }
+    CabinetEvent:
+      type: object
+      required: [id, name, code, submittedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        code: { type: string }
+        submittedAt: { type: integer }
+    CampaignNotifications:
+      type: object
+      required: [items, more, unread]
+      properties:
+        more: { type: boolean }
+        unread: { type: integer }
+        items:
+          type: array
+          items:
+            type: object
+            required: [eventId, id, title, fromStage, toStage, createdAt]
+            properties:
+              eventId: { type: integer }
+              id: { type: string }
+              title: { type: string }
+              fromStage: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+              toStage: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+              createdAt: { type: integer }
+    CampaignStageChange:
+      type: object
+      required: [status, version]
+      properties:
+        status: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+        version: { type: integer, minimum: 0 }
+    CampaignProgress: { type: string, enum: [authorization, contract, review, published, stopped, archived, signature, signature_review, awaiting_payment, preparing] }
+    CampaignBoardCard:
+      type: object
+      required: [id, kind, name, title, code, inn, email, status, version, submittedAt]
+      properties:
+        kind: { type: string, enum: [client, contract, campaign] }
+        inn: { type: string }
+        email: { type: string }
+        id: { type: string }
+        name: { type: string }
+        title: { type: string }
+        code: { type: string }
+        status: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+        progress: { $ref: '#/components/schemas/CampaignProgress' }
+        version: { type: integer }
+        submittedAt: { type: integer }
+    CabinetDashboardOverview:
+      type: object
+      required: [today, groups, recent]
+      properties:
+        today: { type: integer, description: Номер календарного дня по Москве от начала Unix-эпохи }
+        groups:
+          type: array
+          items:
+            type: object
+            required: [day, status, channel, count, verified]
+            properties:
+              day: { type: integer }
+              status: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+              channel: { $ref: '#/components/schemas/CabinetChannel' }
+              count: { type: integer }
+              verified: { type: integer, description: Число заявок с отметкой проверки и erid }
+        funnel:
+          type: array
+          description: Только в кабинете сотрудника. Для авторизации — уникальные клиенты по дате первого входа. Для остальных этапов — уникальные кампании по дате отправки.
+          items:
+            type: object
+            required: [day, status, count]
+            properties:
+              day: { type: integer }
+              status: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+              count: { type: integer, minimum: 0 }
+        recent: { type: array, items: { $ref: '#/components/schemas/CabinetEvent' } }
+    CabinetDashboardList:
+      type: object
+      required: [items, page, total]
+      properties:
+        total: { type: integer }
+        page: { type: integer }
+        items:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/CabinetEvent' }
+              - type: object
+                required: [title, inn, email, city, phone, contactName, status, channel, version, kind]
+                properties:
+                  kind: { type: string, enum: [client, contract, campaign] }
+                  publicId: { type: string, nullable: true }
+                  version: { type: integer }
+                  title: { type: string }
+                  inn: { type: string }
+                  email: { type: string }
+                  city: { type: string }
+                  phone: { type: string }
+                  contactName: { type: string }
+                  status: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+                  progress: { $ref: '#/components/schemas/CampaignProgress' }
+                  channel: { $ref: '#/components/schemas/CabinetChannel' }
+    PartnerCampaignStatus: { type: string, enum: [authorization, contract, review, published, stopped, archived] }
+    ReviewInput:
+      type: object
+      required: [reviewed, paid, erid, version]
+      properties:
+        reviewed: { type: boolean }
+        paid: { type: boolean }
+        erid: { type: string, pattern: '^[A-Za-z0-9]{0,100}$' }
+        version: { type: integer, minimum: 0 }
+    SubmissionReview:
+      allOf:
+        - { $ref: '#/components/schemas/ReviewInput' }
+        - type: object
+          required: [status, publicId]
+          properties:
+            status: { $ref: '#/components/schemas/ReviewStatus' }
+            publicId: { type: [string, 'null'], format: uuid }
+    CatalogFields:
+      type: object
+      required: [brand, benefit, condition, description, group]
+      properties:
+        brand: { type: string, minLength: 1, maxLength: 180 }
+        benefit: { type: string, minLength: 1, maxLength: 300 }
+        condition: { type: string, maxLength: 700 }
+        description: { type: string, maxLength: 12000 }
+        group: { type: string }
+    CatalogRecord:
+      type: object
+      required: [key, origin, status, version, fields, publicId]
+      properties:
+        key: { type: string, format: uuid }
+        origin: { enum: [beeline, partner] }
+        status: { enum: [published, expired, unpublished] }
+        version: { type: integer, minimum: 0 }
+        publicId: { type: [string, 'null'], format: uuid }
+        fields: { $ref: '#/components/schemas/CatalogFields' }
+    MarketCardCopy:
+      type: object
+      required: [catalog, erid]
+      properties:
+        catalog: { $ref: '#/components/schemas/MarketOffer/properties/catalog' }
+        description: { type: string, maxLength: 12000 }
+        group: { type: string }
+        erid: { type: string }
+    GeographicPoint:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90, description: Широта WGS84 в градусах }
+        longitude: { type: number, minimum: -180, maximum: 180, description: Долгота WGS84 в градусах }
+    OfferLocationPoint:
+      allOf:
+        - $ref: '#/components/schemas/GeographicPoint'
+        - type: object
+          required: [address]
+          properties:
+            address: { type: string, minLength: 1, maxLength: 200 }
+    MarketNearbyItem:
+      type: object
+      required: [offerId, brand, title, benefit, address, group, image]
+      properties:
+        offerId: { type: string, minLength: 1, description: Публичный идентификатор предложения }
+        brand: { type: string }
+        title: { type: string }
+        benefit: { type: string }
+        address: { type: string, minLength: 1 }
+        group: { type: string }
+        image: { type: string, description: URL изображения или пустая строка }
+        point: { $ref: '#/components/schemas/GeographicPoint' }
+    MarketOffer:
+      type: object
+      required: [id, name, offer, erid, category, group, online, addresses, website, image, logo]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        selectionCount: { type: integer, minimum: 0, description: Число уникальных выборов предложения на витрине }
+        offer:
+          type: object
+          required: [title, promo, discount, until, tone, gift, zoom]
+          properties:
+            <<: *offerAiFields
+            background: { type: string }
+        erid: { type: string }
+        category: { type: string }
+        group: { type: string }
+        online: { type: boolean }
+        addresses: { type: array, items: { type: string } }
+        locationPoints:
+          description: Известные точные положения публичных адресов офлайн-предложения.
+          type: array
+          items: { $ref: '#/components/schemas/OfferLocationPoint' }
+        website: { type: string }
+        image: { type: string }
+        logo: { type: string }
+        catalog:
+          type: object
+          properties:
+            brand: { type: string }
+            benefit: { type: string }
+            condition: { type: string }
+        description: { type: string }
+        source:
+          type: object
+          required: [name, url, fetchedAt, description, validity, sections]
+          properties:
+            name: { type: string }
+            url: { type: string, format: uri }
+            fetchedAt: { type: string, format: date-time }
+            description: { type: string }
+            validity: { type: string }
+            sections:
+              type: array
+              items:
+                type: object
+                required: [title, text, links]
+                properties:
+                  title: { type: string }
+                  text: { type: string }
+                  links:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, url]
+                      properties:
+                        name: { type: string }
+                        url: { type: string, format: uri }
+    OfferAiInput:
+      type: object
+      required: [mode, name, category, offer, request, hasImage, hasLogo]
+      properties:
+        mode: { type: string, enum: [auto, manual] }
+        name: { type: string, maxLength: 80 }
+        category: { type: string, maxLength: 100 }
+        offer:
+          type: object
+          additionalProperties: false
+          required: [title, promo, discount, until, tone, gift, zoom]
+          properties: *offerAiFields
+        request: { type: string, maxLength: 400 }
+        hasImage: { type: boolean }
+        hasLogo: { type: boolean }
+        lockedFields:
+          type: array
+          items: { type: string, enum: [title, promo, discount, until, tone, gift, zoom, layout] }
+        clarification:
+          type: object
+          required: [request, question]
+          properties:
+            request: { type: string, maxLength: 400 }
+            question: { type: string, maxLength: 300 }
+            options:
+              type: array
+              maxItems: 3
+              items: { type: string, maxLength: 90 }
+    OfferAiAnswer:
+      type: object
+      required: [status, patch, options, question, visual, logoAssetId]
+      properties:
+        status: { type: string, enum: [draft, ideas, needs_input] }
+        patch: { $ref: '#/components/schemas/OfferAiPatch' }
+        options:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            required: [mechanic, headline, missingFacts]
+            properties:
+              mechanic: { type: string }
+              headline: { type: string }
+              missingFacts: { type: array, items: { type: string } }
+        question: { type: [string, 'null'] }
+        visual:
+          type: object
+          required: [action, assetId, prompt]
+          properties:
+            action: { type: string, enum: [keep, suggest_asset, generate, remove_background, text_only] }
+            assetId: { type: [string, 'null'] }
+            prompt: { type: [string, 'null'] }
+        logoAssetId: { type: [string, 'null'] }
+    OfferAiResponse:
+      oneOf:
+        - type: object
+          required: [source]
+          properties:
+            source: { type: string, const: disabled }
+        - type: object
+          required: [source, answer]
+          properties:
+            source: { type: string, enum: [api, codex-replay] }
+            answer: { $ref: '#/components/schemas/OfferAiAnswer' }
+    SiteAsset:
+      type: object
+      required: [kind, type, base64]
+      properties:
+        kind: { type: string, enum: [logo, creative] }
+        source: { type: string, enum: [brand, icon, photo] }
+        type: { type: string, enum: [image/png, image/jpeg, image/webp, image/avif, image/svg+xml, image/x-icon] }
+        base64: { type: string }
+    BusinessProfile:
+      type: object
+      required: [inn, name, category, city, registeredAddress, source]
+      properties:
+        inn: { type: string }
+        name: { type: string }
+        category: { type: string }
+        city: { type: string }
+        registeredAddress: { type: string }
+        website: { type: string, format: uri, description: Сайт организации при наличии в DaData }
+        source: { type: string, enum: [dadata] }
+    Error:
+      type: object
+      required: [message]
+      properties: { message: { type: string } }
+
+    # ───────── ИИ-поиск витрины ─────────
+    AskOffer:
+      type: object
+      required: [id, partner, title, small, cat, type, dist, till, bee]
+      properties:
+        id: { type: string }
+        partner: { type: string }
+        title: { type: string }
+        small: { type: string, description: условие крупным шрифтом на креативе }
+        cat: { type: string, description: 'grocery, food, beauty, health, auto, home, sport, kids, fun' }
+        type: { $ref: '#/components/schemas/OfferType' }
+        dist: { type: integer, description: метры от абонента }
+        price: { type: integer, description: цена купона или подписки, ₽ }
+        till: { type: string, description: 'до какого числа, или «ещё N дней»' }
+        bee: { type: boolean, description: только для клиентов билайна }
+    AskTurn:
+      type: object
+      required: [role, text]
+      properties:
+        role: { type: string, enum: [user, assistant] }
+        text: { type: string, maxLength: 500 }
+    AskRequest:
+      type: object
+      required: [turns, offers, context]
+      properties:
+        turns: { type: array, minItems: 1, maxItems: 12, items: { $ref: '#/components/schemas/AskTurn' }, description: 'диалог по порядку, последний ход — абонента' }
+        offers: { type: array, maxItems: 60, items: { $ref: '#/components/schemas/AskOffer' } }
+        context:
+          type: object
+          required: [district, signals, viewed]
+          properties:
+            district: { type: string }
+            signals: { type: array, items: { type: string }, description: 'поводы из «для тебя»: недавно переехал, сегодня зарплата' }
+            viewed: { type: array, items: { type: string }, description: id офферов, которые абонент уже открывал }
+    AskAnswer:
+      type: object
+      required: [reply, offerIds, questions, source]
+      properties:
+        reply: { type: string, description: короткая реплика ассистента }
+        offerIds: { type: array, items: { type: string }, description: 'подобранные офферы, лучшие первыми, до 6' }
+        questions: { type: array, items: { type: string }, description: 'кнопки-уточнения, до 4; пусто — уточнять нечего' }
+        source: { type: string, enum: [ai, rules], description: 'rules — ответил поиск по словам, модель недоступна' }
+
+    # ───────── справочники ─────────
+    OfferType: { type: string, enum: [click, coupon, lead, promo, sub], description: 'переход, купон, заявка, промокод, подписка' }
+    ProviderId: { type: string, enum: [gos, sber, alfa, inn], description: '«inn» — без входа, по открытым данным' }
+    Segment: { type: string, enum: [small, medium, large] }
+    Mode: { type: string, enum: [auto, manual, plan, special], description: 'автопилот, вручную, медиаплан, спецпроект' }
+    GoalId: { type: string, enum: [near, rivals, showcase] }
+    PayMethod: { type: string, enum: [sbp, card, invoice, post] }
+    Bucket: { type: string, enum: [any, and, not], description: 'любой из, и, кроме' }
+
+    Catalog:
+      type: object
+      required: [offerTypes, goals, signals, places, providers, segments, payMethods, images, bonus, wideMarkup]
+      properties:
+        offerTypes: { type: array, items: { $ref: '#/components/schemas/OfferTypeInfo' } }
+        goals: { type: array, items: { $ref: '#/components/schemas/Goal' } }
+        signals:
+          type: array
+          items:
+            type: object
+            required: [g, items]
+            properties:
+              g: { type: string }
+              items:
+                type: array
+                items:
+                  type: object
+                  required: [id, t, v]
+                  properties:
+                    id: { type: string }
+                    t: { type: string }
+                    v: { type: string, enum: [hot, week, wide, off], description: 'off — не продаётся' }
+        places:
+          type: array
+          items:
+            type: object
+            required: [id, t, f, ctr, pay]
+            properties:
+              id: { type: string }
+              t: { type: string }
+              f: { type: string }
+              ctr: { type: [number, 'null'] }
+              pay: { type: string, enum: [клик, показы] }
+        providers:
+          type: array
+          items: { type: object, required: [id, name, short], properties: { id: { $ref: '#/components/schemas/ProviderId' }, name: { type: string }, short: { type: string } } }
+        segments:
+          type: array
+          items: { type: object, required: [id, name, hint], properties: { id: { $ref: '#/components/schemas/Segment' }, name: { type: string }, hint: { type: string } } }
+        payMethods:
+          type: array
+          items: { type: object, required: [id, name, hint, largeOnly], properties: { id: { $ref: '#/components/schemas/PayMethod' }, name: { type: string }, hint: { type: string }, largeOnly: { type: boolean } } }
+        images: { type: array, items: { type: string }, description: подписи вариантов картинки объявления }
+        bonus: { type: integer, description: бонус на первую кампанию, ₽ }
+        wideMarkup: { type: integer, description: 'наценка широкой карточки в витрине «лучшее рядом», % к цене клика или результата' }
+
+    OfferTypeInfo:
+      type: object
+      required: [id, t, short, cta, d, gets, pay, fit, share, fee, unit, many, per, payFor, live, wait, fields, via]
+      properties:
+        id: { $ref: '#/components/schemas/OfferType' }
+        t: { type: string }
+        short: { type: string }
+        cta: { type: string }
+        d: { type: string }
+        gets: { type: string }
+        pay: { type: string }
+        fit: { type: string }
+        share: { type: boolean, description: 'true — платит клиент, партнёр получает выплаты; false — партнёр пополняет баланс' }
+        fee: { type: number, description: 'доля билайна, % (для share)' }
+        unit: { type: string, description: результат во множественном числе }
+        many: { type: string, description: 'то же в родительном падеже: «заявок»' }
+        per: { type: string }
+        payFor: { type: string }
+        live: { type: string }
+        wait: { type: string }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [k, label]
+            properties: { k: { type: string }, label: { type: string }, num: { type: boolean }, suffix: { type: string }, wide: { type: boolean } }
+        via:
+          type: object
+          required: [label, options, hint]
+          properties: { label: { type: string }, options: { type: array, items: { type: string } }, hint: { type: string } }
+
+    Goal:
+      type: object
+      required: [id, t, d, reach, cpc]
+      properties: { id: { $ref: '#/components/schemas/GoalId' }, t: { type: string }, d: { type: string }, reach: { type: integer }, cpc: { type: number } }
+
+    # ───────── сессия и компания ─────────
+    Session:
+      type: object
+      required: [provider, role, clock]
+      properties:
+        provider: { oneOf: [{ $ref: '#/components/schemas/ProviderId' }, { type: 'null' }] }
+        role: { type: string, enum: [boss, staff], description: руководитель или сотрудник }
+        clock: { type: string, enum: [h48, d14], description: демо-время с запуска }
+    SessionPatch:
+      type: object
+      properties:
+        role: { type: string, enum: [boss, staff] }
+        clock: { type: string, enum: [h48, d14] }
+
+    Point:
+      type: object
+      required: [id, addr, x, y, active]
+      properties: { id: { type: integer }, addr: { type: string }, x: { type: number }, y: { type: number }, active: { type: boolean } }
+    Member:
+      type: object
+      required: [id, name, email, role, title]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: [string, 'null'] }
+        role: { type: string, enum: [owner, staff, accountant] }
+        title: { type: string }
+    Company:
+      type: object
+      required: [name, brand, inn, kpp, ogrn, bank, acc, site, phone, signer, signerShort, signerRole, employee, segment, consents, notify, edo, autoTopup, offerAcceptedAt, points, members]
+      properties:
+        name: { type: string }
+        brand: { type: string }
+        inn: { type: string }
+        kpp: { type: string }
+        ogrn: { type: string }
+        bank: { type: string }
+        acc: { type: string }
+        site: { type: string }
+        phone: { type: string }
+        signer: { type: string }
+        signerShort: { type: string }
+        signerRole: { type: string }
+        employee: { type: string }
+        segment: { $ref: '#/components/schemas/Segment' }
+        consents: { $ref: '#/components/schemas/Consents' }
+        notify: { $ref: '#/components/schemas/Notify' }
+        edo: { type: [string, 'null'], description: оператор ЭДО }
+        autoTopup: { type: boolean }
+        offerAcceptedAt: { type: [string, 'null'], format: date-time }
+        points: { type: array, items: { $ref: '#/components/schemas/Point' } }
+        members: { type: array, items: { $ref: '#/components/schemas/Member' } }
+    Consents:
+      type: object
+      required: [company, signer, profile]
+      properties: { company: { type: boolean }, signer: { type: boolean }, profile: { type: boolean } }
+    Notify:
+      type: object
+      description: куда писать о показах, визитах и балансе
+      required: [sms, mail, tg]
+      properties: { sms: { type: boolean }, mail: { type: boolean }, tg: { type: boolean } }
+    CompanyPatch:
+      type: object
+      properties:
+        segment: { $ref: '#/components/schemas/Segment' }
+        consents: { $ref: '#/components/schemas/Consents' }
+        notify: { $ref: '#/components/schemas/Notify' }
+        autoTopup: { type: boolean }
+        edo: { type: string }
+
+    # ───────── кампании ─────────
+    Campaign:
+      type: object
+      required: [id, type, status, name, mode, goal, adText, img, terms, audience, places, wideCard, budget, amount, payMethod, tips, approvalToken, createdAt, launchedAt, launchStep, deal, forecast, moderation, totals, landingUrl, trackingUrl, partnerEventAt]
+      properties:
+        id: { type: integer }
+        type: { $ref: '#/components/schemas/OfferType' }
+        status:
+          type: string
+          enum: [draft, approval, invoice, moderation, rejected, live, paused]
+          description: 'черновик, ждёт руководителя, ждёт оплату счёта, проверка, текст не прошёл, показывается, пауза'
+        name: { type: string, readOnly: true }
+        mode: { $ref: '#/components/schemas/Mode' }
+        goal: { $ref: '#/components/schemas/GoalId' }
+        adText: { type: string, description: 'текст объявления; если не задан — собран из цели или условий' }
+        img: { type: integer }
+        terms: { type: object, additionalProperties: { type: string }, description: 'условия оффера, поля — из OfferTypeInfo.fields, плюс via' }
+        audience: { type: object, additionalProperties: { $ref: '#/components/schemas/Bucket' }, description: 'сигнал → блок' }
+        places: { type: object, additionalProperties: { type: boolean } }
+        wideCard: { type: boolean, description: 'широкая карточка в витрине «лучшее рядом»: первое место в разделе, цена клика или результата выше на Catalog.wideMarkup; у купона и подписки входит в комиссию' }
+        budget: { type: integer, description: бюджет в месяц, ₽ }
+        amount: { type: [integer, 'null'], description: 'к оплате; null — равна бюджету' }
+        payMethod: { $ref: '#/components/schemas/PayMethod' }
+        tips: { type: array, items: { type: string }, description: применённые советы }
+        approvalToken: { type: [string, 'null'] }
+        landingUrl: { type: string, format: uri, description: 'куда ведёт объявление: сайт, страница в Картах, телефон' }
+        trackingUrl: { type: string, readOnly: true, description: 'landingUrl с UTM-метками и макросом {click_id}: его подставляет сервис переходов' }
+        partnerEventAt: { type: [string, 'null'], format: date-time, readOnly: true, description: 'последнее событие по кампании от партнёра (postback или CSV); null — ещё не было' }
+        createdAt: { type: string, format: date-time }
+        launchedAt: { type: [string, 'null'], format: date-time }
+        launchStep: { type: integer, minimum: 0, maximum: 3, description: '0 — проверка, 1 — маркировка, 2 — подключение, 3 — показывается' }
+        deal:
+          type: object
+          readOnly: true
+          required: [line, offer, cta]
+          properties: { line: { type: string }, offer: { type: string }, cta: { type: string } }
+        forecast: { $ref: '#/components/schemas/Forecast' }
+        moderation: { oneOf: [{ $ref: '#/components/schemas/StopHit' }, { type: 'null' }] }
+        totals:
+          readOnly: true
+          description: 'итоги на момент Session.clock для списка кампаний; null — ещё не показывалась'
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [clicks, results]
+              properties: { clicks: { type: integer }, results: { type: integer } }
+    CampaignPatch:
+      type: object
+      properties:
+        type: { $ref: '#/components/schemas/OfferType' }
+        mode: { $ref: '#/components/schemas/Mode' }
+        goal: { $ref: '#/components/schemas/GoalId' }
+        adText: { type: [string, 'null'], maxLength: 90, description: 'null — вернуть текст по умолчанию' }
+        img: { type: integer }
+        terms: { type: object, additionalProperties: { type: string } }
+        audience: { type: object, additionalProperties: { $ref: '#/components/schemas/Bucket' } }
+        places: { type: object, additionalProperties: { type: boolean } }
+        wideCard: { type: boolean }
+        budget: { type: integer, minimum: 3000 }
+        amount: { type: [integer, 'null'] }
+        payMethod: { $ref: '#/components/schemas/PayMethod' }
+        paused: { type: boolean }
+        landingUrl: { type: string, format: uri }
+    Forecast:
+      type: object
+      readOnly: true
+      required: [reach, cpc, clicks, visits, guest, results, per, money, amount, payClicks, payVisits, payResults, audienceEmpty]
+      properties:
+        reach: { type: number, description: подходящих людей рядом с активными точками }
+        cpc: { type: number }
+        clicks: { type: number }
+        visits: { type: number }
+        guest: { type: number, description: цена одного гостя }
+        results: { type: number, description: 'главный результат типа: визиты, купоны, заявки, покупки, подписки' }
+        per: { type: number, description: 'цена результата; для купона и подписки — выплата партнёру за единицу' }
+        money: { type: number, description: 'потратите в месяц, а для купона и подписки — получите' }
+        amount: { type: number, description: к оплате сейчас }
+        payClicks: { type: number }
+        payVisits: { type: number }
+        payResults: { type: number }
+        audienceEmpty: { type: boolean }
+    StopHit:
+      type: object
+      required: [word, why, fix]
+      properties: { word: { type: string }, why: { type: string }, fix: { type: string } }
+
+    Stats:
+      type: object
+      required: [clock, reach, reachTotal, impressions, clicks, ctr, results, returning, spent, payout, per, cpc, hourly, daily, breakdownBy, breakdown, tips]
+      properties:
+        clock: { type: string, enum: [h48, d14] }
+        reach: { type: integer }
+        reachTotal: { type: integer }
+        impressions: { type: integer }
+        clicks: { type: integer }
+        ctr: { type: number }
+        results: { type: integer }
+        returning: { type: integer, description: пришли снова }
+        spent: { type: integer }
+        payout: { type: integer }
+        per: { type: number }
+        cpc: { type: number }
+        hourly: { type: array, items: { $ref: '#/components/schemas/Point2' } }
+        daily: { type: array, items: { $ref: '#/components/schemas/Point2' } }
+        breakdownBy: { type: string, enum: [signals, places] }
+        breakdown:
+          type: array
+          items:
+            type: object
+            required: [label, clicks, ctr, results, per]
+            properties: { label: { type: string }, clicks: { type: integer }, ctr: { type: number }, results: { type: integer }, per: { type: number } }
+        tips:
+          type: array
+          items:
+            type: object
+            required: [id, title, detail, doneTitle, applied]
+            properties: { id: { type: string }, title: { type: string }, detail: { type: string }, doneTitle: { type: string }, applied: { type: boolean } }
+    Point2:
+      type: object
+      required: [label, value]
+      properties: { label: { type: string }, value: { type: number } }
+
+    Approval:
+      type: object
+      required: [company, signerShort, employee, campaign, approved, needsPay]
+      properties:
+        company: { type: string }
+        signerShort: { type: string }
+        employee: { type: string }
+        campaign: { $ref: '#/components/schemas/Campaign' }
+        approved: { type: boolean }
+        needsPay: { type: boolean, description: 'после подтверждения осталось оплатить СБП или картой' }
+
+    # ───────── деньги и документы ─────────
+    Balance:
+      type: object
+      required: [balance, daysLeft, low, autoTopup, operations, payout]
+      properties:
+        balance: { type: integer }
+        daysLeft: { type: [integer, 'null'], description: 'на сколько дней хватит при текущих бюджетах; null — нет активных кампаний с бюджетом' }
+        low: { type: boolean }
+        autoTopup: { type: boolean }
+        operations:
+          type: array
+          items:
+            type: object
+            required: [date, title, amount]
+            properties: { date: { type: string }, title: { type: string }, amount: { type: integer } }
+        payout:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [due, date, gross, fee, count, unit]
+              properties:
+                due: { type: integer, description: к выплате }
+                date: { type: string }
+                gross: { type: integer }
+                fee: { type: integer }
+                count: { type: integer }
+                unit: { type: string }
+    Document:
+      type: object
+      required: [id, title, date, status]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        date: { type: string }
+        status: { type: string }
+
+    # ───────── отслеживание ─────────
+    ConversionStatus: { type: string, enum: [pending, approved, rejected, returned], description: 'ждёт, засчитана, отклонена партнёром, возврат' }
+    Conversion:
+      type: object
+      required: [id, campaignId, campaignName, clickId, orderId, kind, amount, status, source, note, disputeUntil, createdAt]
+      properties:
+        id: { type: integer }
+        campaignId: { type: integer }
+        campaignName: { type: string }
+        clickId: { type: string }
+        orderId: { type: [string, 'null'] }
+        kind: { type: string, enum: [lead, order, redeem, renewal], description: 'заявка, заказ по промокоду, погашение купона, платёж подписки' }
+        amount: { type: [number, 'null'], description: сумма заказа или платежа, ₽ }
+        status: { $ref: '#/components/schemas/ConversionStatus' }
+        source: { type: string, enum: [postback, csv, cabinet, form, billing], description: 'сервер партнёра, файл, кабинет, форма в приложении билайна, платёж со счёта телефона' }
+        note: { type: [string, 'null'] }
+        disputeUntil: { type: [string, 'null'], format: date-time, description: 'до какого момента можно оспорить; null — оспаривать нечего' }
+        createdAt: { type: string, format: date-time }
+    Tracking:
+      type: object
+      required: [postbackUrl, key, connected, lastEventAt, events, disputeDays]
+      properties:
+        postbackUrl: { type: string, description: 'шаблон адреса для сервера партнёра с ключом и макросами в фигурных скобках' }
+        key: { type: string, description: секретный ключ компании }
+        connected: { type: boolean, description: пришло хотя бы одно событие от партнёра (postback или CSV) }
+        lastEventAt: { type: [string, 'null'], format: date-time }
+        events: { type: integer, description: событий от партнёра всего }
+        disputeDays:
+          type: object
+          description: срок на спор в днях по типам оффера; типов без спора здесь нет
+          additionalProperties: { type: integer }

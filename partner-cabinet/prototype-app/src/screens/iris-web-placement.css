@@ -1,0 +1,281 @@
+.iris-web-placement {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.iris-web-placement__page {
+  box-sizing: border-box;
+  height: 100%;
+  overflow: hidden;
+  padding: 1.4cqw 5.85cqw 1cqw;
+  color: #263041;
+  background: #eef1f2;
+  font: 400 1.85cqw/1.2 "BeelineSans Cabinet", var(--font-primary, sans-serif);
+  text-align: left;
+}
+
+.iris-web-placement__page svg {
+  flex: none;
+  width: 1.65cqw;
+  height: 1.65cqw;
+}
+
+.iris-web-placement__header,
+.iris-web-placement__heading,
+.iris-web-placement__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.iris-web-placement__brand,
+.iris-web-placement__links,
+.iris-web-placement__toolbar span,
+.iris-web-placement__merchant {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+}
+
+.iris-web-placement__brand img {
+  display: block;
+  width: 4.2cqw;
+  height: 4.2cqw;
+}
+
+.iris-web-placement__links {
+  gap: 1.8cqw;
+  white-space: nowrap;
+}
+
+.iris-web-placement__links span:last-child,
+.iris-web-placement__toolbar span:last-child {
+  padding: 0.9cqw 1.5cqw;
+  border-radius: 100px;
+  background: #fff;
+}
+
+.iris-web-placement__heading {
+  margin-block: 1.55cqw 1.2cqw;
+}
+
+.iris-web-placement__heading p {
+  margin: 0;
+  font-size: 4.3cqw;
+  letter-spacing: -0.02em;
+}
+
+.iris-web-placement__heading span,
+.iris-web-placement__section header span {
+  color: #53647b;
+}
+
+.iris-web-placement__search {
+  display: flex;
+  align-items: center;
+  gap: 1cqw;
+  width: 43cqw;
+  padding: 0.48cqw 0.6cqw 0.48cqw 1.5cqw;
+  border-radius: 100px;
+  background: #fff;
+}
+
+.iris-web-placement__search img {
+  display: block;
+  width: 8.6cqw;
+  height: auto;
+  margin-left: auto;
+}
+
+.iris-web-placement__navigation {
+  display: flex;
+  gap: 0.65cqw;
+  margin: 1.1cqw -5.85cqw 0 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.iris-web-placement__navigation span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55cqw;
+  padding: 0.95cqw 1.25cqw;
+  border-radius: 100px;
+  background: #fff;
+}
+
+.iris-web-placement__navigation [data-current] {
+  color: #fff;
+  background: #252b36;
+}
+
+.iris-web-placement__section header {
+  display: flex;
+  align-items: baseline;
+  gap: 1.2cqw;
+  margin-block: 1.65cqw 1.05cqw;
+}
+
+.iris-web-placement__section h2 {
+  margin: 0;
+  font-size: 2.7cqw;
+  font-weight: 500;
+}
+
+.iris-web-placement__catalog {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.05cqw 1.6cqw;
+}
+
+.iris-web-placement .iris-offer-card {
+  --card-media-width: 8.5cqw;
+  column-gap: 1.15cqw;
+  padding: 0.75cqw;
+  border-radius: 2.7cqw;
+}
+
+.iris-web-placement .iris-offer-card__art {
+  border-radius: 1.85cqw;
+}
+
+.iris-web-placement .iris-offer-card__copy {
+  padding: 0.45cqw 0.65cqw 0.35cqw 0;
+  gap: 0.65cqw;
+}
+
+.iris-web-placement .iris-offer-card__main {
+  gap: 0.32cqw;
+}
+
+.iris-web-placement .iris-offer-card .iris-offer-card__benefit {
+  font-size: 2.35cqw;
+  line-height: 1.08;
+}
+
+.iris-web-placement .iris-offer-card__main p {
+  font-size: 1.7cqw;
+  line-height: 1.12;
+}
+
+.iris-web-placement .iris-offer-card__foot {
+  gap: 0.45cqw;
+  font-size: 1.52cqw;
+  line-height: 1.1;
+}
+
+.iris-web-placement .iris-offer-card__brand {
+  gap: 0.47cqw;
+}
+
+.iris-web-placement .iris-offer-card__brand img {
+  width: 1.9cqw;
+  height: 1.9cqw;
+  border-radius: 0.45cqw;
+}
+
+.iris-web-placement .iris-offer-card__disclosure {
+  min-height: auto;
+  padding: 0;
+  gap: 0.35cqw;
+  border-radius: 0;
+}
+
+.iris-web-placement .iris-offer-card__disclosure svg {
+  width: 1.2cqw;
+  height: 1.2cqw;
+}
+
+.iris-web-placement__page[data-detail='true'] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.iris-web-placement__toolbar {
+  margin-block: 2.2cqw 1.3cqw;
+  color: #3e4c61;
+}
+
+.iris-web-placement__offer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 3.1cqw;
+  min-height: 0;
+  overflow: hidden;
+  padding: 1.3cqw;
+  border-radius: 3.25cqw;
+  background: #fff;
+}
+
+.iris-web-placement__photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 2.2cqw;
+  object-fit: cover;
+  background: #e3b2bb;
+}
+
+.iris-web-placement__copy {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 1.15cqw;
+  padding: 1.8cqw 1.15cqw 1.8cqw 0;
+}
+
+.iris-web-placement__merchant {
+  color: #53647b;
+  font-size: 2.25cqw;
+}
+
+.iris-web-placement__merchant img {
+  display: block;
+  width: 3.25cqw;
+  height: 3.25cqw;
+  border-radius: 0.65cqw;
+}
+
+.iris-web-placement__title {
+  margin: 0;
+  font-size: 5.15cqw;
+  font-weight: 500;
+  line-height: 1.03;
+  letter-spacing: -0.035em;
+}
+
+.iris-web-placement__condition {
+  margin: 0 0 0.5cqw;
+  font-size: 2.54cqw;
+}
+
+.iris-web-placement__coupon,
+.iris-web-placement__coupon-action {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 1.12cqw 1.8cqw;
+  border-radius: 100px;
+  line-height: 1;
+  text-align: center;
+}
+
+.iris-web-placement__coupon {
+  background: #eef1f2;
+  font-size: 3.6cqw;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.iris-web-placement__coupon-action {
+  background: #ffcd00;
+  color: #242733;
+  font-size: 2.1cqw;
+}
+
+.iris-web-placement__legal {
+  color: #53647b;
+  font-size: 1.65cqw;
+}

@@ -1,0 +1,93 @@
+.iris-app {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background: #f0f3f5;
+  color: #242d3e;
+  font-family: var(--font-primary);
+}
+.iris-app__toolbar {
+  position: absolute;
+  inset: 3cqw 4cqw auto;
+  display: flex;
+  justify-content: space-between;
+  z-index: 1;
+}
+.iris-app__toolbar span {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.4cqw;
+  padding: 2cqw;
+  border-radius: 20cqw;
+  background: rgb(255 255 255 / 90%);
+  font-size: 3.4cqw;
+  line-height: 1;
+}
+.iris-app__toolbar span:last-child { padding-inline: 3.4cqw; }
+.iris-app__toolbar svg, .iris-app__code svg { width: 4.7cqw; height: 4.7cqw; }
+.iris-app__hero {
+  position: relative;
+  height: 53%;
+  overflow: hidden;
+  border-radius: 0 0 8cqw 8cqw;
+  background: #713745;
+  color: white;
+}
+.iris-app__photo, .iris-app__ticket-art { display: block; width: 100%; object-fit: cover; }
+.iris-app__photo { height: 100%; object-position: 52% 43%; }
+.iris-app__hero-title {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  justify-items: center;
+  padding: 16cqw 4cqw 11cqw;
+  background: linear-gradient(transparent, rgb(50 19 29 / 74%) 63%, #3b202b);
+}
+.iris-app__merchant { display: flex; align-items: center; justify-content: center; gap: 1.3cqw; font-size: 4.1cqw; }
+.iris-app__merchant img { width: 6.6cqw; height: 6.6cqw; border-radius: 50%; }
+.iris-app__hero-title strong, .iris-app__ticket > strong { margin-top: 1.5cqw; font-size: 7.3cqw; font-weight: 500; line-height: 1.05; letter-spacing: -.04em; }
+.iris-app__hero-title small, .iris-app__ticket > small { margin-top: 1cqw; font-size: 4.3cqw; }
+.iris-app__dots { position: absolute; inset: auto 0 4cqw; display: flex; justify-content: center; gap: 1cqw; }
+.iris-app__dots i { width: 1.3cqw; height: 1.3cqw; border-radius: 2cqw; background: #ffffffa6; }
+.iris-app__dots i:first-child { width: 4cqw; background: #fff; }
+.iris-app__catalog { display: grid; gap: 1.4cqw; padding: 3.4cqw; }
+.iris-app__heading { margin-bottom: .6cqw; font-weight: 500; font-size: 6.4cqw; line-height: 1.1; letter-spacing: -.035em; }
+.iris-app .iris-offer-card { --card-media-width: 24cqw; gap: 2.8cqw; padding: 1cqw; border-radius: 6.2cqw; }
+.iris-app .iris-offer-card__art { border-radius: 5.2cqw; }
+.iris-app .iris-offer-card__copy { gap: 1.6cqw; padding: 1.4cqw 1.8cqw 1.2cqw 0; }
+.iris-app .iris-offer-card__main { gap: .6cqw; }
+.iris-app .iris-offer-card .iris-offer-card__benefit { font-size: 4.7cqw; line-height: 1.1; }
+.iris-app .iris-offer-card__main p { font-size: 3.85cqw; line-height: 1.1; }
+.iris-app .iris-offer-card__foot { gap: .6cqw; font-size: 3.1cqw; line-height: 1.1; }
+.iris-app .iris-offer-card__brand { gap: .8cqw; }
+.iris-app .iris-offer-card__brand img { width: 4.4cqw; height: 4.4cqw; }
+.iris-app .iris-offer-card__disclosure { min-height: 0; padding: 0; gap: .5cqw; }
+.iris-app .iris-offer-card__disclosure svg { width: 3cqw; height: 3cqw; }
+.iris-app__dock { position: absolute; inset: auto 4cqw 6cqw; display: flex; justify-content: space-between; align-items: center; }
+.iris-app__dock span { display: grid; width: 10cqw; height: 10cqw; border-radius: 50%; background: #fff; place-items: center; }
+.iris-app__dock svg { width: 4.8cqw; height: 4.8cqw; }
+.iris-app__dock img { width: 27cqw; }
+.iris-app__ticket {
+  margin: 16cqw 4cqw 0;
+  padding: 2cqw 2cqw 4cqw;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 6cqw;
+  background: #fff;
+  animation: iris-offer-in 280ms ease-out;
+}
+.iris-app__ticket-art { height: 78cqw; border-radius: 4.5cqw; }
+.iris-app__ticket .iris-app__merchant { margin-top: 5cqw; }
+.iris-app__tear {
+  width: 100%;
+  height: 3cqw;
+  margin-block: 4cqw;
+  background: radial-gradient(circle closest-side, #f0f3f5 85%, transparent) center / 6cqw 3cqw repeat-x;
+}
+.iris-app__code { position: relative; display: grid; width: 90%; padding: 2cqw 3cqw; border-radius: 3cqw; background: #f0f3f5; }
+.iris-app__code small { font-size: 3.25cqw; }
+.iris-app__code b { font-size: 5cqw; font-weight: 500; }
+.iris-app__code svg { position: absolute; right: 3cqw; top: 50%; transform: translateY(-50%); }
+.iris-app__action { width: 90%; margin-top: 3cqw; padding-block: 3cqw; border-radius: 10cqw; background: #ffc800; text-align: center; font-size: 4cqw; }
+@media (prefers-reduced-motion: reduce) { .iris-app__ticket { animation: none; } }

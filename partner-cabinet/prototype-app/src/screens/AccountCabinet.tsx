@@ -165,9 +165,11 @@ export function AccountCabinet({children,logout,confirmLeave}:{logout:ReactNode;
   return <div className="staff-page crm-shell ym-hide-content ym-disable-keys" onClickCapture={confirmLeave ? guardNavigation : undefined} data-theme={dark?'invert':undefined} data-rail={rail} data-density={density} data-width={width} data-nav={orientation} data-side={side} data-surface={surface} data-palette={palette}>
     <a href="#cabinet-content" className="crm-skip" onClick={e=>{e.preventDefault();document.getElementById('cabinet-content')?.focus()}}>К содержимому</a>
     <aside className="crm-sidebar"><Brand to={home}/>{navigation()}
-      <div className="crm-sidebar-bottom"><Link className="crm-navlink" to="/market/" title="витрина предложений" aria-label="витрина предложений"><Store size={19}/><span>витрина предложений</span></Link>
-      {!staff && <AiAssistantsBanner placement="partner_cabinet_sidebar"/>}
-      <div className="crm-signout">{logout}</div></div>
+      <div className="crm-sidebar-bottom">
+        {staff ? <Link className="crm-navlink" to="/market/" title="витрина предложений" aria-label="витрина предложений"><Store size={19}/><span>витрина предложений</span></Link>
+          : <AiAssistantsBanner placement="partner_cabinet_sidebar"/>}
+        <div className="crm-signout">{logout}</div>
+      </div>
     </aside>
     <div className="crm-workspace"><header className="crm-topbar">
       <button className="crm-icon crm-desktop-toggle" aria-label={rail==='full'?'Свернуть меню':'Развернуть меню'} title={rail==='full'?'Свернуть меню':'Развернуть меню'} aria-expanded={rail==='full'} onClick={()=> { setRail(rail==='full'?'mini':'full'); }}>{rail==='full'?<PanelLeftClose/>:<PanelLeftOpen/>}</button>
@@ -183,7 +185,8 @@ export function AccountCabinet({children,logout,confirmLeave}:{logout:ReactNode;
     </header><main id="cabinet-content" className="cab-main crm-main" tabIndex={-1}>{children}</main></div>
     {panel && <CabinetDialog key={panel} close={close} variant={panel==='search'?'command':panel==='nav'?'mobile':'drawer'}
       title={{nav:label,search:'Поиск по кабинету',events:'Последние события',profile:'Профиль',settings:'Настройки интерфейса',guide:'С чего начать'}[panel]}>
-      {panel==='nav' && <>{navigation()}<Link className="crm-navlink" to="/market/"><Store size={18}/>витрина предложений</Link>
+      {panel==='nav' && <>{navigation()}
+        {staff && <Link className="crm-navlink" to="/market/"><Store size={18}/>витрина предложений</Link>}
         {staff ? <button className="crm-navlink" onClick={()=> { setPanel('settings'); }}><Settings2 size={18}/>Настройки интерфейса</button>
           : <button className="crm-navlink" onClick={()=> { setTheme(dark?'light':'dark'); }}>{dark?<Sun size={18}/>:<Moon size={18}/>}{dark?'Включить светлую тему':'Включить тёмную тему'}</button>}
         {!staff && <AiAssistantsBanner placement="partner_cabinet_mobile_menu"/>}</>}

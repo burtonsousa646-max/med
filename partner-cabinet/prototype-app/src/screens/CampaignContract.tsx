@@ -406,7 +406,8 @@ export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onR
   const savePrepared=(r:ContractRecord)=>{onSave(r);update({editing:false,fields:undefined,beforeEdit:undefined,manual:undefined,rightsHolder:undefined,lookupInn:undefined})}
   if(record&&(!editing||record.signedAt||record.submissionId))return <>{preview&&<ContractPreview record={preview} onClose={()=> { setPreview(null); }}/>}<ContractDocument record={record}/>{delivery&&<p role={delivery.error?'alert':'status'} className={delivery.error?'bl-error':undefined}>{delivery.text}</p>}{!record.signedAt&&!record.submissionId&&<button className="mvp-requisite-link" type="button" onClick={()=> { setEditing(true); }}><Pencil size={15} aria-hidden="true"/>Изменить реквизиты</button>}{children}</>
   if(!record&&(!confirmed||method==='manual'))return <><div className="mvp-contract-entry" data-method={method}>
-    <div className="mvp-method-tabs" role="tablist" aria-label="Способ заполнения реквизитов">
+    <p className="bl-body bl-secondary" id={tabsId+'-hint'}>Введите ИНН или загрузите карточку компании с реквизитами. Мы автоматически подставим данные в договор.</p>
+    <div className="mvp-method-tabs" role="tablist" aria-label="Способ заполнения реквизитов" aria-describedby={tabsId+'-hint'}>
       {contractMethods.map(({value,label,Icon},index)=><button key={value} id={tabsId+'-tab-'+value} role="tab" type="button"
         aria-selected={method===value} aria-controls={tabsId+'-panel-'+value} tabIndex={method===value?0:-1} disabled={fileBusy}
         onClick={()=> { selectMethod(value); }} onKeyDown={e=>{

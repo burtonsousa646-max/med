@@ -19,7 +19,7 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   const page=await browser.newPage({viewport:{width:1440,height:920},reducedMotion:'reduce'})
   const errors=[]
   page.on('pageerror',e=>errors.push(e.message))
-  let failing=true, reportFailing=false, noLaunches=false, staff=false, drafts=[], hold
+  let failing=true, reportFailing=false, noLaunches=false, role, drafts=[], hold
   const reportRow={id:records[0].id,title:'Скидка онлайн',code:'SALE',online:true,opens:48,reveals:0,sites:0,routes:0,marketShows:12,marketClicks:1,landingShows:8,landingClicks:2}
   const waitForRelease=new Promise(resolve=>{hold=resolve})
   await page.route('**/*',async route=>{
@@ -31,7 +31,7 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
     if(path==='/api/v4/staff/board')return route.fulfill({json:[]})
     if(path==='/api/v4/staff/dashboard')return route.fulfill({json:summary})
     if(path==='/api/mvp/companies')return route.fulfill({json:[]})
-    if(path==='/api/mvp/session')return route.fulfill({json:{...(staff ? {role:'admin'} : {}),email:'owner@example.test',profile:{inn:'7707083893',company:'Тестовая компания',addr:''}}})
+    if(path==='/api/mvp/session')return route.fulfill({json:{role,email:'owner@example.test',profile:{inn:'7707083893',company:'Тестовая компания',addr:''}}})
     if(path==='/api/mvp/dashboard'){await waitForRelease;return route.fulfill({json:noLaunches?{today:day,recent:[],groups:[]}:summary})}
     if(path==='/api/mvp/statistics/responses'){
       const items=(!noLaunches && url.searchParams.get('days')==='30')?[
@@ -64,6 +64,8 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await table.getByRole('link',{name:'ТЕСТ0',exact:true}).waitFor()
   assert.equal(await page.getByRole('link',{name:'новая кампания',exact:true}).getAttribute('href'),'/app/campaigns/new')
   const sidebarBottom=page.locator('.crm-sidebar-bottom')
+  const storefront=menu=>menu.getByRole('link',{name:'витрина предложений',exact:true})
+  assert.equal(await storefront(page.locator('.crm-sidebar')).count(),0)
   await sidebarBottom.getByText(aiAssistantsTitle,{exact:true}).waitFor()
   const banner=sidebarBottom.getByRole('region',{name:aiAssistantsTitle})
   assert.ok(await banner.locator('img').evaluate(async img=>{await img.decode();return img.naturalWidth>0}))
@@ -237,6 +239,7 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   const mobileBanner=mobileMenu.getByRole('region',{name:aiAssistantsTitle})
   const mobileStart=mobileBanner.getByRole('link',{name:'начать',exact:true})
   await mobileStart.waitFor()
+  assert.equal(await storefront(mobileMenu).count(),0)
   assert.equal(await mobileStart.getAttribute('href'),aiAssistantsUrl+'partner_cabinet_mobile_menu')
   assert.equal(await mobileStart.getAttribute('target'),'_blank')
   await mobileMenu.getByRole('link',{name:'мои организации',exact:true}).click()
@@ -257,10 +260,11 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await page.getByRole('heading',{name:'черновики'}).waitFor()
   assert.equal(await page.getByRole('heading',{name:'Создайте первую кампанию'}).count(),0)
   assert.equal(await page.getByLabel('Фильтр по статусу').count(),0)
-  staff=true
+  role='admin'
   await page.goto(origin+'/app/staff/')
   await page.getByRole('button',{name:'Открыть меню'}).click()
   await mobileMenu.waitFor()
+  assert.equal(await storefront(mobileMenu).getAttribute('href'),'/market/')
   assert.equal(await mobileMenu.getByText(aiAssistantsTitle,{exact:true}).count(),0)
   await page.keyboard.press('Escape')
   await guide.click()
@@ -312,6 +316,13 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await media.detach()
   await page.setViewportSize({width:1440,height:920})
   await sidebarBottom.waitFor()
+  assert.equal(await storefront(sidebarBottom).getAttribute('href'),'/market/')
   assert.equal(await sidebarBottom.getByText(aiAssistantsTitle,{exact:true}).count(),0)
+  role='staff'
+  await page.reload()
+  assert.equal(await storefront(sidebarBottom).getAttribute('href'),'/market/')
+  await page.setViewportSize({width:320,height:844})
+  await page.getByRole('button',{name:'Открыть меню'}).click()
+  assert.equal(await storefront(mobileMenu).getAttribute('href'),'/market/')
   assert.deepEqual(errors,[])
 })

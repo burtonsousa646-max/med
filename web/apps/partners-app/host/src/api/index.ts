@@ -1,6 +1,10 @@
 export { api } from './client'
-export { queryClient } from './queryClient'
-export { installSessionMiddleware } from './sessionApi'
-export type { SessionApiCallbacks, SessionApiDependencies } from './sessionApi.types'
-export { loadFlags } from './loadFlags'
-export { profileQuery } from './sessionRequests'
+export { queryClient } from './query-client'
+export {
+  installSessionMiddleware,
+  type SessionApiCallbacks,
+  type SessionApiDependencies,
+} from './session'
+export { fetchFeatureFlags } from './feature-flags'
+export { fetchUserAccess } from './user-access'
+export { profileQuery } from './profile'

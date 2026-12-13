@@ -4,12 +4,12 @@ import { useNavigate } from '@tanstack/react-router'
 import { useSelector } from '@tanstack/react-store'
 import { useEffect } from 'react'
 
-import { api } from '../../api'
-import { loadAppAccess } from '../../api/partnerAccess'
+import { api, fetchFeatureFlags, fetchUserAccess } from '../../api'
 import { useAppPathname } from '../../hooks/useAppPathname'
-import { useSessionOperations } from '../../hooks/session'
-import { appStore } from '../../store'
-import { withAppAccess } from '../../store/appStore'
+import { allowedBinding, sections } from '../../model/sections'
+import type { AppAccess } from '../../model/sections.types'
+import { checkSession } from '../../model/session'
+import { appStore } from '../../store/appStore'
 
 /**
  * Управляет входом и повторной проверкой сессии. Загружает права и флаги
@@ -17,7 +17,6 @@ import { withAppAccess } from '../../store/appStore'
  */
 export function useAppAccess() {
   const { status, user } = useSession()
-  const { checkSession } = useSessionOperations()
   const pathname = useAppPathname()
   const navigate = useNavigate()
   const userId = user?.userId
@@ -28,7 +27,14 @@ export function useAppAccess() {
   const { data, isError, isFetching, refetch } = useQuery({
     queryKey: ['app-access', accessUserId],
     enabled: accessUserId !== undefined,
-    queryFn: ({ signal }) => loadAppAccess(api, signal),
+    queryFn: async ({ signal }) => {
+      // Формируем меню только после того, как подтверждены и права, и флаги.
+      const [access, flags] = await Promise.all([
+        fetchUserAccess(api, signal),
+        fetchFeatureFlags(api, signal),
+      ])
+      return { role: access.role, permissions: access.permissions, flags }
+    },
     staleTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
@@ -41,26 +47,29 @@ export function useAppAccess() {
   }, [navigate, redirectToAuth])
 
   useEffect(() => {
-    appStore.setState((state) => {
-      // Ответ запроса может прийти после смены пользователя или выхода из кабинета.
-      if (!accessUserId || state.user?.userId !== accessUserId) return state
-      return withAppAccess(state, {
-        owner: accessUserId,
-        status: isError ? 'error' : data ? 'ready' : 'loading',
-        permissions: data?.permissions ?? [],
-        flags: data?.flags ?? {},
-        ...(data && { role: data.role }),
-        // Сохраняем запреты, полученные при обращении к отдельным разделам.
-        deniedSections: state.access?.owner === accessUserId ? state.access.deniedSections : [],
-      })
-    })
-  }, [data, isError, accessUserId])
+    if (!accessUserId || !data || isFetching || isError) return
+    const state = appStore.get()
+    // Ответ запроса может прийти после смены пользователя или выхода из кабинета.
+    if (state.user?.userId !== accessUserId) return
+    const nextAccess: AppAccess = {
+      owner: accessUserId,
+      role: data.role,
+      permissions: data.permissions,
+      flags: data.flags,
+      // Сохраняем запреты, полученные при обращении к отдельным разделам.
+      deniedSections: state.access?.owner === accessUserId ? state.access.deniedSections : [],
+    }
+    const sidebarMenu = sections.filter((entry) => allowedBinding(entry, nextAccess))
+    appStore.setState((current) => ({ ...current, access: nextAccess, sidebarMenu }))
+  }, [data, isFetching, isError, accessUserId])
 
   function handleSessionRetry() {
+    // При повторном сбое состояние сессии снова включает заглушку ошибки.
     void checkSession().catch(() => undefined)
   }
 
   function handleAccessRetry() {
+    // Сессия уже подтверждена, повторяем только запросы прав и флагов.
     void refetch()
   }
 
@@ -69,8 +78,9 @@ export function useAppAccess() {
     userId,
     pathname,
     isLeaving: status === 'signingOut' || redirectToAuth,
-    access: access?.owner === accessUserId ? access : undefined,
+    access: access?.owner === accessUserId ? access : null,
     isFetching,
+    isAccessError: isError,
     onRetrySession: handleSessionRetry,
     onRetryAccess: handleAccessRetry,
   }

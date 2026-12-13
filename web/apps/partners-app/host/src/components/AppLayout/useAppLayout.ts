@@ -8,8 +8,17 @@ import { useAppAccess } from './useAppAccess'
  * Выбирает каркас или заглушку по состоянию доступа и хранит состояние Sidebar.
  */
 export function useAppLayout(): AppLayoutState {
-  const { status, userId, pathname, isLeaving, access, isFetching, onRetrySession, onRetryAccess } =
-    useAppAccess()
+  const {
+    status,
+    userId,
+    pathname,
+    isLeaving,
+    access,
+    isFetching,
+    isAccessError,
+    onRetrySession,
+    onRetryAccess,
+  } = useAppAccess()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
   function handleSidebarToggle() {
@@ -34,15 +43,16 @@ export function useAppLayout(): AppLayoutState {
   }
 
   // В кеше могут быть права из предыдущего ответа, пока выполняется новый запрос.
-  if (isFetching || !access || access.status === 'loading')
-    return { kind: 'placeholder', placeholder: { state: 'loading' } }
+  if (isFetching) return { kind: 'placeholder', placeholder: { state: 'loading' } }
 
-  if (access.status === 'error') {
+  if (isAccessError) {
     return {
       kind: 'placeholder',
       placeholder: { state: 'error', onRetry: onRetryAccess },
     }
   }
+
+  if (!access) return { kind: 'placeholder', placeholder: { state: 'loading' } }
 
   return {
     kind: 'ready',

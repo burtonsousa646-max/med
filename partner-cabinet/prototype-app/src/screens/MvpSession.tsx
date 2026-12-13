@@ -107,7 +107,9 @@ const previewAccounts = {partner:'partner@example.test',staff:'staff@example.tes
 
 export function MvpLogin() {
   const localPreview = location.origin === previewOrigin || location.origin === 'http://localhost:5184'
-  const previewRole = localPreview || partnerDemo ? new URLSearchParams(location.search).get('preview') : null
+  const params = new URLSearchParams(location.search)
+  const previewRole = localPreview || partnerDemo ? params.get('preview') : null
+  const staffEntry = previewRole === 'staff' || /^\/app\/staff(?:[/?]|$)/.test(params.get('return') ?? '')
   const staffDemo = partnerDemo && previewRole === 'staff'
   const previewEmail = previewRole === 'partner' || previewRole === 'staff' ? previewAccounts[previewRole] : ''
   const [saved] = useState(() => {
@@ -173,7 +175,10 @@ export function MvpLogin() {
     <main key={step} className="login__body bl-stack ym-hide-content ym-disable-keys">
       <ol className="mvp-dots" aria-label={'шаг ' + String(['email','code'].indexOf(step)+1) + ' из 2'}>
         {['email','code'].map((s,i) => <li key={s} className={i <= ['email','code'].indexOf(step) ? 'is-on' : ''}/>)}</ol>
-      <h1 className="bl-h1">{{ email: 'вход в кабинет', code: partnerDemo ? 'тестовый код' : 'проверьте почту' }[step]}</h1>
+      <h1 className="bl-h1">{{
+        email: staffEntry ? 'вход в кабинет' : 'вход в кабинет партнера',
+        code: partnerDemo ? 'тестовый код' : 'проверьте почту',
+      }[step]}</h1>
       <p id={hintId} className="bl-body bl-secondary">{{ email: partnerDemo ? (staffDemo ? 'Демо-вход сотрудника. ' : 'Демо-вход партнёра. ')+'Тестовый код появится на следующем шаге.' : 'Пришлём одноразовый код на вашу рабочую почту.', code: partnerDemo ? 'Введите тестовый код '+demoCode : localPreview ? 'Код для ' + email + ' доступен в тестовой почте и действует 10 минут.' : 'Отправили код на ' + email + '. Он действует 10 минут.' }[step]}</p>
       <form className="bl-stack" onSubmit={e => { e.preventDefault(); if (allowed) void submit() }}>
         {step === 'email' && <label className="bl-field"><span className="bl-field__label">рабочая почта</span><input className="bl-input" type="email" autoComplete="email" readOnly={partnerDemo} required maxLength={254} autoFocus disabled={busy} value={email}

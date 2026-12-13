@@ -448,7 +448,7 @@ SDK Unleash в браузере нет: флаги приходят от gateway
 // host: после входа и выхода — перезапросить флаги
 queryClient.invalidateQueries({ queryKey: featureFlagsQueryKey })
 
-// module: src/model/featureFlags.ts — реестр флагов module
+// module: src/model/feature-flags.ts — реестр флагов module
 import type { components } from '@platform/api-client/generated/platform'
 export type FeatureFlags = components['schemas']['FeatureFlags']
 export const FLAGS = {

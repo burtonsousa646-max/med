@@ -70,7 +70,7 @@ permissions:
 - обработку загрузки, пустых состояний и ошибок;
 - доступность и адаптивность в рамках `ai/rules/frontend.md`;
 - использование дизайн-системы вместо разовых стилей;
-- разметку функционала feature toggles: код фичи размечается флагами из `design.md` и задачи — реестр `src/model/featureFlags.ts` с `@spec`, `@task`, `@remove`, проверка флага в маршруте или на входе в экран, оба варианта поведения рабочие и покрыты тестами и stories — `ai/rules/frontend.md`, раздел «Feature toggles»;
+- разметку функционала feature toggles: код фичи размечается флагами из `design.md` и задачи — реестр `src/model/feature-flags.ts` с `@spec`, `@task`, `@remove`, проверка флага в маршруте или на входе в экран, оба варианта поведения рабочие и покрыты тестами и stories — `ai/rules/frontend.md`, раздел «Feature toggles»;
 - тесты по своим задачам:
   - модульные — компоненты, хуки, состояние (Vitest, Testing Library);
   - визуальные — stories UI-компонентов из `components/` host и module (Storybook + Playwright, сравнение скриншотов);

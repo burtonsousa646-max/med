@@ -1,8 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import { PactV3 } from '@pact-foundation/pact'
 import { describe, expect, it } from 'vitest'
-import { loadFlags } from '../../../../web/apps/partners-app/host/src/api/loadFlags'
-import { createApi, unwrap } from '../../../../web/packages/api-client/src/client'
+import { fetchFeatureFlags } from '../../../../web/apps/partners-app/host/src/api/feature-flags'
+import { fetchUserAccess } from '../../../../web/apps/partners-app/host/src/api/user-access'
+import { createApi } from '../../../../web/packages/api-client/src/client'
 import type { paths } from '../../../../web/packages/api-client/src/generated/platform'
 
 const directory = fileURLToPath(new URL('../../../pacts/http', import.meta.url))
@@ -30,8 +31,8 @@ describe('010/T6: контракт чтения доступов кабинет�
         const api = createApi<paths>({ baseUrl: `${url}/api` })
         const { signal } = new AbortController()
         const [receivedAccess, receivedFlags] = await Promise.all([
-          api.GET('/v1/partners/access', { signal }).then(unwrap),
-          loadFlags(api, signal),
+          fetchUserAccess(api, signal),
+          fetchFeatureFlags(api, signal),
         ])
         expect(receivedAccess).toEqual(access)
         expect(receivedFlags).toEqual(flags)

@@ -1,7 +1,7 @@
 import { PactV3 } from '@pact-foundation/pact'
 import { createApi } from '../../../../web/packages/api-client/src/client'
 import type { paths } from '../../../../web/packages/api-client/src/generated/platform'
-import { loadFlags } from '../../../../web/apps/partners-app/host/src/api'
+import { fetchFeatureFlags } from '../../../../web/apps/partners-app/host/src/api/feature-flags'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 
@@ -17,7 +17,7 @@ describe('Контракт кабинета с Gateway', () => {
       .willRespondWith({ status: 200, headers: { 'Content-Type': 'application/json' }, body: {} })
       .executeTest(async ({ url }) => {
         const client = createApi<paths>({ baseUrl: `${url}/api` })
-        await expect(loadFlags(client, new AbortController().signal)).resolves.toEqual({})
+        await expect(fetchFeatureFlags(client, new AbortController().signal)).resolves.toEqual({})
       })
   })
 })

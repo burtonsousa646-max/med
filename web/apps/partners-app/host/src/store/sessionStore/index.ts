@@ -1,1 +1,1 @@
-export { sessionStore } from './sessionStore'
+export { sessionStore } from './session-store'

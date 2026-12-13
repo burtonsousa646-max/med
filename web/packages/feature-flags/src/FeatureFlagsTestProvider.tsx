@@ -1,6 +1,5 @@
-import { useMemo, type ReactNode } from 'react'
-
-import { FeatureFlagsContext, toFlagValues } from './context'
+import type { ReactNode } from 'react'
+import { FeatureFlagsProvider } from './FeatureFlagsProvider'
 
 export interface FeatureFlagsTestProviderProps<Flags extends object> {
   flags: Partial<Record<keyof Flags & string, boolean>>
@@ -12,6 +11,5 @@ export function FeatureFlagsTestProvider<Flags extends object>({
   flags,
   children,
 }: FeatureFlagsTestProviderProps<Flags>): ReactNode {
-  const values = useMemo(() => toFlagValues(flags), [flags])
-  return <FeatureFlagsContext value={values}>{children}</FeatureFlagsContext>
+  return <FeatureFlagsProvider flags={flags}>{children}</FeatureFlagsProvider>
 }

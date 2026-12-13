@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { SessionProvider as SharedSessionProvider } from '@platform/web-session-context'
-import { appStore, sessionStore } from '../../store'
+import { appStore } from '../../store/appStore'
+import { sessionStore } from '../../store/sessionStore'
 import { useSessionActions, useSessionOperations } from '../../hooks/session'
 import type { SessionProviderProps } from './SessionProvider.types'
 

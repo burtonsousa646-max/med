@@ -95,13 +95,35 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   }
   await page.getByRole('link',{name:'Запустить рекламу',exact:true}).first().click()
   await page.waitForURL(base+'/app/?start=campaign')
+  async function checkLoginPhoto(step) {
+    const panel = page.locator('.cabinet-entry .login__aside')
+    await panel.waitFor({state:'attached'})
+    if (page.viewportSize().width < 1024) {
+      assert.equal(await panel.isVisible(), false)
+      assert.equal(await panel.evaluate(el => getComputedStyle(el).backgroundImage), 'none')
+      return
+    }
+    assert.ok(await panel.isVisible())
+    const url = await panel.evaluate(async el => {
+      const src = getComputedStyle(el).backgroundImage.match(/^url\("(.+)"\)$/)?.[1]
+      if (!src) throw new Error('В правой панели входа нет фотографии')
+      const photo = new Image()
+      photo.src = src
+      await photo.decode()
+      return src
+    })
+    assert.ok(url.endsWith('/login-' + step + '.webp'), url)
+  }
   async function signIn() {
+    await checkLoginPhoto('email')
     await page.getByLabel('рабочая почта').fill(email)
     await page.getByRole('button',{name:'получить код',exact:true}).click()
     await page.getByLabel('код из письма').waitFor()
+    await checkLoginPhoto('code')
     const deliveries = db.prepare('select count(*) as n from v4_email_codes where email=?').get(email).n
     await page.reload()
     await page.getByLabel('код из письма').waitFor()
+    await checkLoginPhoto('code')
     assert.equal(db.prepare('select count(*) as n from v4_email_codes where email=?').get(email).n, deliveries)
     await page.getByLabel('код из письма').fill(inbox.get(email))
     await page.getByRole('button',{name:'подтвердить'}).click()

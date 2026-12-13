@@ -1,5 +1,16 @@
 .cabinet-entry { --color-text-error: var(--color-static-orange-600); }
 .cabinet-entry .login__body { overflow-wrap: anywhere; }
+@media (min-width: 1024px) {
+  /* На широких экранах в кадре должны остаться все три лица. */
+  .cabinet-entry { grid-template-columns: minmax(0, 1fr) min(51.5%, 85svh); }
+  .cabinet-entry .login__aside {
+    border-radius: var(--radius-800);
+    background: url('../assets/login-email.webp') 35% top / cover no-repeat;
+  }
+  .cabinet-entry[data-step=code] .login__aside {
+    background-image: url('../assets/login-code.webp');
+  }
+}
 :is(.cabinet-entry,.crm-shell) :is(input,textarea)::placeholder {
   color: var(--color-text-secondary);
   opacity: 1;
@@ -13,7 +24,7 @@
 .cabinet-entry .mvp-dots li.is-on { background: var(--color-text-primary); }
 .cabinet-entry .mvp-dots li:last-child.is-on { background: var(--color-brand-primary); }
 @media (prefers-reduced-motion: no-preference) {
-  .cabinet-entry [data-step=code] { animation: cabinet-code-in 160ms ease-out; }
+  .cabinet-entry[data-step=code] .login__body { animation: cabinet-code-in 160ms ease-out; }
 }
 @keyframes cabinet-code-in {
   from { opacity: .4; transform: translateY(4px); }

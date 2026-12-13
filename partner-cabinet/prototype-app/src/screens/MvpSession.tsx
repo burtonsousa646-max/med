@@ -12,7 +12,6 @@ import { normalizeCampaignEmail } from '../../shared/campaign-draft'
 import type { MvpSession, Profile } from '../../shared/mvp-promo'
 import type { ContractInput } from '../../shared/partner-campaign-draft'
 import { demoCode, demoCompany, demoEmail, demoStaffEmail, mockPartnerRequest, partnerDemo } from './mvp-demo'
-import { LoginAside } from './Entry'
 import './cabinet-entry.css'
 
 const base = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '') + '/mvp'
@@ -106,7 +105,6 @@ function rememberLogin(value: PendingLogin | null) {
 const previewOrigin = 'http://127.0.0.1:5184'
 const previewAccounts = {partner:'partner@example.test',staff:'staff@example.test'} as const
 
-const perks = ['без пароля: код придёт на почту', 'сначала настройте предложение и аудиторию', 'подпишите договор после отправки кампании']
 export function MvpLogin() {
   const localPreview = location.origin === previewOrigin || location.origin === 'http://localhost:5184'
   const previewRole = localPreview || partnerDemo ? new URLSearchParams(location.search).get('preview') : null
@@ -170,9 +168,9 @@ export function MvpLogin() {
     if(codeRejected || resent) { codeField.current?.focus(); codeField.current?.select() }
   },[codeRejected,resent])
   const requestLabel = partnerDemo ? 'Получить тестовый код' : openTestLogin ? 'Перейти к тестовому входу' : 'получить код'
-  return <div className="login cabinet-entry"><div className="login__form">
+  return <div className="login cabinet-entry" data-step={step}><div className="login__form">
     <header className="login__head"><Brand to="/"/><Link className="bl-btn bl-btn--ghost" to="/"><ArrowLeft size={18}/>на главную</Link></header>
-    <main key={step} className="login__body bl-stack ym-hide-content ym-disable-keys" data-step={step}>
+    <main key={step} className="login__body bl-stack ym-hide-content ym-disable-keys">
       <ol className="mvp-dots" aria-label={'шаг ' + String(['email','code'].indexOf(step)+1) + ' из 2'}>
         {['email','code'].map((s,i) => <li key={s} className={i <= ['email','code'].indexOf(step) ? 'is-on' : ''}/>)}</ol>
       <h1 className="bl-h1">{{ email: 'вход в кабинет', code: partnerDemo ? 'тестовый код' : 'проверьте почту' }[step]}</h1>
@@ -192,7 +190,9 @@ export function MvpLogin() {
           <button type="button" disabled={busy} className="bl-btn bl-btn--ghost" onClick={() => { rememberLogin(null); setChallenge(''); setCode(''); setError('');setResent(false);setCodeRejected(false) }}>Изменить почту</button></div>}
       </form>
       {partnerDemo && step === 'email' && <a href={'/app/?preview='+(staffDemo ? 'partner' : 'staff')}>{staffDemo ? 'Войти как партнёр' : 'Войти как сотрудник'}</a>}
-    </main></div><LoginAside perks={partnerDemo ? ['тестовый вход и компания','кампании сохраняются в этом браузере'] : perks}/></div>
+    </main></div>
+    <aside className="login__aside" aria-hidden="true" />
+  </div>
 }
 
 type CompanyDraft = Pick<ContractInput,'inn'|'companyName'>

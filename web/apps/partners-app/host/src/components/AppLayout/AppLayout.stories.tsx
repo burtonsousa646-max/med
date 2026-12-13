@@ -4,10 +4,10 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Store } from '@tanstack/react-store'
 import { useEffect, useState, type ReactNode } from 'react'
-import { LayoutStoryRouter } from '../../../test/fixtures/layoutStoryRouter'
+import { LayoutStoryRouter } from '../../../test/fixtures/LayoutStoryRouter'
 import { api } from '../../api'
 import { sectionMetadata } from '../../model/sections'
-import { appStore } from '../../store'
+import { appStore, initialAppState } from '../../store/appStore'
 import { AppLayout } from './AppLayout'
 import { AppLayoutPlaceholder } from './AppLayoutPlaceholder'
 
@@ -42,7 +42,7 @@ function LayoutExample({
 
   useEffect(() => {
     const initialState = appStore.get()
-    appStore.setState(() => ({ user }))
+    appStore.setState(() => ({ ...initialAppState, user }))
     return () => {
       appStore.setState(() => initialState)
     }

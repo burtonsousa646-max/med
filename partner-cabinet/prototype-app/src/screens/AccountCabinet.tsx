@@ -168,7 +168,7 @@ export function AccountCabinet({children,logout,confirmLeave}:{logout:ReactNode;
       <div className="crm-sidebar-bottom">
         {staff ? <Link className="crm-navlink" to="/market/" title="витрина предложений" aria-label="витрина предложений"><Store size={19}/><span>витрина предложений</span></Link>
           : <AiAssistantsBanner placement="partner_cabinet_sidebar"/>}
-        <div className="crm-signout">{logout}</div>
+        {staff && <div className="crm-signout">{logout}</div>}
       </div>
     </aside>
     <div className="crm-workspace"><header className="crm-topbar">

@@ -8,22 +8,17 @@ import { api, queryClient } from '../../api'
 import { appStore } from '../../store/appStore'
 import { navigateAfterLogin, RouterProvider } from '../RouterProvider'
 import { SessionProvider } from '../SessionProvider'
-
-const guestFlags = {}
+import { getInitialTheme, getUserFlags } from './AppProviders.utils'
 
 export function AppProviders() {
-  const flags = useSelector(appStore, ({ user, access }) => {
-    // Используем загруженные флаги только для пользователя, которому они принадлежат.
-    if (access && access.owner === user?.userId) return access.flags
-    return guestFlags
-  })
+  const flags = useSelector(appStore, getUserFlags)
 
   return (
     <QueryClientProvider client={queryClient}>
       <ApiProvider client={api}>
         <SessionProvider navigateAfterLogin={navigateAfterLogin}>
           <FeatureFlagsProvider flags={flags}>
-            <ThemeProvider>
+            <ThemeProvider initialTheme={getInitialTheme()}>
               <RouterProvider />
             </ThemeProvider>
           </FeatureFlagsProvider>

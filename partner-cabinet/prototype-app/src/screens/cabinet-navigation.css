@@ -2,14 +2,23 @@
   --color-text-link: var(--color-static-blue-700);
   --color-text-error: var(--color-static-orange-600);
   --cabinet-bar-offset: 80px;
+  --cabinet-surface: var(--crm-paper);
+  --cabinet-filter: none;
+  --cabinet-overlay: var(--crm-paper);
+  --cabinet-elevation: inset 0 1px 0 var(--cabinet-highlight), 0 0 0 1px var(--cabinet-rim), var(--cabinet-shadow);
   --cabinet-rim: color-mix(in srgb, var(--crm-ink) 12%, transparent);
   --cabinet-highlight: rgb(255 255 255 / .86);
   --cabinet-glass: color-mix(in srgb, var(--crm-paper) 76%, transparent);
   --cabinet-shadow: 0 5px 18px rgb(36 44 53 / .07), 0 1px 3px rgb(36 44 53 / .05);
-  background-image: radial-gradient(ellipse 420px 330px at 0 0, color-mix(in srgb, var(--color-brand-primary) 13%, transparent), transparent),
-    radial-gradient(ellipse 560px 220px at 100% 0, color-mix(in srgb, var(--color-static-blue-400) 8%, transparent), transparent);
+  --cabinet-accent: var(--color-static-blue-600);
+  --cabinet-soft: color-mix(in srgb, var(--cabinet-accent) 9%, var(--crm-paper));
+  --cabinet-tint: color-mix(in srgb, var(--cabinet-accent) 16%, var(--crm-paper));
+  background-image:
+    radial-gradient(ellipse 75% 560px at 38% 0, color-mix(in srgb, var(--color-static-blue-400) 13%, transparent), transparent),
+    radial-gradient(ellipse 46% 680px at 100% 220px, color-mix(in srgb, var(--color-static-teal-400) 10%, transparent), transparent);
 }
 .crm-shell[data-theme=invert] {
+  --cabinet-accent: var(--color-static-blue-300);
   --color-text-link: var(--color-static-blue-300);
   --color-text-error: var(--color-static-orange-200);
   --cabinet-rim: rgb(255 255 255 / .15);
@@ -17,19 +26,37 @@
   --cabinet-glass: color-mix(in srgb, var(--crm-paper) 84%, transparent);
   --cabinet-shadow: 0 5px 18px rgb(0 0 0 / .20), 0 1px 3px rgb(0 0 0 / .14);
 }
-.crm-shell .crm-topbar,
-.crm-shell .crm-sidebar,
-.crm-shell .crm-dialog--mobile {
-  background-color: var(--crm-paper);
-  box-shadow: inset 0 1px 0 var(--cabinet-highlight), 0 0 0 1px var(--cabinet-rim), var(--cabinet-shadow);
+.crm-shell :is(
+  .crm-topbar, .crm-sidebar, dialog, .bl-select-listbox, .offer-address-list,
+  .crm-card, .crm-metric, .bl-section, .mvp-editor-head, .crm-main > .crm-feedback,
+  .crm-period
+) {
+  background-color: var(--cabinet-surface);
+  box-shadow: var(--cabinet-elevation);
+  -webkit-backdrop-filter: var(--cabinet-filter);
+  backdrop-filter: var(--cabinet-filter);
 }
+/* За текстом открытого меню могут оказаться строки таблицы или поля формы. */
+.crm-shell[data-cabinet] :is(dialog, .bl-select-listbox, .offer-address-list) {
+  background-color: var(--cabinet-overlay);
+  border: 0;
+}
+.crm-shell .bl-select-listbox [aria-selected=true] {
+  background: var(--cabinet-soft);
+  color: var(--color-text-link);
+}
+.crm-shell .bl-select-listbox [aria-selected=true][data-active] { background: var(--cabinet-tint); }
+.crm-shell[data-cabinet] .bl-select-trigger[aria-expanded=true] {
+  background: var(--crm-paper);
+  border-color: var(--cabinet-accent);
+}
+.crm-shell .bl-select-trigger:focus-visible { outline: 2px solid var(--cabinet-accent); }
+.crm-shell .crm-table-card th { background: color-mix(in srgb, var(--crm-bg) 55%, transparent); }
 @supports (background-color: color-mix(in srgb, white 75%, transparent)) and ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .crm-shell .crm-topbar,
-  .crm-shell .crm-sidebar,
-  .crm-shell .crm-dialog--mobile {
-    background-color: var(--cabinet-glass);
-    -webkit-backdrop-filter: saturate(135%) blur(18px);
-    backdrop-filter: saturate(135%) blur(18px);
+  .crm-shell {
+    --cabinet-surface: var(--cabinet-glass);
+    --cabinet-overlay: color-mix(in srgb, var(--cabinet-surface) 60%, var(--crm-paper));
+    --cabinet-filter: saturate(135%) blur(18px);
   }
 }
 .crm-shell .crm-topbar {
@@ -195,12 +222,21 @@ html:has(.crm-shell) { scroll-padding-block-start: 80px; }
 }
 @keyframes cabinet-backdrop-in { from { opacity: 0; } }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
-  .crm-shell { background-image: none; }
-  .crm-shell .crm-topbar, .crm-shell .crm-sidebar, .crm-shell .crm-dialog--mobile {
-    background: var(--crm-paper);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-    box-shadow: none;
+  .crm-shell {
+    --cabinet-surface: var(--crm-paper);
+    --cabinet-filter: none;
+    --cabinet-elevation: none;
+    --cabinet-panel-shadow: none;
+    --cabinet-overlay: var(--crm-paper);
+    background-image: none;
+  }
+  .crm-shell .crm-table-card th { background: var(--crm-bg); }
+  .crm-shell :is(
+    .crm-topbar, .crm-sidebar, dialog, .bl-select-listbox, .offer-address-list,
+    .crm-card, .crm-metric, .bl-section, .mvp-editor-head, .crm-main > .crm-feedback,
+    .cb-lane, .cb-views, .cb-stage-select, .cb-toolbar .crm-searchfield, .crm-period,
+    .staff-back, .staff-case-links .bl-btn, :where(.cb-page) .crm-heading-actions .bl-btn
+  ):not(:focus-visible, .crm-searchfield:focus-within, .cb-over) {
     outline: 1px solid var(--crm-ink);
     outline-offset: -1px;
   }

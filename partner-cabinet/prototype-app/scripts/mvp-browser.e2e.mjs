@@ -140,6 +140,13 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await page.getByRole('link',{name:'Создать кампанию',exact:true}).click()
   await page.getByLabel('Сайт или страница акции').waitFor()
   assert.equal(db.prepare('select count(*) as n from partner_campaign_drafts where email=?').get(email).n,0)
+  const checkGlass=async (target,...selectors)=>{
+    const material=selector=>target.locator(selector).evaluate(el=>getComputedStyle(el).backdropFilter)
+    const navigation=await material('.crm-topbar')
+    assert.match(navigation,/blur/)
+    for(const selector of selectors)assert.equal(await material(selector),navigation,selector)
+  }
+  await checkGlass(page,'.mvp-editor-head','.mvp-site-import','.mvp-locations','.mvp-audience','.mvp-live-preview','.mvp-next-row')
   const stepper=page.getByRole('navigation',{name:'Настройка кампании'})
   const stepButton=name=>stepper.getByRole('button',{name,exact:true})
   const contractStep=stepButton('2. Оформление'), adStep=stepButton('1. Предложение')
@@ -313,6 +320,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   assert.equal(await page.getByRole('heading',{name:'Проверьте кампанию'}).count(),0)
   assert.equal(await page.getByRole('list',{name:'Готовность кампании'}).count(),0)
   assert.equal(await page.locator('.mvp-setup-sheet > section').count(),1)
+  await checkGlass(page,'.mvp-setup-sheet > section')
   await page.setViewportSize({width:320,height:743})
   const methodTabs=page.getByRole('tablist',{name:'Способ заполнения реквизитов'})
   assert.ok(await methodTabs.evaluate(el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().right<=innerWidth))
@@ -1243,8 +1251,10 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await page.getByText('Самара, улица Лесная, 5',{exact:true}).waitFor()
   assert.deepEqual(await page.locator('.market-card-preview').locator(copySelector).allTextContents(),marketCopy)
   assert.equal(events.filter(e=>e.target==='mvp_campaign_submitted').length,1)
+  await checkGlass(page,'.mvp-done > section','.mvp-done > aside')
   await page.getByRole('link',{name:'Создать постер A4'}).click()
   assert.equal(await page.getByLabel('Подзаголовок',{exact:true}).inputValue(),'По промокоду TEST2026')
+  await checkGlass(page,'.poster-source','.poster-proof','.poster-controls')
   await page.getByRole('button',{name:'Убрать фото',exact:true}).click()
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),

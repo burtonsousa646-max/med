@@ -162,7 +162,7 @@ export function AccountCabinet({children,logout,confirmLeave}:{logout:ReactNode;
       event.stopPropagation()
     }
   }
-  return <div className="staff-page crm-shell ym-hide-content ym-disable-keys" onClickCapture={confirmLeave ? guardNavigation : undefined} data-theme={dark?'invert':undefined} data-rail={rail} data-density={density} data-width={width} data-nav={orientation} data-side={side} data-surface={surface} data-palette={palette}>
+  return <div className="staff-page crm-shell ym-hide-content ym-disable-keys" onClickCapture={confirmLeave ? guardNavigation : undefined} data-cabinet={staff?'staff':'partner'} data-theme={dark?'invert':undefined} data-rail={rail} data-density={density} data-width={width} data-nav={orientation} data-side={side} data-surface={surface} data-palette={palette}>
     <a href="#cabinet-content" className="crm-skip" onClick={e=>{e.preventDefault();document.getElementById('cabinet-content')?.focus()}}>К содержимому</a>
     <aside className="crm-sidebar"><Brand to={home}/>{navigation()}
       <div className="crm-sidebar-bottom">

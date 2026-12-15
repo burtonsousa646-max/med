@@ -29,12 +29,23 @@
 .crm-shell :is(
   .crm-topbar, .crm-sidebar, dialog, .bl-select-listbox, .offer-address-list,
   .crm-card, .crm-metric, .bl-section, .mvp-editor-head, .crm-main > .crm-feedback,
-  .crm-period
+  .cb-lane, .cb-views, .cb-stage-select, .cb-toolbar .crm-searchfield, .crm-period,
+  .staff-back, .staff-case-links .bl-btn, :where(.cb-page) .crm-heading-actions .bl-btn
 ) {
   background-color: var(--cabinet-surface);
   box-shadow: var(--cabinet-elevation);
   -webkit-backdrop-filter: var(--cabinet-filter);
   backdrop-filter: var(--cabinet-filter);
+}
+/* Настройки сотрудника меняют отделку панелей, не затрагивая меню и навигацию. */
+.crm-shell:where([data-surface=border]) {
+  --cabinet-panel-shadow: inset 0 0 0 1px var(--crm-muted), inset 0 2px 0 var(--cabinet-highlight);
+}
+.crm-shell:where([data-surface=shadow]) {
+  --cabinet-panel-shadow: var(--cabinet-elevation), var(--shadow-raised);
+}
+.crm-shell[data-cabinet=staff] :is(.crm-card, .crm-metric, .staff-panel, .cb-lane) {
+  box-shadow: var(--cabinet-panel-shadow, var(--cabinet-elevation));
 }
 /* За текстом открытого меню могут оказаться строки таблицы или поля формы. */
 .crm-shell[data-cabinet] :is(dialog, .bl-select-listbox, .offer-address-list) {

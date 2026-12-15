@@ -55,6 +55,7 @@ test('лендинг Carnica в собранном приложении', async 
   for (const width of [320, 390, 480, 600, 760, 761, 768, 800, 801, 1023, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'ширина ' + width)
+    assert.deepEqual(await page.getByText('&nbsp;').allInnerTexts(), [], 'На лендинге виден код неразрывного пробела при ширине ' + width)
     const sectionSizes = await page.locator('#audience > h2, #audience-how > h2, #showcase > header > h2, #pricing > h2, #faq > h2')
       .evaluateAll(titles => titles.map(title => getComputedStyle(title).fontSize))
     assert.equal(new Set(sectionSizes).size, 1, 'общая шкала заголовков при ширине ' + width)

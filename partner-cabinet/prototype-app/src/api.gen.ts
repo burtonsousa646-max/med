@@ -1915,6 +1915,13 @@ export interface components {
             progress?: components["schemas"]["CampaignProgress"];
             version: number;
             submittedAt: number;
+            /** @description Канал кампании. Только для карточек кампаний. */
+            channel?: components["schemas"]["CabinetChannel"];
+            /**
+             * @description Этап кампании для воронки. У опубликованных ранее кампаний сохраняется published. Только для карточек кампаний.
+             * @enum {string}
+             */
+            milestone?: "received" | "signed" | "verified" | "published";
         };
         CabinetDashboardOverview: {
             /** @description Номер календарного дня по Москве от начала Unix-эпохи */

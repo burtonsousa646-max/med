@@ -6,7 +6,7 @@ import { partnerPreviewPath } from '../../shared/market'
 import type { Receipt } from '../../shared/mvp-promo'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ArrowDownUp, ChevronLeft, ChevronRight, Columns3, Download, FileSearch, FolderOpen, ListFilter, MoreHorizontal, Plus, Search, X } from 'lucide-react'
-import { campaignProgress, progressLabel, progressLabels, channelLabels, dashboardFilter, dashboardPageSize, type DashboardOverview, type DashboardList, type DashboardRow } from '../../shared/cabinet-dashboard'
+import { campaignProgress, progressLabel, progressLabels, channelLabels, dashboardFilter, dashboardPageSize, type BoardCard, type DashboardOverview, type DashboardList, type DashboardRow } from '../../shared/cabinet-dashboard'
 import { CabinetDialog, CampaignStatus } from './AccountCabinet'
 import { CabinetOverview, OverviewLoading, RecentEvents } from './CabinetOverview'
 import { campaignRowPath, partnerRowTitle, useCabinetData } from './cabinet-data'
@@ -48,7 +48,8 @@ function exportRows(items:DashboardRow[],staff:boolean) {
   a.href=url;a.download='Кампании.csv';a.click();setTimeout(()=> { URL.revokeObjectURL(url); },1000)
 }
 
-export function CabinetDashboard({showTable=true,rowAction,openClient}:{
+export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard}:{
+  staffBoard?:BoardCard[]
   showTable?:boolean; rowAction?:(row:DashboardRow)=>ReactNode; openClient?:(row:DashboardRow)=>void
 }={}) {
   const session=useMvpSession(), staff=!!session.role, home=staff?'/app/staff':'/app/campaigns'
@@ -63,14 +64,14 @@ export function CabinetDashboard({showTable=true,rowAction,openClient}:{
     },refetchInterval:10_000,retry:false})
   const incoming = locationState && typeof locationState === 'object' &&
     'cabinetSearch' in locationState && typeof locationState.cabinetSearch === 'string' ? locationState.cabinetSearch : ''
-  const [days,setDays]=useState(7), [search,setSearch]=useState(incoming)
+  const [search,setSearch]=useState(incoming)
   const searchParams=new URLSearchParams(params)
   searchParams.set('q',incoming)
   const filter=dashboardFilter(searchParams)
   const [selected,setSelected]=useState<DashboardRow[]>([]), [action,setAction]=useState<DashboardRow|null>(null)
   const [settings,setSettings]=useState(false), [visible,setVisible]=useState<Record<Column,boolean>>({date:true,channel:false,contact:staff})
   const [exported,setExported]=useState('')
-  const master=useRef<HTMLInputElement>(null), table=useRef<HTMLElement>(null), nav=useNavigate()
+  const master=useRef<HTMLInputElement>(null), nav=useNavigate()
   const overview=useCabinetData<DashboardOverview>('/dashboard',staff)
   const request=new URLSearchParams({q:filter.q,status:filter.status,page:String(filter.page),sort:filter.sort,days:String(filter.days)})
   const list=useCabinetData<DashboardList>(`/dashboard/rows?${request.toString()}`,showTable)
@@ -96,12 +97,11 @@ export function CabinetDashboard({showTable=true,rowAction,openClient}:{
     if(!Object.hasOwn(values,'page'))next.delete('page')
     setParams(next,{replace:true,preventScrollReset:true,state:{cabinetSearch:values.q??incoming}})
   }
-  function filterBy(status:string){change(staff?{status,view:'list'}:{status});requestAnimationFrame(()=>table.current?.scrollIntoView({block:'start'}))}
   function download(items:DashboardRow[]){
     exportRows(items,staff);setExported(`Файл CSV подготовлен · записей ${items.length}`);setAction(null)
   }
   const summary=overview.isPending?<OverviewLoading/>:overview.isError?<div className="crm-feedback" role="alert">Не удалось загрузить сводку. <button className="bl-btn" onClick={()=>void overview.refetch()}>Повторить</button></div>
-      :<CabinetOverview data={overview.data} staff={staff} days={days} setDays={setDays} onFilter={filterBy}/>
+      :staffBoard ? <CabinetOverview data={overview.data} board={staffBoard}/> : null
   return <>
     {!staff && <><div className="crm-page-heading"><div><h1>рекламные кампании</h1><p>Предложения ваших организаций и их публикация на витрине.</p></div>
       <div className="crm-heading-actions">
@@ -117,7 +117,7 @@ export function CabinetDashboard({showTable=true,rowAction,openClient}:{
       {submittedId !== undefined && submitted.data&&<section className="crm-card" role="status"><h2>{promoOffer(submitted.data.promo).title}</h2>
         <p>Текущий этап · {progressLabel(campaignProgress(submitted.data))}</p>
         <Link to={home+'/'+submittedId}>Открыть кампанию</Link></section>}</>}
-    {showTable && !emptyWorkspace && <section ref={table} className="crm-card crm-table-card" aria-label="Список кампаний">
+    {showTable && !emptyWorkspace && <section className="crm-card crm-table-card" aria-label="Список кампаний">
       <div className="crm-table-title"><h2>{staff?'все кампании':'мои кампании'}</h2><button className="crm-icon" onClick={()=> { setSettings(true); }} aria-label="Настроить столбцы" title="Настроить столбцы"><Columns3/></button></div>
       <div className="crm-table-controls"><form className="crm-searchfield" onSubmit={e=>{e.preventDefault();change({q:search.trim()})}}>
         <button type="submit" aria-label="Найти"><Search size={17}/></button><input type="search" aria-label={staff?'Поиск по названию компании, ИНН или почте':'Поиск по кампании'} placeholder={staff?'Компания, ИНН, почта или промокод':'Название или промокод'} value={search} maxLength={120} onChange={e=>{setSearch(e.target.value);change({q:e.target.value})}}/></form>
@@ -145,7 +145,7 @@ export function CabinetDashboard({showTable=true,rowAction,openClient}:{
         <div><button className="crm-icon" aria-label="Предыдущая страница" disabled={page===1} onClick={()=> { change({page:String(page-1)}); }}><ChevronLeft/></button>
           <span>{page} / {Math.ceil(total/dashboardPageSize)}</span><button className="crm-icon" aria-label="Следующая страница" disabled={page*dashboardPageSize>=total} onClick={()=> { change({page:String(page+1)}); }}><ChevronRight/></button></div></footer>}
     </section>}
-    {staff&&summary}
+    {staff&&<div className="ca-anchor" id="analytics" tabIndex={-1}>{summary}</div>}
     {staff&&overview.data&&<RecentEvents data={overview.data} staff={staff}/>}
     {!staff&&partnerDemo&&<div><a className="bl-btn" href="/app/?preview=staff" target="_blank" rel="noopener noreferrer">Открыть демо сотрудника</a></div>}
     {settings&&<CabinetDialog title="Столбцы таблицы" close={()=> { setSettings(false); }} variant="command"><div className="crm-options">{(Object.keys(columns) as Column[]).filter(c=>c!=='contact'||staff).map(c=><label key={c}><input type="checkbox" checked={visible[c]} onChange={()=> { setVisible(v=>({...v,[c]:!v[c]})); }}/>{columns[c]}</label>)}</div></CabinetDialog>}

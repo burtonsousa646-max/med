@@ -5,7 +5,7 @@ import creativeCatalog from '../../public/img/offer-variants/catalog.json'
 import { demoOfferVariant, type OfferImageInput } from '../../shared/offer-image'
 import {demoContract,demoContracts,storeDemoContract,prepareDemoContract} from './demo-contract'
 import type { Notifications } from './CampaignNotifications'
-import { attentionProgress, campaignProgress, campaignLabels, campaignStages, dashboardSearchParams, dashboardFilter, dashboardPageSize, moscowDay, type MarketAction, type MarketResponseReport, type DashboardOverview, type DashboardGroup, type DashboardRow } from '../../shared/cabinet-dashboard'
+import { attentionProgress, campaignProgress, campaignLabels, campaignStages, dashboardSearchParams, dashboardFilter, dashboardPageSize, moscowDay, type MarketAction, type MarketResponseReport, type BoardCard, type DashboardOverview, type DashboardGroup, type DashboardRow } from '../../shared/cabinet-dashboard'
 import { districtOffers, inRadius, intentMatches, withinBudget } from './market-nearby'
 import { innError, normalizeBusinessWebsite } from '../../shared/campaign-business'
 import { audienceGroups } from '../../shared/campaign-draft'
@@ -420,7 +420,27 @@ export async function mockStaffRequest(path:string,body?:object) {
     }
     return record
   }
-  if(path==='/board')return [...demoContracts().filter(c=>!c.submissionId).map(c=>({id:c.id,kind:'contract',name:c.company,title:'Договор на размещение',code:'',email:c.email,inn:c.inn,version:c.version,submittedAt:c.createdAt,status:'contract'})),...allReceipts().map(r=>({kind:'campaign',inn:r.profile.inn,email:demoEmail,id:r.id,version:r.review?.version??0,status:r.status,progress:campaignProgress(r),title:demoOffer(r).title,name:r.profile.company,code:r.promo.code,submittedAt:r.submittedAt}))]
+  if (path === '/board') {
+    const contracts = demoContracts().filter(contract=>!contract.submissionId).map((contract):BoardCard=>({
+      id:contract.id,kind:'contract',name:contract.company,title:'Договор на размещение',code:'',email:contract.email,
+      inn:contract.inn,version:contract.version,submittedAt:contract.createdAt,status:'contract',
+    }))
+    const campaigns = allReceipts().map((receipt):BoardCard=>{
+      const published = receipt.status==='published' || !!receipt.publicId || !!receipt.marketId
+        || receipt.events?.some(event=>event.fromStage==='published' || event.toStage==='published')
+      const signed = receipt.contract ? !!receipt.contract.signedAt : !receipt.reusableContract
+      let milestone: BoardCard['milestone'] = 'received'
+      if (published) milestone = 'published'
+      else if (signed) milestone = receipt.approved ? 'verified' : 'signed'
+      return {
+        kind:'campaign',inn:receipt.profile.inn,email:demoEmail,id:receipt.id,version:receipt.review?.version??0,
+        status:receipt.status,progress:campaignProgress(receipt),title:demoOffer(receipt).title,name:receipt.profile.company,
+        code:receipt.promo.code,submittedAt:receipt.submittedAt,milestone,
+        channel:receipt.promo.online ? 'online' : receipt.promo.addresses?.some(Boolean) ? 'places' : 'unspecified',
+      }
+    })
+    return [...contracts, ...campaigns]
+  }
   if (path.startsWith('/dashboard')) return demoDashboard(path,body,true)
   if (url.pathname==='/offers') {
     const q=(url.searchParams.get('q') ?? '').trim().toLowerCase(), offset=Number(url.searchParams.get('offset') ?? 0)

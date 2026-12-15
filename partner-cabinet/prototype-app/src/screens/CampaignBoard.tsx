@@ -268,6 +268,6 @@ export function CampaignBoard({email,onExpired}:{email:string;onExpired:()=>void
       </div>
     </CabinetDialog>}
   </section>
-    <CabinetDashboard showTable={view==='list'} rowAction={changeControl} openClient={setClientCard}/>
+    <CabinetDashboard staffBoard={board.data} showTable={view==='list'} rowAction={changeControl} openClient={setClientCard}/>
   </>
 }

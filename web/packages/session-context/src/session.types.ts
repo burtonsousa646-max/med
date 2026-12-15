@@ -1,17 +1,14 @@
-import type { Client } from '@platform/api-client'
-import type { paths } from '@platform/api-client/generated/platform'
 import type { ReactNode } from 'react'
 
 export type SessionStatus =
   'checking' | 'anonymous' | 'authenticated' | 'refreshing' | 'signingOut' | 'error'
 
 export interface SessionState {
-  api: Client<paths>
   status: SessionStatus
 }
 
-export interface AppState {
-  user: { userId: string } | null
+export interface SessionUser {
+  userId: string
 }
 
 export interface SessionStore<T = SessionState> {
@@ -25,7 +22,7 @@ export interface SessionActions {
 
 export interface SessionContextValue {
   store: SessionStore
-  appStore: SessionStore<AppState>
+  user: SessionUser | null
   actions: SessionActions
 }
 

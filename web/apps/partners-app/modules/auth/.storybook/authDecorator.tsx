@@ -21,8 +21,7 @@ export const authDecorator: Decorator = (Story, context) => {
     return Promise.resolve({ response: new Response(null, { status: body.code ? 204 : 202 }) })
   }
   const api = { POST: post } as unknown as Client<paths>
-  const store = new Store<SessionState>({ api, status: 'anonymous' })
-  const appStore = new Store<{ user: { userId: string } | null }>({ user: null })
+  const store = new Store<SessionState>({ status: 'anonymous' })
   const queryClient = new QueryClient({ defaultOptions: { mutations: { retry: false } } })
   return (
     <ThemeProvider>
@@ -30,7 +29,7 @@ export const authDecorator: Decorator = (Story, context) => {
         <ApiProvider client={api}>
           <SessionProvider
             store={store}
-            appStore={appStore}
+            user={null}
             actions={{ onAuthenticated: () => Promise.resolve() }}
           >
             <Story />

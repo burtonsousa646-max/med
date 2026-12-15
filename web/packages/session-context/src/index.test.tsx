@@ -1,7 +1,4 @@
-import { Store } from '@tanstack/react-store'
-import type { AppState } from './index'
-import type { Client } from '@platform/api-client'
-import type { paths } from '@platform/api-client/generated/platform'
+import { Store, useSelector } from '@tanstack/react-store'
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
@@ -20,10 +17,9 @@ function Consumer() {
 describe('контекст сессии', () => {
   it('передаёт изменения store и действие из host потребителю', async () => {
     let state: SessionState = {
-      api: {} as Client<paths>,
       status: 'checking',
     }
-    const appStore = new Store<AppState>({ user: null })
+    const appStore = new Store<{ user: { userId: string } | null }>({ user: null })
     const listeners = new Set<(value: SessionState) => void>()
     const store = {
       get: () => state,
@@ -33,11 +29,18 @@ describe('контекст сессии', () => {
       },
     }
     const onAuthenticated = vi.fn().mockResolvedValue(undefined)
-    render(
-      <SessionProvider appStore={appStore} store={store} actions={{ onAuthenticated }}>
-        <Consumer />
-      </SessionProvider>,
-    )
+
+    function Host() {
+      const user = useSelector(appStore, (app) => app.user)
+
+      return (
+        <SessionProvider user={user} store={store} actions={{ onAuthenticated }}>
+          <Consumer />
+        </SessionProvider>
+      )
+    }
+
+    render(<Host />)
     expect(screen.getByRole('button', { name: 'checking' })).toBeInTheDocument()
     act(() => {
       state = { ...state, status: 'authenticated' }

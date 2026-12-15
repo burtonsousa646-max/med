@@ -6,6 +6,5 @@ export function useSession() {
   const context = use(SessionContext)
   if (!context) throw new Error('Host должен подключить SessionProvider')
   const state = useSelector(context.store, (session) => session)
-  const user = useSelector(context.appStore, (app) => app.user)
-  return { ...state, user, onAuthenticated: context.actions.onAuthenticated }
+  return { ...state, user: context.user, onAuthenticated: context.actions.onAuthenticated }
 }

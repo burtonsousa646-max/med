@@ -3,9 +3,9 @@ import { SessionProvider, type SessionState } from '@platform/web-session-contex
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Store } from '@tanstack/react-store'
+import { useSelector } from '@tanstack/react-store'
 import { useEffect, useState } from 'react'
 import { LayoutStoryRouter } from '../../../test/fixtures/LayoutStoryRouter'
-import { api } from '../../api'
 import { appStore, initialAppState } from '../../store/appStore'
 import { AppLayout } from './AppLayout'
 import { AppLayoutPlaceholder } from './AppLayoutPlaceholder'
@@ -13,6 +13,7 @@ import { AppLayoutPlaceholder } from './AppLayoutPlaceholder'
 const user = { userId: 'storybook-user', canInvite: false }
 
 function LayoutExample({ path }: { path?: string }) {
+  const currentUser = useSelector(appStore, (state) => state.user)
   const [queryClient] = useState(() => {
     const client = new QueryClient({ defaultOptions: { queries: { refetchOnMount: false } } })
     client.setQueryData(['app-access', user.userId], {
@@ -22,7 +23,7 @@ function LayoutExample({ path }: { path?: string }) {
     })
     return client
   })
-  const [session] = useState(() => new Store<SessionState>({ api, status: 'authenticated' }))
+  const [session] = useState(() => new Store<SessionState>({ status: 'authenticated' }))
 
   useEffect(() => {
     const initialState = appStore.get()
@@ -36,7 +37,7 @@ function LayoutExample({ path }: { path?: string }) {
     <QueryClientProvider client={queryClient}>
       <SessionProvider
         store={session}
-        appStore={appStore}
+        user={currentUser}
         actions={{ onAuthenticated: () => Promise.resolve() }}
       >
         <LayoutStoryRouter root={AppLayout} path={path} />

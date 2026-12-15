@@ -10,8 +10,7 @@ import { AuthForm } from './AuthForm'
 const api = {
   POST: () => Promise.resolve({ response: new Response(null, { status: 202 }) }),
 } as unknown as Client<paths>
-const sessionStore = new Store<SessionState>({ api, status: 'anonymous' })
-const appStore = new Store<{ user: { userId: string } | null }>({ user: null })
+const sessionStore = new Store<SessionState>({ status: 'anonymous' })
 const queryClient = new QueryClient()
 const actions = { onAuthenticated: () => Promise.resolve() }
 const meta = {
@@ -22,7 +21,7 @@ const meta = {
       <ThemeProvider>
         <QueryClientProvider client={queryClient}>
           <ApiProvider client={api}>
-            <SessionProvider store={sessionStore} appStore={appStore} actions={actions}>
+            <SessionProvider store={sessionStore} user={null} actions={actions}>
               <Story />
             </SessionProvider>
           </ApiProvider>

@@ -6,9 +6,9 @@ import { useEffect } from 'react'
 
 import { api, fetchFeatureFlags, fetchUserAccess } from '../../api'
 import { useAppPathname } from '../../hooks/useAppPathname'
-import { allowedBinding, sections } from '../../model/sections'
-import type { AppAccess } from '../../model/sections.types'
-import { checkSession } from '../../model/session'
+import { getAllowedSection, sections } from '../../modules/sections'
+import type { AppAccess } from '../../modules/sections'
+import { checkSession } from '../../session'
 import { appStore } from '../../store/appStore'
 
 /**
@@ -59,7 +59,7 @@ export function useAppAccess() {
       // Сохраняем запреты, полученные при обращении к отдельным разделам.
       deniedSections: state.access?.owner === accessUserId ? state.access.deniedSections : [],
     }
-    const sidebarMenu = sections.filter((entry) => allowedBinding(entry, nextAccess))
+    const sidebarMenu = sections.filter((entry) => getAllowedSection(entry, nextAccess))
     appStore.setState((current) => ({ ...current, access: nextAccess, sidebarMenu }))
   }, [data, isFetching, isError, accessUserId])
 

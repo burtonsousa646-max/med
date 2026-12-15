@@ -1,10 +1,10 @@
 export { SessionProvider } from './SessionProvider'
 export { useSession } from './useSession'
 export type {
-  AppState,
   SessionActions,
   SessionProviderProps,
   SessionState,
   SessionStatus,
   SessionStore,
+  SessionUser,
 } from './session.types'

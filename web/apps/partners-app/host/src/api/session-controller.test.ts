@@ -2,11 +2,11 @@ import { createApi, unwrap } from '@platform/api-client'
 import type { paths } from '@platform/api-client/generated/platform'
 import type { SessionState } from '@platform/web-session-context'
 import { QueryClient } from '@tanstack/react-query'
-import { Store } from '@tanstack/react-store'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { AppState } from '../../store/appStore'
-import { checkSession, clearSession, createSessionContext } from './session-operations'
+import { appStore, denySection, initialAppState, type AppState } from '../store/appStore'
+import { sessionStore, setSessionStatus } from '../store/sessionStore'
+import { createSessionController } from './session-controller'
 
 const profile = { userId: '018f4ca0-f068-7762-8a00-000000000002', canInvite: false }
 const unauthorized = (code = 'invalid_session') =>
@@ -17,25 +17,41 @@ function setup(fetcher: typeof fetch, state: Partial<SessionState & AppState> = 
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   })
-  const appStore = new Store<AppState>({
+  appStore.setState(() => ({
     user: state.user ?? null,
     access: state.access ?? null,
     sidebarMenu: state.sidebarMenu ?? null,
+  }))
+  setSessionStatus(state.status ?? 'checking')
+  const operations = createSessionController({
+    api,
+    queryClient,
+    onSectionDenied: denySection,
   })
-  const store = new Store<SessionState>({ api, status: state.status ?? 'checking' })
-  const context = createSessionContext({ appStore, api, queryClient, store })
-  const operations = {
-    checkSession: () => {
-      return checkSession(context)
-    },
-    clearSession: () => {
-      clearSession(context)
-    },
-  }
-  return { api, queryClient, store, operations, appStore }
+  operations.initialize()
+  return { api, queryClient, store: sessionStore, operations, appStore }
 }
 
+afterEach(() => {
+  appStore.setState(() => initialAppState)
+  setSessionStatus('checking')
+})
+
 describe('проверка сессии', () => {
+  it('подключает middleware явно и только один раз', () => {
+    const api = createApi<paths>({ baseUrl: 'http://localhost/api' })
+    const use = vi.spyOn(api, 'use')
+    const session = createSessionController({
+      api,
+      queryClient: new QueryClient(),
+    })
+
+    expect(use).not.toHaveBeenCalled()
+    session.initialize()
+    session.initialize()
+    expect(use).toHaveBeenCalledOnce()
+  })
+
   it('R2.2 подтверждает профиль свежим запросом', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(profile))
     const { operations, store, appStore } = setup(fetcher)

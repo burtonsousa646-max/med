@@ -3,7 +3,7 @@ import { CodeForm } from './CodeForm'
 import { authDecorator } from '../../../../.storybook/authDecorator'
 
 const meta = {
-  title: 'Авторизация/Форма кода',
+  title: 'Partners App/Modules/Auth/AuthForm/CodeForm',
   component: CodeForm,
   decorators: [authDecorator],
   args: {
@@ -13,8 +13,9 @@ const meta = {
 } satisfies Meta<typeof CodeForm>
 export default meta
 type Story = StoryObj<typeof meta>
-export const Empty: Story = {}
+export const Empty: Story = { name: 'Пустое состояние' }
 export const RequestError: Story = {
+  name: 'Ошибка запроса',
   parameters: { authScenario: 'error' },
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(canvas.getByRole('textbox', { name: 'код из письма' }), '123456')
@@ -23,6 +24,7 @@ export const RequestError: Story = {
   },
 }
 export const Loading: Story = {
+  name: 'Загрузка',
   parameters: { authScenario: 'loading' },
   play: async ({ canvas, userEvent }) => {
     await userEvent.type(canvas.getByRole('textbox', { name: 'код из письма' }), '123456')
@@ -30,6 +32,7 @@ export const Loading: Story = {
   },
 }
 export const Resent: Story = {
+  name: 'Код отправлен повторно',
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Получить код повторно' }))
     await canvas.findByRole('status')

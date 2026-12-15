@@ -13,9 +13,13 @@ const router = createRouter({
   routeTree: rootRoute,
   history: createMemoryHistory({ initialEntries: ['/'] }),
 })
-const meta = { title: 'Общее/Страница не найдена', component: EmptyState } satisfies Meta<
-  typeof EmptyState
->
+const meta = {
+  title: 'Partners App/Host/EmptyState',
+  component: EmptyState,
+} satisfies Meta<typeof EmptyState>
 export default meta
 type Story = StoryObj<typeof meta>
-export const Default: Story = { render: () => <RouterProvider router={router} /> }
+export const Default: Story = {
+  name: 'По умолчанию',
+  render: () => <RouterProvider router={router} />,
+}

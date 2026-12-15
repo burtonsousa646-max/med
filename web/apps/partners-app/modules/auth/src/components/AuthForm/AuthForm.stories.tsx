@@ -15,7 +15,7 @@ const appStore = new Store<{ user: { userId: string } | null }>({ user: null })
 const queryClient = new QueryClient()
 const actions = { onAuthenticated: () => Promise.resolve() }
 const meta = {
-  title: 'Авторизация/Форма',
+  title: 'Partners App/Modules/Auth/AuthForm',
   component: AuthForm,
   decorators: [
     (Story) => (
@@ -33,4 +33,4 @@ const meta = {
 } satisfies Meta<typeof AuthForm>
 export default meta
 type Story = StoryObj<typeof meta>
-export const Email: Story = {}
+export const Email: Story = { name: 'Ввод почты' }

@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { AuthLayout } from './AuthLayout'
 
 const meta = {
-  title: 'Оболочка/Авторизация',
+  title: 'Partners App/Host/AuthLayout',
   component: AuthLayout,
   decorators: [
     (Story) => (
@@ -15,4 +15,4 @@ const meta = {
 } satisfies Meta<typeof AuthLayout>
 export default meta
 type Story = StoryObj<typeof meta>
-export const Loading: Story = {}
+export const Loading: Story = { name: 'Загрузка' }

@@ -3,7 +3,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { Benefit } from './Benefit'
 
 const meta = {
-  title: 'Оболочка/Преимущество авторизации',
+  title: 'Partners App/Host/AuthAside/Benefit',
   component: Benefit,
   decorators: [
     (Story) => (
@@ -18,4 +18,4 @@ const meta = {
 } satisfies Meta<typeof Benefit>
 export default meta
 type Story = StoryObj<typeof meta>
-export const Default: Story = {}
+export const Default: Story = { name: 'По умолчанию' }

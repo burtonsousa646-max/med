@@ -9,6 +9,8 @@ export interface AppConfigOptions {
   exposes?: Record<string, string>
   /** Module, которые загружает host. */
   remotes?: Record<string, string | { type: 'module'; name: string; entry: string }>
+  /** Генерировать дерево из файлов в src/routes. */
+  fileRoutes?: boolean
   /** Дополнительные настройки приложения. */
   overrides?: UserConfig
 }

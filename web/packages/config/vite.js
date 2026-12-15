@@ -26,10 +26,18 @@ const SHARED = [
  * @param {number} options.port порт dev-сервера
  * @param {Record<string, string>} [options.exposes] что отдаёт module, например корневой компонент
  * @param {Record<string, string | {type: 'module', name: string, entry: string}>} [options.remotes] module, которые загружает host
+ * @param {boolean} [options.fileRoutes] генерировать дерево из файлов в src/routes
  * @param {import('vite').UserConfig} [options.overrides] дополнительные настройки приложения
  * @returns {import('vite').UserConfig}
  */
-export function defineAppConfig({ name, port, exposes = {}, remotes = {}, overrides = {} }) {
+export function defineAppConfig({
+  name,
+  port,
+  exposes = {},
+  remotes = {},
+  fileRoutes = true,
+  overrides = {},
+}) {
   return mergeConfig(
     defineConfig({
       base: `/${name}/`,
@@ -37,12 +45,13 @@ export function defineAppConfig({ name, port, exposes = {}, remotes = {}, overri
         carnicaStyles(),
         // Файловый роутинг: маршруты — src/routes/, дерево маршрутов — src/routeTree.gen.ts (генерируется).
         // Должен стоять перед плагином React.
-        tanstackRouter({
-          target: 'react',
-          routesDirectory: './src/routes',
-          generatedRouteTree: './src/routeTree.gen.ts',
-          autoCodeSplitting: true,
-        }),
+        fileRoutes &&
+          tanstackRouter({
+            target: 'react',
+            routesDirectory: './src/routes',
+            generatedRouteTree: './src/routeTree.gen.ts',
+            autoCodeSplitting: true,
+          }),
         react(),
         vanillaExtractPlugin(),
         federation({

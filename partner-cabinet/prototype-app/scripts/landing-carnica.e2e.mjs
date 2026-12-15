@@ -221,12 +221,15 @@ test('лендинг Carnica в собранном приложении', async 
   await final.getByText('Доступно для ИП и юрлиц', { exact: true }).waitFor()
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    const banner = await final.boundingBox()
-    const photo = await finalPhoto.boundingBox()
-    assert.ok(banner && photo && photo.x <= banner.x + 1 && photo.y <= banner.y + 1
-      && photo.x + photo.width >= banner.x + banner.width - 1
-      && photo.y + photo.height >= banner.y + banner.height - 1,
-    `фото барбера заполняет баннер при ширине ${width}px`)
+    // Прокрутка при раскрытии FAQ может сдвинуть баннер между двумя замерами.
+    const fillsBanner = await final.evaluate(element => {
+      const banner = element.getBoundingClientRect()
+      const photo = element.querySelector('img')?.getBoundingClientRect()
+      return photo && photo.width > 0 && photo.height > 0
+        && photo.left <= banner.left + 1 && photo.top <= banner.top + 1
+        && photo.right >= banner.right - 1 && photo.bottom >= banner.bottom - 1
+    })
+    assert.ok(fillsBanner, `фото барбера заполняет баннер при ширине ${width}px`)
   }
   await page.waitForFunction(desktopSource => {
     const image = document.querySelector('#start .carnica-journey__barber')

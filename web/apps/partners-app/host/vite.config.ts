@@ -1,5 +1,13 @@
 import { defineAppConfig } from '@platform/web-config/vite'
-import { loadEnv, type Plugin } from 'vite'
+import { loadEnv, type Plugin, type PreviewServer, type ViteDevServer } from 'vite'
+
+/** Vite ожидает завершающий слеш у base, а корневой адрес кабинета — /app. */
+function serveAppEntry(server: ViteDevServer | PreviewServer): void {
+  server.middlewares.use((request, _response, next) => {
+    if (request.url) request.url = request.url.replace(/^\/app(?=\?|$)/, '/app/')
+    next()
+  })
+}
 
 export default ({ mode }: { mode: string }) => {
   const { VITE_API_PROXY_TARGET } = loadEnv(mode, process.cwd(), 'VITE_')
@@ -20,6 +28,7 @@ export default ({ mode }: { mode: string }) => {
   return defineAppConfig({
     name: 'partners_app_host',
     port: 5200,
+    fileRoutes: false,
     remotes:
       mode === 'federation-test'
         ? {
@@ -38,7 +47,14 @@ export default ({ mode }: { mode: string }) => {
           },
     overrides: {
       base: '/app/',
-      plugins: [rejectMissingApi],
+      plugins: [
+        {
+          name: 'partners-app-entry',
+          configureServer: serveAppEntry,
+          configurePreviewServer: serveAppEntry,
+        },
+        rejectMissingApi,
+      ],
       server: {
         host: '127.0.0.1',
         proxy: {

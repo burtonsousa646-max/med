@@ -12,6 +12,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   override render() {
     if (!this.state.failed) return this.props.children
     const { onRetry, renderError } = this.props
-    return renderError ? renderError(onRetry) : <RemoteError onRetry={onRetry} />
+    if (renderError) return renderError(onRetry)
+    return <RemoteError onRetry={onRetry} />
   }
 }

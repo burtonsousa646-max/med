@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Select } from '../ui'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ArrowUpRight, Search } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { marketGroups, type CatalogRecord, type CatalogFields } from '../../shared/market-catalog'
-import { marketOfferPath } from '../../shared/market'
+import { staffPreviewPath } from '../../shared/market'
 import { queryClient } from '../api'
 import { StaffError } from './staff-request'
+import { useUnsavedChanges } from './staff-guard'
 
 type Request = <T>(path:string, options?:{body?:object;signal?:AbortSignal})=>Promise<T>
 const path='/app/staff/offers'
@@ -23,20 +24,36 @@ const statuses={published:'На витрине',unpublished:'Не опублик
 const labels={brand:'Бренд',benefit:'Выгода или заголовок',condition:'Краткое условие',description:'Описание'}
 const hints={brand:'Название, по которому клиенты узнают компанию.',benefit:'Что получит клиент. Например, скидку 20% на первый заказ.',condition:'Главное ограничение, которое видно сразу.',description:'Подробные условия получения и использования предложения.'}
 const limits={brand:180,benefit:300,condition:700,description:12000}
+const drafts=new Map<string,CatalogFields>()
+export const clearStaffDrafts=()=> { drafts.clear(); }
+const fieldsChanged=(fields:CatalogFields,original:CatalogFields) =>
+  (Object.keys(original) as (keyof CatalogFields)[]).some(key=>fields[key]!==original[key])
 
-function Editor({item,request,saved,reload,onExpired}:{item:CatalogRecord;request:Request;saved:(item:CatalogRecord)=>void;reload:()=>Promise<unknown>;onExpired:()=>void}) {
+type OfferPreview=(fields:CatalogFields)=>ReactNode
+function Editor({item,email,request,saved,reload,onExpired,preview}:{preview?:OfferPreview;item:CatalogRecord;email:string;request:Request;saved:(item:CatalogRecord)=>void;reload:()=>Promise<CatalogRecord>;onExpired:()=>void}) {
   const [version,setVersion]=useState(item.version)
-  const [original,setOriginal]=useState(item.fields), [fields,setFields]=useState(item.fields)
+  const draftKey=JSON.stringify([email,item.key,version])
+  const [original,setOriginal]=useState(item.fields), [fields,setFields]=useState(()=>drafts.get(draftKey) ?? item.fields)
   const [message,setMessage]=useState(''), [error,setError]=useState(''), [conflict,setConflict]=useState(false), [busy,setBusy]=useState(false)
-  const changed=(Object.keys(fields) as (keyof CatalogFields)[]).some(key=>fields[key]!==original[key])
+  const changed=fieldsChanged(fields,original)
   const valid=!!fields.brand.trim() && !!fields.benefit.trim()
-  function update(key:keyof CatalogFields,value:string) {setFields(old=>({...old,[key]:value}));setMessage('');setError('')}
+  useUnsavedChanges(changed)
+  function update(key:keyof CatalogFields,value:string) {
+    const next={...fields,[key]:value}
+    if(fieldsChanged(next,original))drafts.set(draftKey,next)
+    else drafts.delete(draftKey)
+    setFields(next);setMessage('');setError('')
+  }
+  function restore(next:CatalogRecord) {
+    if(drafts.get(draftKey)===fields)drafts.delete(draftKey)
+    setVersion(next.version);setOriginal(next.fields);setFields(next.fields);setConflict(false)
+  }
   async function save() {
     if(busy || !changed || !valid || conflict)return
     setBusy(true);setError('');setMessage('')
     try {
       const next=await request<CatalogRecord>('/offers/'+encodeURIComponent(item.key),{body:{fields,version}})
-      saved(next);setVersion(next.version);setOriginal(next.fields);setFields(next.fields);setMessage('Изменения сохранены')
+      restore(next);saved(next);setMessage('Изменения сохранены')
     } catch(err) {
       if(err instanceof StaffError && err.status===401) onExpired()
       else {
@@ -45,10 +62,18 @@ function Editor({item,request,saved,reload,onExpired}:{item:CatalogRecord;reques
       }
     } finally{setBusy(false)}
   }
+  async function loadSaved() {
+    if(changed && !window.confirm('Загрузить сохранённую версию? Несохранённые правки будут удалены.'))return
+    setBusy(true)
+    try {
+      restore(await reload());setError('')
+    } catch {setError('Не удалось загрузить сохранённую версию')}
+    finally {setBusy(false)}
+  }
   const saveLabel=item.status==='published'?'Сохранить изменения на витрине':'Сохранить черновик'
-  return <section className="bl-section pad staff-panel staff-catalog-editor"><div className="page-title staff-page-title">
+  return <><section className="bl-section pad staff-panel staff-catalog-editor"><div className="page-title staff-page-title">
     <div><h2 className="bl-h2">{original.brand}</h2><p className="bl-caption">{item.origin==='beeline' ? 'Подарки и акции билайна' : 'Партнёрская кампания'} · <span className="crm-status" data-status={item.status}>{statuses[item.status]}</span></p></div>
-    {item.publicId && <Link className="bl-btn" to={marketOfferPath(item.publicId)}>Открыть на витрине<ArrowUpRight size={16} aria-hidden="true"/></Link>}</div>
+    {item.publicId && <Link className="bl-btn" to={staffPreviewPath(item.publicId)} state={{fromStaff:true}}>Открыть на витрине<ArrowUpRight size={16} aria-hidden="true"/></Link>}</div>
     <form className="bl-stack staff-form" aria-busy={busy} onSubmit={event=>{event.preventDefault();void save()}}>
       <fieldset className="staff-offer-fields" disabled={busy}>
         {(Object.keys(limits) as (keyof typeof limits)[]).map(key=><div className="bl-field" key={key}>
@@ -62,25 +87,21 @@ function Editor({item,request,saved,reload,onExpired}:{item:CatalogRecord;reques
       </fieldset>
       {error && <p className="bl-notice bl-notice--error" role="alert">{error}</p>}
       {(conflict || error) && <div className="bl-notice staff-retry">
-        <span>Скопируйте свой текст, если хотите сохранить его. Загрузка заменит текущие поля.</span>
-        <button className="bl-btn bl-btn--s" type="button" disabled={busy} onClick={()=>{
-          setBusy(true)
-          void reload().catch(()=>{setError('Не удалось загрузить сохранённую версию')}).finally(()=>{setBusy(false)})
-        }}>Загрузить сохранённую версию</button>
+        <span>Загрузка заменит текущие поля. Если правки ещё нужны, скопируйте их перед загрузкой.</span>
+        <button className="bl-btn bl-btn--s" type="button" disabled={busy} onClick={()=>void loadSaved()}>Загрузить сохранённую версию</button>
       </div>}
       <div className="bl-row staff-form-actions"><button className="bl-btn bl-btn--primary" disabled={busy || !changed || !valid || conflict}>{busy ? 'Сохраняем…' : saveLabel}</button>
-        {changed && !conflict && <button className="bl-btn" type="button" disabled={busy} onClick={()=>{setFields(original);setError('')}}>Отменить правки</button>}
+        {changed && !conflict && <button className="bl-btn" type="button" disabled={busy} onClick={()=>{drafts.delete(draftKey);setFields(original);setError('')}}>Отменить правки</button>}
       </div>
       {message && <p className="bl-notice bl-notice--success" role="status">{message}</p>}
     </form>
-  </section>
+  </section>{preview?.(fields)}</>
 }
-export function StaffOffers({offerKey,email,request,embedded=false,onExpired}:{offerKey?:string;embedded?:boolean;email:string;request:Request;onExpired:()=>void}) {
+export function StaffOffers({offerKey,email,request,embedded=false,onExpired,preview}:{preview?:OfferPreview;offerKey?:string;embedded?:boolean;email:string;request:Request;onExpired:()=>void}) {
   const location=useLocation(), navigate=useNavigate()
   const state:unknown=location.state
   const filters=state && typeof state==='object' && 'staffCatalogFilters' in state ? catalogFilters(state.staffCatalogFilters) ?? emptyFilters : emptyFilters
   const {q:query,status,offset}=filters
-  const [reset,setReset]=useState(0)
   function update(next:Partial<CatalogFilters>) {
     void navigate(catalog,{replace:true,preventScrollReset:true,state:{staffCatalogFilters:{...filters,offset:0,...next}}})
   }
@@ -97,7 +118,11 @@ export function StaffOffers({offerKey,email,request,embedded=false,onExpired}:{o
     {offerKey && !embedded && <h1 className="bl-display-l">Редактор предложения</h1>}
     {current.error && !expired && <div role="alert" className="bl-notice staff-retry">{current.error.message} <button type="button" className="bl-btn bl-btn--s" onClick={()=>void current.refetch()}>Повторить</button></div>}
     {offerKey && current.isPending && <p className="bl-secondary" role="status">Открываем предложение…</p>}
-    {offerKey && item.data && <Editor key={offerKey+':'+String(reset)} request={request} item={item.data} onExpired={onExpired} reload={async()=>{const r=await item.refetch();if(r.isSuccess)setReset(v=>v+1)}} saved={next=>{
+    {offerKey && item.data && <Editor preview={preview} key={JSON.stringify([email,offerKey])} request={request} item={item.data} email={email} onExpired={onExpired} reload={async()=>{
+      const result=await item.refetch({throwOnError:true})
+      if(!result.data)throw new Error('Не удалось загрузить сохранённую версию')
+      return result.data
+    }} saved={next=>{
       queryClient.setQueryData(key,next)
       for(const prefix of [['v4-staff',email,'offers'],['v4-staff',email,'submission',offerKey],['mvp-receipt'],['market'],['market-detail'],['market-search']]) void queryClient.invalidateQueries({queryKey:prefix})
     }}/>}
@@ -110,8 +135,8 @@ export function StaffOffers({offerKey,email,request,embedded=false,onExpired}:{o
           <option value="">Все статусы</option>{Object.entries(statuses).map(([k,v])=><option key={k} value={k}>{v}</option>)}</Select></label>
       </div>
       {list.isPending && <p className="bl-secondary" role="status">Загружаем предложения…</p>}
-      {list.data && <>{list.data.items.length ? <div className="bl-table-wrap"><table className="bl-table staff-catalog-table" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Предложение</th><th role="columnheader" scope="col">Источник</th><th role="columnheader" scope="col">Категория</th><th role="columnheader" scope="col">Статус</th></tr></thead>
-        <tbody role="rowgroup">{list.data.items.map(row=><tr key={row.key} role="row"><td role="cell"><Link className="staff-row-link" state={{staffCatalogFilters:filters}} to={row.origin==='partner'?'/app/staff/'+encodeURIComponent(row.key)+'?edit=1':path+'/'+encodeURIComponent(row.key)}>{row.fields.benefit}<span className="staff-subline">{row.fields.brand}</span></Link></td>
+      {list.data && <>{list.data.items.length ? <div className="bl-table-wrap"><table className="bl-table staff-catalog-table" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Бренд и предложение</th><th role="columnheader" scope="col">Источник</th><th role="columnheader" scope="col">Категория</th><th role="columnheader" scope="col">Статус</th></tr></thead>
+        <tbody role="rowgroup">{list.data.items.map(row=><tr key={row.key} role="row"><td role="cell"><Link className="staff-row-link" state={{staffCatalogFilters:filters}} to={row.origin==='partner'?'/app/staff/'+encodeURIComponent(row.key)+'?edit=1':path+'/'+encodeURIComponent(row.key)}>{row.fields.brand}<span className="staff-subline">{row.fields.benefit}</span></Link></td>
           <td role="cell"><span className="staff-mobile-label" aria-hidden="true">Источник</span>{row.origin==='beeline' ? 'билайн' : 'Партнёр'}</td><td role="cell"><span className="staff-mobile-label" aria-hidden="true">Категория</span>{marketGroups[row.fields.group]}</td>
           <td role="cell"><span className="staff-mobile-label" aria-hidden="true">Статус</span><span className="crm-status" data-status={row.status}>{statuses[row.status]}</span></td></tr>)}</tbody></table></div>
         : <div className="staff-catalog-empty"><Search size={22} aria-hidden="true"/><strong>Предложения не найдены</strong>{(query || status || offset>0) && <><p>Проверьте запрос или сбросьте фильтры.</p><button type="button" className="bl-btn" onClick={()=> { update({q:'',status:''}); }}>Сбросить фильтры</button></>}</div>}

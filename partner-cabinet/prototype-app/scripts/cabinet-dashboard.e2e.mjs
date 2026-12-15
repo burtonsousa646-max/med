@@ -30,6 +30,10 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
     if(path==='/api/mvp/notifications')return route.fulfill({json:{items:[],unread:0,more:false}})
     if(path==='/api/v4/staff/board')return route.fulfill({json:[]})
     if(path==='/api/v4/staff/dashboard')return route.fulfill({json:summary})
+    if(path==='/api/v4/staff/dashboard/rows'){
+      const items=records.filter(row=>['contract','review'].includes(row.status))
+      return route.fulfill({json:{items,total:items.length,page:1}})
+    }
     if(path==='/api/mvp/companies')return route.fulfill({json:[]})
     if(path==='/api/mvp/session')return route.fulfill({json:{role,email:'owner@example.test',profile:{inn:'7707083893',company:'Тестовая компания',addr:''}}})
     if(path==='/api/mvp/dashboard'){await waitForRelease;return route.fulfill({json:noLaunches?{today:day,recent:[],groups:[]}:summary})}
@@ -417,7 +421,7 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   assert.equal(await mobileMenu.getByText(aiAssistantsTitle,{exact:true}).count(),0)
   await page.keyboard.press('Escape')
   await guide.click()
-  assert.equal(await guideDialog.getByRole('link',{name:/Проверить кампанию/}).getAttribute('href'),'/app/staff?view=list&status=review')
+  assert.equal(await guideDialog.getByRole('link',{name:/Проверить кампанию/}).getAttribute('href'),'/app/staff?view=tasks&task=review')
   assert.ok(await guideDialog.evaluate(el=>el.scrollWidth<=el.clientWidth))
   await page.keyboard.press('Escape')
   const overview=page.getByRole('slider',{name:'День запуска кампаний'})

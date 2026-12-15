@@ -93,6 +93,14 @@ export function ContractDocument({record,staff=false,onChange}:{record:ContractR
         {staff&&<> · <a href={`${staffBase}${path}/signed-copy?version=${record.version}`} download>Скачать подписанный экземпляр</a></>}
       </dd></div>}
       {staff&&record.signedBy&&<div><dt>Подтвердил получение</dt><dd>{record.signedBy}</dd></div>}</dl>
+  const confirmationControls=staff&&!record.signedAt&&<>
+      <label className="bl-check">
+        <input type="checkbox" checked={reusable} disabled={working} onChange={event=> { setReuseFor(event.target.checked?confirmation:null); }}/>
+        <span className="bl-check__box" aria-hidden="true"/>
+        <span>Разрешить использовать договор в следующих кампаниях этого партнёра</span>
+      </label>
+      <button type="button" className="sf-action sf-primary" disabled={working} onClick={()=>void action('confirm')}>Подтвердить получение подписанного договора</button>
+    </>
   return <div className="bl-stack" aria-busy={working}>
     {signing?<div className="mvp-signing">
       {record.signedCopyName?<p className="mvp-signed-copy"><FileUp size={18} aria-hidden="true"/><span>{record.signedCopyName}</span></p>:
@@ -109,24 +117,19 @@ export function ContractDocument({record,staff=false,onChange}:{record:ContractR
       {error&&<p role="alert" className="bl-error">{error}</p>}
       <details className="mvp-document-info"><summary>Данные договора</summary>{metadata}</details>
     </div>:<>
-      <p>{record.signedAt?'Менеджер подтвердил подпись · '+day(record.signedAt):'Договор сформирован.'}</p>
+      {(!staff||record.signedAt)&&<p>{record.signedAt?'Менеджер подтвердил подпись · '+day(record.signedAt):'Договор сформирован.'}</p>}
       {!staff&&partnerDemo&&!record.signedAt&&<p>Скачайте договор, подпишите и отправьте экземпляр на <a href={'mailto:'+contractMailbox+'?subject='+encodeURIComponent('Подписанный договор '+record.id)}>{contractMailbox}</a>.</p>}
-      {staff&&!record.signedAt&&record.submissionId&&<p>{record.signedCopyName?'Файл загружен. Проверьте подпись, чтобы передать кампанию на модерацию.':'Подтвердите получение договора, когда партнёр пришлёт подписанный экземпляр.'}</p>}
+      {staff&&!record.signedAt&&<p>{record.signedCopyName?'Скачайте экземпляр и проверьте подпись. После подтверждения кампания перейдёт на модерацию.':'Подтвердите получение договора, когда партнёр пришлёт подписанный экземпляр.'}</p>}
       {metadata}
     </>}
+    {staff&&!record.signedAt&&!record.signedCopyName&&record.submissionId&&!partnerDemo
+      ? <details className="sf-manual"><summary>Получили договор вне кабинета?</summary>{confirmationControls}</details>
+      : confirmationControls}
     {preview&&<ContractPreview record={record} staff={staff} onClose={()=> { setPreview(false); }}/>}
     <div className="bl-row"><button type="button" className="bl-btn" onClick={()=> { setPreview(true); }}>Показать договор</button>{partnerDemo?<button type="button" className="bl-btn" disabled={working} onClick={()=>void action('download')}><Download size={16}/>Скачать договор</button>
       :!signing&&<a className="bl-btn" href={pdfPath(record,staff)} download><Download size={16}/>Скачать договор</a>}
       <button type="button" className="bl-btn" disabled={working||partnerDemo} onClick={()=>void action('email')}><Mail size={16}/>{staff?'Отправить партнёру на почту':'Отправить мне на почту'}</button></div>
     <small>{partnerDemo?'Отправка почты доступна в кабинете с сервером.':'Адрес получателя · '+record.email}</small>
-    {staff&&!record.signedAt&&<>
-      <label className="bl-check">
-        <input type="checkbox" checked={reusable} disabled={working} onChange={event=> { setReuseFor(event.target.checked?confirmation:null); }}/>
-        <span className="bl-check__box" aria-hidden="true"/>
-        <span>Разрешить использовать договор в следующих кампаниях этого партнёра</span>
-      </label>
-      <button type="button" className="bl-btn bl-btn--primary" disabled={working} onClick={()=>void action('confirm')}>Подтвердить получение подписанного договора</button>
-    </>}
     {message&&<p role="status">{message} {!staff&&message.startsWith('Договор отправлен')&&['http://127.0.0.1:5184','http://localhost:5184'].includes(location.origin)&&<a href={'/api/local-contract-mail/'+record.id} download>Скачать вложение из тестовой почты</a>}</p>}{!signing&&error&&<p role="alert">{error}</p>}
   </div>
 }

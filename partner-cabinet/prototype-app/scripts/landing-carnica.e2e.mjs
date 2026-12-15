@@ -55,6 +55,7 @@ test('лендинг Carnica в собранном приложении', async 
   for (const width of [320, 390, 480, 600, 760, 761, 768, 800, 801, 1023, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'ширина ' + width)
+    assert.deepEqual(await page.getByText('&nbsp;').allInnerTexts(), [], 'На лендинге виден код неразрывного пробела при ширине ' + width)
     const sectionSizes = await page.locator('#audience > h2, #audience-how > h2, #showcase > header > h2, #pricing > h2, #faq > h2')
       .evaluateAll(titles => titles.map(title => getComputedStyle(title).fontSize))
     assert.equal(new Set(sectionSizes).size, 1, 'общая шкала заголовков при ширине ' + width)
@@ -220,12 +221,15 @@ test('лендинг Carnica в собранном приложении', async 
   await final.getByText('Доступно для ИП и юрлиц', { exact: true }).waitFor()
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    const banner = await final.boundingBox()
-    const photo = await finalPhoto.boundingBox()
-    assert.ok(banner && photo && photo.x <= banner.x + 1 && photo.y <= banner.y + 1
-      && photo.x + photo.width >= banner.x + banner.width - 1
-      && photo.y + photo.height >= banner.y + banner.height - 1,
-    `фото барбера заполняет баннер при ширине ${width}px`)
+    // Прокрутка при раскрытии FAQ может сдвинуть баннер между двумя замерами.
+    const fillsBanner = await final.evaluate(element => {
+      const banner = element.getBoundingClientRect()
+      const photo = element.querySelector('img')?.getBoundingClientRect()
+      return photo && photo.width > 0 && photo.height > 0
+        && photo.left <= banner.left + 1 && photo.top <= banner.top + 1
+        && photo.right >= banner.right - 1 && photo.bottom >= banner.bottom - 1
+    })
+    assert.ok(fillsBanner, `фото барбера заполняет баннер при ширине ${width}px`)
   }
   await page.waitForFunction(desktopSource => {
     const image = document.querySelector('#start .carnica-journey__barber')

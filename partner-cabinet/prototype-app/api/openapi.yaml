@@ -1604,6 +1604,7 @@ components:
         adReviewed: { type: boolean }
         audienceReviewed: { type: boolean }
         sourceReady: { type: boolean }
+        orderSite: { type: string, maxLength: 250, description: Ссылка для онлайн-заказа. Если поле отсутствует — используем сайт из предложения. Пустая строка убирает ссылку. }
         sourceText: { type: string, maxLength: 6000, description: Исходные условия для сверки в редакторе }
         creativeSource: { type: string, maxLength: 2000, description: Исходный текст о предложении для подготовки изображения }
         imported:

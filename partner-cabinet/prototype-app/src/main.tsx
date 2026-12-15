@@ -1,3 +1,4 @@
+import { staffPreviewHash } from '../shared/market'
 import { Component, StrictMode, Suspense, lazy, useEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router'
@@ -77,14 +78,15 @@ function LegacyFormats() {
 
 // Новый экран открывается сверху, а заголовок вкладки называет экран
 function OnRoute() {
-  const { pathname, search } = useLocation()
+  const { pathname, search, hash } = useLocation()
+  const staffPreview=pathname.startsWith('/market/offer/') && hash===staffPreviewHash
   useEffect(() => {
     if (pathname === '/app' || pathname.startsWith('/app/')) return // Guarded screens track only after authorization.
-    if (pathname.startsWith('/v4/create')) return
+    if (pathname.startsWith('/v4/create') || staffPreview) return
     const page = pathname === '/market' || pathname.startsWith('/market/offer/') ? '/market/' : pathname
     const tracked = Object.hasOwn(pages, page) && (pathname !== '/login' || new URLSearchParams(search).get('from') === 'v4')
     analytics.view(tracked ? page as AnalyticsPage : null)
-  }, [pathname, search])
+  }, [pathname, search, staffPreview])
   useEffect(() => {
     if (!/^\/market(?:\/|$)/.test(pathname)) scrollTo(0, 0)
     if (pathname === '/near-v2') { document.title = 'Лучшее рядом · версия 2 · билайн'; return }

@@ -1628,6 +1628,8 @@ export interface components {
             adReviewed: boolean;
             audienceReviewed: boolean;
             sourceReady: boolean;
+            /** @description Ссылка для онлайн-заказа. Если поле отсутствует — используем сайт из предложения. Пустая строка убирает ссылку. */
+            orderSite?: string;
             /** @description Исходные условия для сверки в редакторе */
             sourceText?: string;
             /** @description Исходный текст о предложении для подготовки изображения */

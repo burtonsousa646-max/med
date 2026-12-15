@@ -7,8 +7,8 @@ export function CabinetGuide({ staff, close }: { staff: boolean; close: () => vo
     { title: 'Проверить договор', description: 'На этапе договора собраны кампании, для которых нужно проверить документы.', to: '/app/staff?view=list&status=contract', Icon: ClipboardList },
     { title: 'Посмотреть реестр витрины', description: 'Найдите оффер и проверьте, что увидит клиент на витрине.', to: '/app/staff?catalog=1', Icon: Store },
   ] : [
-    { title: 'Подготовить предложение', description: 'Укажите сайт для автозаполнения или заполните поля вручную. Черновик сохранится в разделе «Мои кампании».', to: '/app/campaigns/new', Icon: Megaphone },
-    { title: 'Проверить статус кампании', description: 'В списке кампаний видно, где нужно ваше действие и какие предложения уже опубликованы.', to: '/app/campaigns', Icon: ClipboardList },
+    { title: 'Подготовить предложение', description: 'Заполните предложение с сайта или вручную, укажите реквизиты и отправьте кампанию. Черновик сохранится в разделе «Мои кампании».', to: '/app/campaigns/new', Icon: Megaphone },
+    { title: 'Проверить статус кампании', description: 'После первой отправки скачайте договор в карточке кампании, подпишите и загрузите его туда же. Когда сотрудник подтвердит подпись, начнётся модерация.', to: '/app/campaigns', Icon: ClipboardList },
     { title: 'Посмотреть отклик', description: 'После публикации в статистике появятся показы и действия клиентов.', to: '/app/statistics', Icon: ChartColumn },
   ]
   return <ul className="crm-guide">{tasks.map(({ title, description, to, Icon }) =>

@@ -286,7 +286,12 @@ void test('validation covers every section before the receipt or the mail queue 
     assert.equal((await api.request('/campaigns',post({key,inn:profile.inn,promo:{...promo,...patch}},cookie))).status,422,JSON.stringify(patch))
   }
   assert.equal(db.prepare('select count(*) n from v4_submissions').get()!.n,before)
-  assert.equal(validPromo({...promo,online:true,addresses:[],mode:'auto',area:'вся Россия',city:undefined}),true)
+  const online={...promo,online:true,addresses:[],mode:'auto',area:'вся Россия',city:undefined}
+  assert.equal(validPromo(online),true)
+  assert.equal(validPromo({...online,site:'',terms:'  '}),false)
+  assert.equal(validPromo({...online,site:'',terms:'Введите промокод в корзине приложения.'}),true)
+  assert.equal(validPromo({...promo,site:''}),true)
+  assert.equal((await api.request('/campaigns',post({key,inn:profile.inn,promo:{...online,site:''}},cookie))).status,422)
 })
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yFYcAAAAASUVORK5CYII='

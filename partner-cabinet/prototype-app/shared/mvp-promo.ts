@@ -96,9 +96,12 @@ export function submittedTargeting(t: MvpTargeting): MvpTargeting {
     wishes: mode === 'manual' ? t.wishes?.trim() : undefined,
   }
 }
-export function audienceText(t: MvpTargeting) {
+export function audiencePlace(t: MvpTargeting) {
   const area = areaOf(t)
-  const place = area === geo.choices[1] ? t.city?.trim() || area : area === geo.choices[0] ? 'рядом с точками' : area
+  return area === geo.choices[1] ? t.city?.trim() || area : area === geo.choices[0] ? 'рядом с точками' : area
+}
+export function audienceText(t: MvpTargeting) {
+  const place = audiencePlace(t)
   if (modeOf(t) === 'auto') return 'Автоматически · ' + place + ' · широкая аудитория · в любой момент'
   const portrait = filters.slice(0, 3).filter(({key, group}) => t[key] && t[key] !== group.choices[0])
     .map(({key, group}) => group.title + ' — ' + (t[key] ?? ''))
@@ -113,14 +116,16 @@ export function validCalendarDate(day:string) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10)===day
 }
 
-export const promoErrors = (p: Promo) => ({
+export const promoErrors = (p: Promo, orderSite?:string) => ({
   site: !p.site.trim() || normalizeBusinessWebsite(p.site) ? '' : 'Проверьте адрес сайта. Например, example.ru',
   cond: p.cond.length <= 60 ? '' : 'Сократите заголовок до 60 символов',
   code: !p.code ? 'Введите промокод' : /^[A-ZА-ЯЁ0-9]{4,20}$/.test(p.code) ? '' : 'Введите от 4 до 20 букв или цифр без пробелов',
-  off: /^(?:[1-9]|[1-8]\d|90)$/.test(p.off) ? '' : 'Укажите целое число от 1 до 90',
+  off: !p.off ? 'Введите размер скидки' : /^(?:[1-9]|[1-8]\d|90)$/.test(p.off) ? '' : 'Укажите целое число от 1 до 90',
   till: !p.till ? 'Укажите срок действия акции' : /^\d{4}-\d{2}-\d{2}$/.test(p.till) && p.till > promoDay() && validCalendarDate(p.till) ? '' : 'Выберите дату позже сегодняшней',
+  terms: p.online && !(orderSite??p.site).trim() && !p.terms?.trim() ? 'Напишите, где применить промокод, или добавьте ссылку для заказа в разделе «Точки продаж»' : '',
   fee: p.fee === undefined || typeof p.fee === 'string' && /^\d{1,2}$/.test(p.fee) && +p.fee >= 3 && +p.fee <= 50 ? '' : 'от 3 до 50 %',
   check: p.check === undefined || typeof p.check === 'string' && /^\d{1,7}$/.test(p.check) && +p.check > 0 ? '' : 'сумма в рублях',
+  orderSite: p.online && orderSite?.trim() && !normalizeBusinessWebsite(orderSite) ? 'Проверьте ссылку для заказа. Например, shop.ru/cart' : '',
   ...targetingErrors(p),
 })
 

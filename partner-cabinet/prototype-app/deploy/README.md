@@ -141,13 +141,18 @@ JS
 docker compose up -d --no-build --wait
 ```
 
+## Проверка лендинга перед выпуском
+
+Команда `docker compose build web` запускает модульные тесты, проверку типов и сборку Vite. Затем Playwright открывает собранный лендинг в Chromium без доступа к внешней сети. При ошибке сборка останавливается. Caddy получает только проверенный каталог `dist`. Браузер в итоговый образ не входит.
+
+[GitHub Actions](../../../.github/workflows/landing-release.yml) собирает ту же цель `web` при проверке pull request в `release/codex-master` и `release/landing-v.*`, в очереди слияния и при отправке изменений в эти ветки, `fix/**` и `codex/**`. Чтобы GitHub блокировал и само слияние, в правилах релизных веток нужна обязательная проверка `landing-release` от GitHub Actions.
+
 ## Обновление, откат и диагностика
 
 Перед обновлением сделайте бэкап. Для версии образов задайте новый `IMAGE_TAG` в `.env`, затем:
 
 ```sh
-docker compose build --pull
-docker compose up -d --no-build --wait
+docker compose build --pull && docker compose up -d --no-build --wait
 docker compose ps
 docker compose logs --tail=100 web api
 ```

@@ -18,6 +18,12 @@ ARG VITE_MAP_TILE_URL=
 ENV VITE_METRIKA_ID=$VITE_METRIKA_ID
 RUN pnpm test && pnpm build
 
+# В веб-образ попадёт только сборка, которую проверил браузер.
+FROM mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579 AS landing-check
+WORKDIR /app/prototype-app
+RUN --network=none --mount=type=bind,from=build,source=/app,target=/app,rw \
+    node --test scripts/landing-carnica.e2e.mjs && cp -r dist /verified-dist
+
 FROM workspace AS api-dependencies
 RUN --mount=type=cache,target=/pnpm/store pnpm --filter ad-platform-prototype install --prod --frozen-lockfile --store-dir /pnpm/store
 WORKDIR /app/prototype-app
@@ -39,7 +45,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 CMD ["node", "--disable-warning=ExperimentalWarning", "server/index.ts"]
 
 FROM caddy:2-alpine AS web
-COPY --from=build /app/prototype-app/dist /srv
+COPY --from=landing-check /verified-dist /srv
 COPY prototype-app/deploy/Caddyfile /etc/caddy/Caddyfile
 RUN addgroup -S -g 1000 app && adduser -S -u 1000 -G app app && chown -R app:app /data /config
 USER app

@@ -1,28 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 
 /** Управляет открытием панели профиля. */
 export function useProfile() {
   const [isOpen, setIsOpen] = useState(false)
-  const dialogRef = useRef<HTMLDialogElement>(null)
 
-  useEffect(() => {
-    if (!isOpen) return
-
-    const dialog = dialogRef.current
-    dialog?.showModal()
-
-    return () => {
-      dialog?.close()
-    }
-  }, [isOpen])
-
-  function handleToggle() {
-    setIsOpen((current) => !current)
+  function handleOpen() {
+    setIsOpen(true)
   }
 
   function handleClose() {
     setIsOpen(false)
   }
 
-  return { isOpen, dialogRef, handleToggle, handleClose }
+  function handleKeyDown(event: KeyboardEvent) {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+
+    event.preventDefault()
+    handleOpen()
+  }
+
+  return { isOpen, handleOpen, handleClose, handleKeyDown }
 }

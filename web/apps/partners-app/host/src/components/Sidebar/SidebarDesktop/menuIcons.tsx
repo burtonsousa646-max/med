@@ -6,7 +6,7 @@ import {
 } from '@carnica/graphics'
 import type { IconComponent } from '@carnica/graphics/types'
 
-import type { SectionId } from '../../../model/sections.types'
+import type { SectionId } from '../../../modules/sections'
 
 const icons: Record<SectionId, IconComponent> = {
   dashboard: IconHomeOutline,

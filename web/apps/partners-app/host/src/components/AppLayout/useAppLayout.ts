@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-import { findSection } from '../../model/sections'
+import { findSection } from '../../modules/sections'
 import type { AppLayoutState } from './AppLayout.types'
 import { useAppAccess } from './useAppAccess'
 

@@ -1,12 +1,12 @@
 import { Button, ThemeProvider } from '@carnica/ui-kit'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { sectionMetadata } from '../../../model/sections'
+import { sections } from '../../../modules/sections'
 import { SidebarDesktop } from './SidebarDesktop'
 
 const meta = {
   title: 'Partners App/Host/Sidebar/SidebarDesktop',
   component: SidebarDesktop,
-  args: { items: sectionMetadata, active: 'dashboard' },
+  args: { items: sections, active: 'dashboard' },
   parameters: {
     viewport: {
       options: {

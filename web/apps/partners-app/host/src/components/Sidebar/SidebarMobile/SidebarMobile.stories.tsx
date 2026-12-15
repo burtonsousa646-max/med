@@ -1,14 +1,14 @@
 import { ThemeProvider } from '@carnica/ui-kit'
 import { Flex } from '@carnica/layout'
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { sectionMetadata } from '../../../model/sections'
+import { sections } from '../../../modules/sections'
 import { SidebarMobile } from './SidebarMobile'
 
 const meta = {
   title: 'Partners App/Host/Sidebar/SidebarMobile',
   component: SidebarMobile,
   tags: ['mobile-visual'],
-  args: { items: sectionMetadata, active: 'stats', onClose: () => undefined },
+  args: { items: sections, active: 'stats', onClose: () => undefined },
   decorators: [
     (Story) => (
       <ThemeProvider>

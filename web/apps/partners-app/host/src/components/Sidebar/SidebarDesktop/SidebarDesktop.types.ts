@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { SectionMetadata } from '../../../model/sections.types'
+import type { SectionMetadata } from '../../../modules/sections'
 
 export interface SidebarDesktopProps {
   items: readonly SectionMetadata[]

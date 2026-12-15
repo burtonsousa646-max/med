@@ -265,6 +265,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Период по Москве. Укажите days либо обе даты включительно, до 90 дней, без будущих дат. По умолчанию 7 дней. */
         get: operations["getPartnerMarketResponses"];
         put?: never;
         post?: never;
@@ -1808,7 +1809,8 @@ export interface components {
         };
         /** @enum {string} */
         MarketAction: "open" | "reveal" | "site" | "route";
-        MarketResponseReport: {
+        MarketResponseReport: components["schemas"]["MarketResponseWindow"] & {
+            comparison?: components["schemas"]["MarketResponseWindow"];
             /** @description Начало сбора событий витрины в миллисекундах Unix */
             since: number;
             /** @description Начало учёта показов на витрине */
@@ -1821,11 +1823,31 @@ export interface components {
                 opens: number;
                 clicks: number;
             }[];
+        };
+        MarketResponseWindow: {
+            /** @description Начало первого дня в миллисекундах Unix */
+            startAt: number;
+            /** @description Конец периода включительно в миллисекундах Unix */
+            endAt: number;
+            /** @description Только интервалы с событиями. За один день группируем по часам, иначе по дням. */
+            series: {
+                id: string;
+                /** @description Номер интервала от начала периода */
+                index: number;
+                opens: number;
+                reveals: number;
+                sites: number;
+                routes: number;
+                marketShows: number;
+                marketClicks: number;
+            }[];
             items: {
                 id: string;
                 title: string;
                 code: string;
                 online: boolean;
+                /** @description На карточке есть ссылка на сайт партнёра */
+                hasWebsite?: boolean;
                 marketShows: number;
                 marketClicks: number;
                 /**
@@ -3086,7 +3108,11 @@ export interface operations {
     getPartnerMarketResponses: {
         parameters: {
             query?: {
-                days?: 7 | 30 | 90;
+                days?: 1 | 7 | 30 | 90;
+                from?: string;
+                to?: string;
+                /** @description Предыдущий период до того же времени */
+                compare?: 0 | 1;
             };
             header?: never;
             path?: never;

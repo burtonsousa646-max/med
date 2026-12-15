@@ -2,7 +2,8 @@ import { hasControlCharacters, jsonObject, requestObject } from './json-data.ts'
 import { isStoredOffer, storedCatalogCopy } from './stored-offer.ts'
 import { validPartnerDraft } from '../shared/partner-campaign-draft.ts'
 import { marketResponseReport } from './market-responses.ts'
-import { dashboardSearchParams, reportPeriod } from '../shared/cabinet-dashboard.ts'
+import { marketPeriod } from '../shared/market-period.ts'
+import { dashboardSearchParams } from '../shared/cabinet-dashboard.ts'
 import { cabinetOverview, cabinetList } from './cabinet-dashboard.ts'
 import { campaignSite } from './campaign-site.ts'
 import { siteSearch } from './site-search.ts'
@@ -295,8 +296,10 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
     return c.json({ok:true})
   })
   app.get('/statistics/responses', c => {
-    const days=reportPeriod(c.req.query('days') ?? '7')
-    return days ? c.json(marketResponseReport(c.var.session.email,days)) : c.json({message:'Выберите 7, 30 или 90 дней'},400)
+    const now = Date.now()
+    const period = marketPeriod(new URL(c.req.url).searchParams, now)
+    return period ? c.json(marketResponseReport(c.var.session.email, period, now)) :
+      c.json({ message: 'Выберите период до 90 дней включительно. Последняя дата — сегодня.' }, 400)
   })
   app.get('/dashboard', c => c.json(cabinetOverview(c.var.session.email)))
   app.post('/dashboard/rows', limit(4096), async c => c.json(cabinetList(dashboardSearchParams(await c.req.json().catch(()=>null)), c.var.session.email)))

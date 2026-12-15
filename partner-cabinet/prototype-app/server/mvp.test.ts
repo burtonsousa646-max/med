@@ -696,11 +696,28 @@ void test('board moves are versioned, update both cabinets and the market, and n
   assert.equal((await act('unknown')).status,400)
   const counts=(await responses(owner)).items.find((item:{id:string})=>item.id===id)
   assert.ok(counts)
+  assert.equal(counts.hasWebsite,true)
+  assert.equal('website' in counts,false)
   assert.deepEqual([counts.opens,counts.reveals,counts.sites,counts.routes],[1,1,1,1])
   const legacy = counts as { landingShows: number; landingClicks: number }
   assert.deepEqual([legacy.landingShows, legacy.landingClicks, counts.marketShows, counts.marketClicks], [0, 0, 2, 1])
   assert.equal((await responses(owner)).daily.reduce((n:number,d:{clicks:number})=>n+d.clicks,0),3)
   assert.deepEqual((await responses(stranger)).daily,[])
+  const requestPeriod = async (query: string, cookie = owner) =>
+    await responseJson<MarketResponseReport>(await api.request('/statistics/responses?' + query, { headers: { cookie } }))
+  const hourly = await requestPeriod('days=1&compare=1')
+  const day = new Date(hourly.today * 86400000).toISOString().slice(0,10)
+  assert.equal(hourly.startAt, periodStart(1))
+  assert.equal(hourly.comparison?.endAt, hourly.endAt - 86400000)
+  assert.deepEqual((await requestPeriod('from=' + day + '&to=' + day)).series, hourly.series)
+  assert.equal(hourly.series.reduce((sum, p) => sum + p.marketShows, 0), 2)
+  assert.equal(hourly.series.reduce((sum, p) => sum + p.marketClicks, 0), 1)
+  assert.ok(hourly.series.every(p => p.index >= 0 && p.index < 24 && p.id === id))
+  assert.deepEqual((await requestPeriod('days=1&compare=1', stranger)).series, [])
+  for (const query of ['from=2025-02-29&to=2025-03-01','from=2025-01-01&to=2025-04-01','to=' + day,
+    'from=2025-01-01&to=2024-12-31','from=2099-12-01&to=2099-12-01','days=1&from=' + day + '&to=' + day,'compare=2']) {
+    assert.equal((await api.request('/statistics/responses?' + query, { headers: { cookie: owner } })).status, 400)
+  }
   const observedAt=db.prepare("update market_exposures set seen_at=? where submission_id=? and placement='market'")
   for(const days of [7,30,90]){
     const midnight=periodStart(days,Date.now())
@@ -717,6 +734,10 @@ void test('board moves are versioned, update both cabinets and the market, and n
   db.prepare("update market_actions set occurred_at=occurred_at-8*86400000 where submission_id=? and kind='site'").run(id)
   assert.equal((await responses(owner)).items[0].sites,0)
   assert.equal((await responses(owner,30)).items[0].sites,1)
+  const comparison = (await requestPeriod('days=7&compare=1')).comparison
+  assert.equal(comparison?.series.find(point => point.sites)?.index, 5)
+  assert.equal(comparison.items.find(row => row.id === id)?.sites, 1)
+  assert.deepEqual((await requestPeriod('days=7&compare=1', stranger)).comparison?.series, [])
   for(const [version,status] of [[3,'stopped'],[4,'published'],[5,'archived'],[6,'review']] as const){
     assert.equal((await move(status,version)).status,200)
     assert.equal((await board()).status,status)

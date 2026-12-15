@@ -1,12 +1,13 @@
+import { addCounts, dailySummary, emptyCounts, marketPeriod, type MarketRange, type MarketBucket, type MarketWindow } from '../../shared/market-period'
 import { isRecord } from '../../shared/json-data'
 import { validDraftPromo, validPartnerDraft, type PartnerDraft } from '../../shared/partner-campaign-draft'
 import creativeCatalog from '../../public/img/offer-variants/catalog.json'
 import { demoOfferVariant, type OfferImageInput } from '../../shared/offer-image'
 import {demoContract,demoContracts,storeDemoContract,prepareDemoContract} from './demo-contract'
 import type { Notifications } from './CampaignNotifications'
-import { attentionProgress, campaignProgress, campaignLabels, campaignStages, dashboardSearchParams, dashboardFilter, dashboardPageSize, moscowDay, periodStart, reportPeriod, type MarketAction, type MarketResponseReport, type DashboardOverview, type DashboardGroup, type DashboardRow } from '../../shared/cabinet-dashboard'
+import { attentionProgress, campaignProgress, campaignLabels, campaignStages, dashboardSearchParams, dashboardFilter, dashboardPageSize, moscowDay, type MarketAction, type MarketResponseReport, type DashboardOverview, type DashboardGroup, type DashboardRow } from '../../shared/cabinet-dashboard'
 import { districtOffers, inRadius, intentMatches, withinBudget } from './market-nearby'
-import { innError } from '../../shared/campaign-business'
+import { innError, normalizeBusinessWebsite } from '../../shared/campaign-business'
 import { audienceGroups } from '../../shared/campaign-draft'
 import { posterSource } from '../../shared/partner-poster'
 import { promoMarketCard, promoOffer } from '../../shared/campaign-market'
@@ -190,38 +191,45 @@ function isMarketAction(value: string): value is MarketAction {
   return Object.hasOwn(marketActionCounts, value)
 }
 
-function demoResponses(days:number):MarketResponseReport {
-  const now=Date.now(), since=demoResponseStart(), impressionSince=demoResponseStart('impression-start'), start=periodStart(days,now)
-  const items:MarketResponseReport['items']=[], daily=new Map<number,MarketResponseReport['daily'][number]>()
-  const receipts=allReceipts(), keys=Object.keys(localStorage)
-  for(const receipt of receipts) {
-    if(!receipt.marketId)continue
-    const counts={opens:0,reveals:0,sites:0,routes:0,marketShows:0,marketClicks:0}
-    const actionPrefix=prefix+'action/'+receipt.marketId+'/', exposurePrefix=prefix+'exposure/'+receipt.marketId+'/'
-    for(const key of keys) {
-      if(!key.startsWith(actionPrefix) && !key.startsWith(exposurePrefix))continue
-      const entry = localStorage.getItem(key)
-      if (!entry) continue
-      const [time,kind,clicked] = entry.split('/')
-      if(Number(time)<start || Number(time)>now)continue
-      if(key.startsWith(exposurePrefix)){
-        if(kind==='market'){
-          counts.marketShows++
-          if(clicked==='1')counts.marketClicks++
-        }
-        continue
+function demoResponses(params: URLSearchParams): MarketResponseReport {
+  const now = Date.now(), period = marketPeriod(params, now)
+  if (!period) throw new Error('Проверьте даты отчёта.')
+  const since = demoResponseStart(), impressionSince = demoResponseStart('impression-start')
+  const receipts = allReceipts(), keys = Object.keys(localStorage)
+  function readWindow({ startAt, endAt, step }: MarketRange): MarketWindow {
+    const items: MarketWindow['items'] = [], series: MarketBucket[] = []
+    for (const receipt of receipts) {
+      if (!receipt.marketId) continue
+      const buckets = new Map<number, MarketBucket>()
+      const actionPrefix = prefix+'action/'+receipt.marketId+'/', exposurePrefix = prefix+'exposure/'+receipt.marketId+'/'
+      for (const key of keys) {
+        if (!key.startsWith(actionPrefix) && !key.startsWith(exposurePrefix)) continue
+        const entry = localStorage.getItem(key)
+        if (!entry) continue
+        const [time, kind, clicked] = entry.split('/')
+        if (Number(time) < startAt || Number(time) > endAt) continue
+        const index = Math.floor((Number(time) - startAt) / step)
+        const bucket = buckets.get(index) ?? { id: receipt.id, index, ...emptyCounts() }
+        if (key.startsWith(exposurePrefix)) {
+          if (kind !== 'market') continue
+          bucket.marketShows++
+          if (clicked === '1') bucket.marketClicks++
+        } else if (isMarketAction(kind)) bucket[marketActionCounts[kind]]++
+        else continue
+        buckets.set(index, bucket)
       }
-      if (!isMarketAction(kind)) continue
-      counts[marketActionCounts[kind]]++
-      const day=moscowDay(Number(time)), bucket=daily.get(day)??{day,opens:0,clicks:0}
-      if(kind==='open')bucket.opens++
-      else bucket.clicks++
-      daily.set(day,bucket)
+      const observed = endAt >= since && (receipt.publicId || receipt.events?.some(e => e.fromStage === 'published' && e.createdAt >= startAt))
+      if (observed || buckets.size) {
+        series.push(...buckets.values())
+        items.push({ id: receipt.id, title: demoOffer(receipt).title, code: receipt.promo.code, online: !!receipt.promo.online,
+          hasWebsite: !!normalizeBusinessWebsite(receipt.promo.site), ...legacyLanding, ...[...buckets.values()].reduce(addCounts, emptyCounts()) })
+      }
     }
-    const observed=receipt.publicId || receipt.events?.some(e=>e.fromStage==='published' && e.createdAt>=Math.max(start,since))
-    if(observed || Object.values(counts).some(Boolean))items.push({id:receipt.id,title:demoOffer(receipt).title,code:receipt.promo.code,online:!!receipt.promo.online,...legacyLanding,...counts})
+    return { startAt, endAt, items, series }
   }
-  return {since,impressionSince,today:moscowDay(now),hasCampaigns:!!receipts.length,daily:[...daily.values()],items}
+  const current = readWindow(period.current)
+  return { ...current, since, impressionSince, today: moscowDay(now), hasCampaigns: !!receipts.length,
+    daily: dailySummary(period.current, current.series), comparison: period.previous && readWindow(period.previous) }
 }
 
 type DemoDraft = { id: string; version: number; updatedAt: number; inn?: string; data: PartnerDraft }
@@ -311,7 +319,7 @@ export function mockPartnerRequest(path:string, body?:object):unknown {
     if(localStorage.getItem(receiptPrefix+id))throw new Error('Кампания уже отправлена. Откройте её в кабинете.')
     return prepareDemoContract(id,demoEmail,profile,input)
   }
-  if (path.startsWith('/statistics/responses?'))return demoResponses(reportPeriod(new URL(path,location.origin).searchParams.get('days'))||7)
+  if (path.startsWith('/statistics/responses?'))return demoResponses(new URL(path,location.origin).searchParams)
   if (path.startsWith('/dashboard')) return demoDashboard(path,body,false)
   if (path === '/company') {
     const {draftId,draftVersion,...company}=input

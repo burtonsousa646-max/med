@@ -17,14 +17,17 @@ type Props = {
   onChange: ChangeEventHandler<HTMLSelectElement>
 }
 
-type Choice = { value: string; label: string; disabled: boolean }
-function choices(children: ReactNode): Choice[] {
+type Choice = { value: string; label: string; disabled: boolean; group?: string; hint?: string }
+type ChoiceGroup = { label?: string; items: ReactNode[] }
+type ChoiceProps = { children: ReactNode; value?: string | number; disabled?: boolean; label?: string; 'data-hint'?: string }
+function choices(children: ReactNode, group?: string, disabled = false): Choice[] {
   return Children.toArray(children).flatMap(child => {
-    if (!isValidElement<{ children: ReactNode; value?: string | number; disabled?: boolean }>(child)) return []
-    if (child.type === Fragment) return choices(child.props.children)
+    if (!isValidElement<ChoiceProps>(child)) return []
+    if (child.type === Fragment) return choices(child.props.children, group, disabled)
+    if (child.type === 'optgroup') return choices(child.props.children, child.props.label, child.props.disabled)
     if (child.type !== 'option') return []
     const label = Children.toArray(child.props.children).filter(item => typeof item === 'string' || typeof item === 'number').join('')
-    return [{ label, value: String(child.props.value ?? label), disabled: !!child.props.disabled }]
+    return [{ label, value: String(child.props.value ?? label), disabled: disabled || !!child.props.disabled, group, hint: child.props['data-hint'] }]
   })
 }
 
@@ -151,18 +154,35 @@ export function Select({ id, name, className = '', value, required, disabled, le
   }, [open, disabled])
 
   useLayoutEffect(() => {
-    const popup = list.current, item = popup?.children[current] as HTMLElement | undefined
+    const popup = list.current
+    const item = document.getElementById(listId + '-' + String(current))
     if (!popup || !item) return
-    if (item.offsetTop < popup.scrollTop) popup.scrollTop = item.offsetTop
+    const top = item.previousElementSibling?.classList.contains('bl-select-group-title') ? item.parentElement?.offsetTop ?? item.offsetTop : item.offsetTop
+    if (top < popup.scrollTop) popup.scrollTop = top
     else if (item.offsetTop + item.offsetHeight > popup.scrollTop + popup.clientHeight) {
       popup.scrollTop = item.offsetTop + item.offsetHeight - popup.clientHeight
     }
-  }, [open, current])
+  }, [open, current, listId])
 
   const field = { name, required, disabled, value, onChange }
   if (typeof HTMLElement === 'undefined' || !('showPopover' in HTMLElement.prototype)) {
     return <select {...field} id={triggerId} className={'bl-select ' + className} aria-label={label} aria-labelledby={labelledBy} aria-describedby={describedBy}>{children}</select>
   }
+  const groups: ChoiceGroup[] = []
+  if (open) options.forEach((item, index) => {
+    const last = groups.at(-1)
+    const group: ChoiceGroup = last && last.label === item.group ? last : { label: item.group, items: [] }
+    if (group !== last) groups.push(group)
+    const id = listId + '-' + String(index)
+    group.items.push(<span key={index} id={id} role="option" aria-label={item.label}
+      aria-describedby={item.hint ? id + '-hint' : undefined}
+      aria-selected={index === selected} aria-disabled={item.disabled || undefined} data-active={index === current || undefined}
+      onPointerMove={event => { if (event.pointerType === 'mouse' && !item.disabled) setActive(index) }}
+      onClick={() => { if (!item.disabled) choose(index) }}>
+      <span>{item.label}{item.hint && <small id={id + '-hint'}>{item.hint}</small>}</span>
+      {index === selected && <Check size={16} strokeWidth={2.25} aria-hidden="true"/>}
+    </span>)
+  })
   return <span className="bl-select-root">
     <button id={triggerId} ref={trigger} type="button" className={'bl-select-trigger ' + className} role="combobox"
       aria-label={label} aria-labelledby={labelledBy} aria-describedby={[describedBy, showError && uid + '-error'].filter(Boolean).join(' ') || undefined}
@@ -182,12 +202,12 @@ export function Select({ id, name, className = '', value, required, disabled, le
     {open && <span ref={list} id={listId} popover="manual" className="bl-select-listbox" role="listbox"
       aria-label={label} aria-labelledby={labelledBy ?? (!label ? triggerId : undefined)}
       onMouseDown={event => { event.preventDefault(); }} onClick={event => { event.preventDefault(); }}>
-      {options.map((item, index) => <span key={index} id={listId + '-' + String(index)} role="option"
-        aria-selected={index === selected} aria-disabled={item.disabled || undefined} data-active={index === current || undefined}
-        onPointerMove={event => { if (event.pointerType === 'mouse' && !item.disabled) setActive(index) }}
-        onClick={() => { if (!item.disabled) choose(index) }}>
-        <span>{item.label}</span>{index === selected && <Check size={16} strokeWidth={2.25} aria-hidden="true"/>}
-      </span>)}
+      {groups.map(({ label: group, items }, index) => group
+        ? <span key={index} role="group" aria-label={group}>
+          <span className="bl-select-group-title" aria-hidden="true">{group}</span>
+          {items}
+        </span>
+        : <Fragment key={index}>{items}</Fragment>)}
     </span>}
   </span>
 }

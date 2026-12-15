@@ -1,5 +1,7 @@
+import { addCounts, dailySummary, emptyCounts, type MarketBucket, type MarketPeriod, type MarketRange, type MarketWindow } from '../shared/market-period.ts'
+import { normalizeBusinessWebsite } from '../shared/campaign-business.ts'
 import { db } from './db.ts'
-import { moscowDay, periodStart, type MarketResponseReport } from '../shared/cabinet-dashboard.ts'
+import { moscowDay, type MarketResponseReport } from '../shared/cabinet-dashboard.ts'
 
 // Coverage starts when this database gains action tracking. Historical selection keys carry no dates.
 export function initializeMarketResponses() {
@@ -33,34 +35,49 @@ export function observePublication(id:string,live:boolean,now:number) {
   else db.prepare('update market_measured_offers set last_live=? where id=? and last_live is null').run(now,id)
 }
 
-export function marketResponseReport(email:string,days:number,now=Date.now()):MarketResponseReport {
-  const since=Number(db.prepare('select started_at from market_measurement where id=1').get()?.started_at ?? 0)
-  const impressionSince=Number(db.prepare('select started_at from market_impression_measurement where id=1').get()?.started_at ?? 0)
-  const args={email,start:periodStart(days,now),now}
-  const activity=`from campaign_owners o join market_actions a on a.submission_id=o.id
-    where o.email=:email and a.occurred_at between :start and :now`
-  const items=db.prepare(`with actions as (
-      select a.submission_id, count(*) filter(where kind='open') opens, count(*) filter(where kind='reveal') reveals,
-        count(*) filter(where kind='site') sites, count(*) filter(where kind='route') routes
-      ${activity} group by a.submission_id
-    ), exposures as (
-      select e.submission_id, count(*) marketShows, sum(e.clicked) marketClicks
-      from campaign_owners o join market_exposures e on o.id=e.submission_id
-      where o.email=:email and e.placement='market' and seen_at between :start and :now group by e.submission_id
+function responseWindow(email: string, { startAt, endAt, step }: MarketRange): MarketWindow {
+  const series = db.prepare(`with events as (
+      select a.submission_id id, cast((a.occurred_at-:start)/:step as integer) slot,
+        count(*) filter(where kind='open') opens, count(*) filter(where kind='reveal') reveals,
+        count(*) filter(where kind='site') sites, count(*) filter(where kind='route') routes,
+        0 marketShows, 0 marketClicks
+      from campaign_owners o join market_actions a on a.submission_id=o.id
+      where o.email=:email and a.occurred_at between :start and :end group by a.submission_id,slot
+      union all
+      select e.submission_id id, cast((e.seen_at-:start)/:step as integer) slot,
+        0,0,0,0,count(*),sum(e.clicked)
+      from campaign_owners o join market_exposures e on e.submission_id=o.id
+      where o.email=:email and e.placement='market' and e.seen_at between :start and :end group by e.submission_id,slot
     )
-    select s.id, coalesce(json_extract(s.data,'$.offer.title'),'') title, coalesce(json_extract(s.data,'$.offer.promo'),'') code,
-      json_extract(s.data,'$.online') online, coalesce(opens,0) opens, coalesce(reveals,0) reveals, coalesce(sites,0) sites,
-      coalesce(routes,0) routes, coalesce(marketShows,0) marketShows, coalesce(marketClicks,0) marketClicks,
-      0 landingShows, 0 landingClicks
+    select id,slot as "index",sum(opens) opens,sum(reveals) reveals,sum(sites) sites,sum(routes) routes,
+      sum(marketShows) marketShows,sum(marketClicks) marketClicks
+    from events group by id,slot order by slot,id`).all({ email, start: startAt, end: endAt, step }) as MarketBucket[]
+  const totals = new Map<string, ReturnType<typeof emptyCounts>>()
+  for (const point of series) totals.set(point.id, addCounts(totals.get(point.id) ?? emptyCounts(), point))
+  const offers = db.prepare(`select s.id, coalesce(json_extract(s.data,'$.offer.title'),'') title,
+      coalesce(json_extract(s.data,'$.offer.promo'),'') code, coalesce(json_extract(s.data,'$.business.website'),'') website,
+      json_extract(s.data,'$.online') online,
+      (m.first_live<=:end and (m.last_live is null or m.last_live>=:start)
+        and (p.until_day='' or p.until_day>=date(:start/1000,'unixepoch','+3 hours'))) active
     from campaign_owners owner join v4_submissions s using(id) join market_measured_offers m using(id)
     join market_publications p on p.submission_id=s.id
-    left join actions a on a.submission_id=s.id left join exposures e on e.submission_id=s.id
-    where owner.email=:email and m.first_live<=:now and (a.submission_id is not null or e.submission_id is not null or (
-      (m.last_live is null or m.last_live>=:start) and (p.until_day='' or p.until_day>=date(:start/1000,'unixepoch','+3 hours'))))
-    order by opens desc, s.submitted_at desc, s.id`).all(args) as (Omit<MarketResponseReport['items'][number],'online'> & {online:number|null})[]
-  const daily=db.prepare(`select cast((occurred_at+10800000)/86400000 as integer) day,
-    count(*) filter(where kind='open') opens, count(*) filter(where kind in ('reveal','site','route')) clicks
-    ${activity} group by day order by day`).all(args) as MarketResponseReport['daily']
-  const hasCampaigns=!!db.prepare('select 1 from campaign_owners where email=? limit 1').get(email)
-  return {since,impressionSince,today:moscowDay(now),hasCampaigns,daily,items:items.map(row=>({...row,online:!!row.online}))}
+    where owner.email=:email order by s.submitted_at desc, s.id`).all({ email, start: startAt, end: endAt }) as
+      { id: string; title: string; code: string; website: string; online: number | null; active: number }[]
+  const items = offers.filter(row => row.active || totals.has(row.id)).map(({ id, title, code, website, online }) => ({
+    id, title, code, online: !!online, hasWebsite: !!normalizeBusinessWebsite(website),
+    landingShows: 0 as const, landingClicks: 0 as const, ...(totals.get(id) ?? emptyCounts()),
+  })).sort((a, b) => b.opens - a.opens)
+  return { startAt, endAt, items, series }
+}
+
+export function marketResponseReport(email: string, period: MarketPeriod, now: number): MarketResponseReport {
+  const since = Number(db.prepare('select started_at from market_measurement where id=1').get()?.started_at ?? 0)
+  const impressionSince = Number(db.prepare('select started_at from market_impression_measurement where id=1').get()?.started_at ?? 0)
+  const hasCampaigns = !!db.prepare('select 1 from campaign_owners where email=? limit 1').get(email)
+  const current = responseWindow(email, period.current)
+  return {
+    ...current, since, impressionSince, today: moscowDay(now), hasCampaigns,
+    daily: dailySummary(period.current, current.series),
+    comparison: period.previous && responseWindow(email, period.previous),
+  }
 }

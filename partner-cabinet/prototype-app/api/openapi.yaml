@@ -260,7 +260,12 @@ paths:
     get:
       operationId: getPartnerMarketResponses
       security: [{ mvpSession: [] }]
-      parameters: [{ name: days, in: query, schema: { type: integer, enum: [7, 30, 90], default: 7 } }]
+      description: Период по Москве. Укажите days либо обе даты включительно, до 90 дней, без будущих дат. По умолчанию 7 дней.
+      parameters:
+        - { name: days, in: query, schema: { type: integer, enum: [1, 7, 30, 90] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: compare, in: query, description: Предыдущий период до того же времени, schema: { type: integer, enum: [0, 1] } }
       responses:
         '200':
           description: Действия на витрине по кампаниям партнёра за выбранный период
@@ -1781,22 +1786,46 @@ components:
         submissionId: { type: [string, 'null'] }
     MarketAction: { type: string, enum: [open, reveal, site, route] }
     MarketResponseReport:
+      allOf:
+        - $ref: '#/components/schemas/MarketResponseWindow'
+        - type: object
+          required: [since, impressionSince, today, hasCampaigns, daily]
+          properties:
+            comparison: { $ref: '#/components/schemas/MarketResponseWindow' }
+            since: { type: integer, description: Начало сбора событий витрины в миллисекундах Unix }
+            impressionSince: { type: integer, description: Начало учёта показов на витрине }
+            today: { type: integer, description: Текущий календарный день по Москве }
+            hasCampaigns: { type: boolean }
+            daily:
+              type: array
+              items:
+                type: object
+                required: [day, opens, clicks]
+                properties:
+                  day: { type: integer }
+                  opens: { type: integer }
+                  clicks: { type: integer }
+    MarketResponseWindow:
       type: object
-      required: [since, impressionSince, today, hasCampaigns, daily, items]
+      required: [startAt, endAt, series, items]
       properties:
-        since: { type: integer, description: Начало сбора событий витрины в миллисекундах Unix }
-        impressionSince: { type: integer, description: Начало учёта показов на витрине }
-        today: { type: integer, description: Текущий календарный день по Москве }
-        hasCampaigns: { type: boolean }
-        daily:
+        startAt: { type: integer, description: Начало первого дня в миллисекундах Unix }
+        endAt: { type: integer, description: Конец периода включительно в миллисекундах Unix }
+        series:
           type: array
+          description: Только интервалы с событиями. За один день группируем по часам, иначе по дням.
           items:
             type: object
-            required: [day, opens, clicks]
+            required: [id, index, opens, reveals, sites, routes, marketShows, marketClicks]
             properties:
-              day: { type: integer }
+              id: { type: string }
+              index: { type: integer, minimum: 0, maximum: 89, description: Номер интервала от начала периода }
               opens: { type: integer }
-              clicks: { type: integer }
+              reveals: { type: integer }
+              sites: { type: integer }
+              routes: { type: integer }
+              marketShows: { type: integer }
+              marketClicks: { type: integer }
         items:
           type: array
           items:
@@ -1807,6 +1836,7 @@ components:
               title: { type: string }
               code: { type: string }
               online: { type: boolean }
+              hasWebsite: { type: boolean, description: На карточке есть ссылка на сайт партнёра }
               marketShows: { type: integer }
               marketClicks: { type: integer }
               landingShows: { type: integer, deprecated: true, enum: [0] }

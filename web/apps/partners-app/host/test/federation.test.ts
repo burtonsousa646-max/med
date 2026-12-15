@@ -27,7 +27,7 @@ test('прямые переходы под app и запросы к api обра
     await page.reload()
     await expect(page.locator('#root')).not.toBeEmpty()
   }
-  await expect(page.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Раздел не найден' })).toBeVisible()
   const response = await request.get('/api/v1/feature-flags/app')
   expect(response.status()).toBe(503)
   expect(response.headers()['content-type']).toContain('application/json')

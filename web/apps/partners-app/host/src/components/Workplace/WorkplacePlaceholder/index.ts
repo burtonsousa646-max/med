@@ -1,0 +1,1 @@
+export { WorkplacePlaceholder } from './WorkplacePlaceholder'

@@ -20,9 +20,18 @@ export function useAppLayout(): AppLayoutState {
     onRetryAccess,
   } = useAppAccess()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [isShowSidebarMobile, setIsShowSidebarMobile] = useState(false)
 
   function handleSidebarToggle() {
     setSidebarCollapsed((value) => !value)
+  }
+
+  function handleSidebarMobileOpen() {
+    setIsShowSidebarMobile(true)
+  }
+
+  function handleSidebarMobileClose() {
+    setIsShowSidebarMobile(false)
   }
 
   if (isLeaving) return { kind: 'leaving' }
@@ -57,6 +66,9 @@ export function useAppLayout(): AppLayoutState {
   return {
     kind: 'ready',
     sidebarCollapsed,
+    isShowSidebarMobile,
     onSidebarToggle: handleSidebarToggle,
+    onSidebarMobileOpen: handleSidebarMobileOpen,
+    onSidebarMobileClose: handleSidebarMobileClose,
   }
 }

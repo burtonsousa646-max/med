@@ -1,5 +1,5 @@
 import { globalStyle, style } from '@vanilla-extract/css'
-import { wideScreen } from '../../model/layoutBreakpoint'
+import { wideScreen } from '../../model/layout-breakpoint'
 
 globalStyle('body', { margin: 0 })
 

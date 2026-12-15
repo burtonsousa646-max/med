@@ -3,9 +3,9 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { AppLayoutPlaceholder } from './AppLayoutPlaceholder'
 
 const meta = {
-  title: 'Оболочка/Состояния AppLayout',
+  title: 'Partners App/Host/AppLayout/AppLayoutPlaceholder',
   component: AppLayoutPlaceholder,
-  args: { state: 'denied' },
+  args: { state: 'loading' },
   decorators: [
     (Story) => (
       <ThemeProvider>
@@ -17,9 +17,8 @@ const meta = {
 export default meta
 
 type Story = StoryObj<typeof meta>
-export const Denied: Story = {}
-export const Missing: Story = { args: { state: 'missing' } }
-export const Loading: Story = { args: { state: 'loading' } }
-export const Unavailable: Story = { args: { state: 'error' } }
-export const SignIn: Story = { args: { state: 'anonymous' } }
-export const SessionError: Story = { args: { state: 'session-error' } }
+export const Missing: Story = { name: 'Раздел не найден', args: { state: 'missing' } }
+export const Loading: Story = { name: 'Загрузка' }
+export const Unavailable: Story = { name: 'Ошибка загрузки', args: { state: 'error' } }
+export const SignIn: Story = { name: 'Требуется вход', args: { state: 'anonymous' } }
+export const SessionError: Story = { name: 'Ошибка сессии', args: { state: 'session-error' } }

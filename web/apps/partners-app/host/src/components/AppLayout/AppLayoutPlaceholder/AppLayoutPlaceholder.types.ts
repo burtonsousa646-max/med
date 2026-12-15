@@ -3,6 +3,5 @@ export interface RetryStateProps {
 }
 
 export interface AppLayoutPlaceholderProps extends RetryStateProps {
-  state: 'loading' | 'error' | 'session-error' | 'denied' | 'missing' | 'anonymous'
-  fullPage?: boolean
+  state: 'loading' | 'error' | 'session-error' | 'missing' | 'anonymous'
 }

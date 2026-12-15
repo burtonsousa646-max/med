@@ -5,7 +5,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { MenuItem } from './MenuItem'
 
 const meta = {
-  title: 'Partners App/Host/Sidebar/SidebarView/MenuItem',
+  title: 'Partners App/Host/Sidebar/SidebarDesktop/MenuItem',
   component: MenuItem,
   args: { title: 'главная', href: '/app/dashboard', icon: IconHomeOutline },
   decorators: [

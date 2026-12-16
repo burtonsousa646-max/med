@@ -16,9 +16,16 @@ import './landing-v6.css'
 
 const promotionEndsAt = Date.parse(placementPromo.endDate + 'T00:00:00+03:00')
 
+const sections = [
+  ['.cv6-hero', 'hero'], ['#audience', 'audience'], ['#audience-how', 'how'],
+  ['#showcase', 'showcase'], ['#pricing', 'pricing'], ['#faq', 'faq'], ['#start', 'start'],
+  ['.carnica-journey__footer', 'footer'],
+] as const
+
 export default function LandingV6() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [promoActive, setPromoActive] = useState(() => Date.now() < promotionEndsAt)
+  const root = useRef<HTMLDivElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -38,18 +45,62 @@ export default function LandingV6() {
   }, [])
 
   useEffect(() => {
+    const unseen = new Map<Element, typeof sections[number][1]>()
+    for (const [selector, section] of sections) {
+      const node = root.current?.querySelector(selector)
+      if (node) unseen.set(node, section)
+    }
+    const observer = new IntersectionObserver(entries => {
+      for (const { target, intersectionRatio } of entries) {
+        const section = unseen.get(target)
+        if (!section || document.hidden || intersectionRatio < 0.1) continue
+        unseen.delete(target)
+        observer.unobserve(target)
+        analytics.event('mvp_section_view', { section })
+      }
+    }, { threshold: 0.1 })
+    const sync = () => {
+      observer.disconnect()
+      if (!document.hidden) for (const node of unseen.keys()) observer.observe(node)
+    }
+    sync()
+    document.addEventListener('visibilitychange', sync)
+    return () => {
+      unseen.clear()
+      observer.disconnect()
+      document.removeEventListener('visibilitychange', sync)
+    }
+  }, [])
+
+  useEffect(() => {
     document.getElementById(window.location.hash.slice(1))?.scrollIntoView()
   }, [])
 
   return (
     <ThemeProvider initialTheme="light" className="carnica-theme">
       <div
+        ref={root}
         className="cv6"
         onClickCapture={(event) => {
           const link = event.target instanceof Element && event.target.closest('a')
-          if (link && link.hasAttribute('data-campaign-start')) {
+          if (!link) return
+          if (link.hasAttribute('data-campaign-start')) {
             const source = link.dataset.campaignStart
             analytics.event('mvp_start_click', { source: source === 'hero' || source === 'how' || source === 'where' || source === 'promo' ? source : 'final' })
+          } else if (link.matches('.cv6-login')) {
+            analytics.event('mvp_login_click', { source: 'header' })
+          } else if (link.matches('.brand')) {
+            analytics.event('mvp_navigation_click', { target: 'landing' })
+          } else if (link.hash === '#cv6-main') {
+            analytics.event('mvp_navigation_click', { target: 'content' })
+          } else if (link.closest('#cv6-navigation')) {
+            const target = link.hash.slice(1)
+            if (target === 'audience' || target === 'showcase' || target === 'pricing') analytics.event('mvp_navigation_click', { target })
+          } else if (link.closest('footer, #cv6-project-dialog')) {
+            analytics.event('mvp_document_click', {
+              source: link.closest('footer') ? 'footer' : 'promo',
+              target: link.pathname.endsWith('.pdf') ? 'offer_document' : 'privacy_document',
+            })
           }
         }}
       >
@@ -81,7 +132,10 @@ export default function LandingV6() {
               aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'}
               aria-expanded={menuOpen}
               aria-controls="cv6-navigation"
-              onClick={() => { setMenuOpen(!menuOpen); }}
+              onClick={() => {
+                if (!menuOpen) analytics.event('mvp_menu_open')
+                setMenuOpen(!menuOpen)
+              }}
             />
             <nav
               id="cv6-navigation"

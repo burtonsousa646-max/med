@@ -48,7 +48,7 @@ function DayOffer({offer,onNavigate}:{offer:MarketOffer;onNavigate:Navigate}) {
   const age = offerAge(condition)
   return <article ref={exposure.ref} className="market-day__card">
     <Link id={'market-day-'+offer.id} className="market-day__link" to={marketOfferPath(offer.id)+exposure.fragment}
-      state={{fromCatalog:true}} aria-label={brand+' — '+title}
+      state={{fromCatalog:true, surface:'day'}} aria-label={brand+' — '+title}
       onClick={event=>{
         exposure.click()
         if (event.button===0 && !event.ctrlKey && !event.shiftKey && !event.altKey && !event.metaKey) onNavigate(event.currentTarget)

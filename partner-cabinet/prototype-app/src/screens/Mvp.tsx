@@ -268,7 +268,12 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     sourceText,
   }), [p, step, adReviewed, audienceReviewed, contractInput, imported, creativeSource, sourceText])
   const save=useDraftSave(session.email,id,data,remote,!restored && !legacy && draft.step===1)
-  useEffect(()=>{analytics.view('/app/campaigns/new')},[])
+  const previousStep = useRef<number | null>(null)
+  useEffect(() => {
+    analytics.view('/app/campaigns/new', { resumed: !!(restored || legacy) })
+    if (step === 3 && previousStep.current !== 3) analytics.event('mvp_requisites_view')
+    previousStep.current = step
+  }, [step, restored, legacy])
   useEffect(()=>{
     if(save.status==='Сохранено' && legacy){try{sessionStorage.removeItem(draftKey(session))}catch{ /* Очистка копии не влияет на сохранённый черновик. */ }}
   },[save.status,legacy,session])
@@ -374,6 +379,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     {title:'Оформление',state:contractState,description:'Реквизиты и отправка кампании'},
   ]
   function togglePreview() {
+    if (!preview) analytics.event('mvp_preview_open')
     flushSync(()=> { setPreview(!preview); })
     document.getElementById(preview?'promo-preview-open':'promo-preview-back')?.focus()
   }
@@ -412,6 +418,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     focusTarget?.focus()
   }
   function showMissing() {
+    analytics.event('mvp_validation_error', { stage: 'offer', error_count: invalidFields.length })
     selectStep(1,'promo-'+invalidFields[0],true)
   }
   async function launch(prepared:ContractRecord,reuse=false) {
@@ -420,15 +427,19 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     pending.current = true; setSending(true); setSendError('')
     const retrying = attempted.current || legacy?.attempted===true
     attempted.current = true
-    analytics.event('mvp_submit_attempt')
+    analytics.event('mvp_submit_attempt', { reused: reuse })
     try {
       const draftVersion=await save.flush()
       const promo = { ...p, ...submittedTargeting(p) }
-      const result = await mvpRequest<{id: string; created: boolean}>('/campaigns', {
+      const result = await mvpRequest<{id: string; created: boolean} | null>('/campaigns', {
         key:id, inn:prepared.inn, promo, draftVersion, awaitSignature:!prepared.signedAt,
         ...(reuse && {reusableContract:{id:prepared.id,version:prepared.version}}),
       }, session.email)
-      if (result.created || retrying) analytics.event('mvp_campaign_submitted', { online: !!p.online, has_image: !!promo.photo, address_count: promo.addresses?.length ?? 0 })
+      if (!result?.id || typeof result.created !== 'boolean') throw new Error('Не удалось подтвердить отправку кампании')
+      if (result.created || retrying) analytics.event('mvp_campaign_submitted', {
+        stage: prepared.signedAt ? 'moderation' : 'contract', reused: reuse,
+        online: !!p.online, has_image: !!promo.photo, address_count: promo.addresses?.length ?? 0,
+      })
       save.finish()
       void queryClient.invalidateQueries({queryKey:['mvp-campaigns',session.email]})
       toast('Кампания '+p.code+' отправлена')
@@ -618,7 +629,7 @@ export function MvpDone() {
           <h1 className="bl-h1">Кампания {p.code}</h1>
           <p className="bl-lead">{note}</p>
           {awaitingPayment&&<div className="mvp-invoice">
-            <a className="bl-btn bl-btn--primary" href={invoiceLink}>Запросить счёт</a>
+            <a className="bl-btn bl-btn--primary" href={invoiceLink} onClick={()=> { analytics.event('mvp_invoice_click'); }}>Запросить счёт</a>
             <p className="bl-caption">В почтовом приложении откроется письмо для {contractMailbox}. Код кампании уже в теме.</p>
           </div>}
           {contract&&<details className="mvp-receipt-contract" open={awaitingSignature||params.get('section')==='contract'}>
@@ -626,13 +637,14 @@ export function MvpDone() {
             <ContractDocument record={contract}/>
           </details>}
           {publicId && <div className="bl-row">
-            <Link className="bl-btn bl-btn--primary" to={marketOfferPath(publicId)}>Открыть на витрине</Link>
+            <Link className="bl-btn bl-btn--primary" to={marketOfferPath(publicId)} onClick={()=> { analytics.event('mvp_public_offer_click',{source:'receipt'}); }}>Открыть на витрине</Link>
             <Link className="bl-btn" to="/app/statistics">Статистика кампаний</Link>
           </div>}
           <div className="bl-row">
             {me.inn === session.profile?.inn && <Link className="bl-btn" to={'/app/materials?campaign='+encodeURIComponent(id)}>Создать постер A4</Link>}
-            <Link className="bl-btn" to="/app/campaigns/new">Создать ещё кампанию</Link>
+            <Link className="bl-btn" to="/app/campaigns/new" onClick={()=> { analytics.event('mvp_create_click',{source:'receipt'}); }}>Создать ещё кампанию</Link>
             <Link className="bl-btn" to={draftUrl(copyId)} onClick={e => {
+              analytics.event('mvp_create_click',{source:'copy'})
               try { sessionStorage.setItem(draftKey(session), JSON.stringify({ key: copyId, step:2, promo: { ...p, locationPoints:[] } })) }
               catch { e.preventDefault(); toast('Не удалось скопировать условия в черновик') }
             }}>Создать на основе этой кампании</Link>

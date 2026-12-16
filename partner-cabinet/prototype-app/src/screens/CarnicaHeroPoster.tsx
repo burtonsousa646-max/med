@@ -18,7 +18,7 @@ function FlowerOffer() {
   const { brand, benefit, condition } = catalogFields(offer)
   return (
     <figcaption className="cv6-hero-offer">
-      <Link to={marketOfferPath(offer.id)} className="cv6-deal">
+      <Link to={marketOfferPath(offer.id)} state={{fromLanding:true}} className="cv6-deal">
         <span className="cv6-deal-art" aria-hidden="true" style={{ backgroundImage: `url("${offer.image}")` }} />
         <span className="cv6-deal-brand">
           {offer.logo && <img src={offer.logo} alt="" width="34" height="34" />}

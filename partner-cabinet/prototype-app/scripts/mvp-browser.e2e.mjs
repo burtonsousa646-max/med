@@ -59,7 +59,8 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const tileUrl = 'https://tiles.example.test/{z}/{x}/{y}.png'
   const tile = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=','base64')
   const stubTiles = target => target.route('https://tiles.example.test/**',route=>route.fulfill({contentType:'image/png',body:tile}))
-  const vite = await createServer({cacheDir,logLevel:'error',envFile:false,define:{'import.meta.env.VITE_METRIKA_ID':JSON.stringify('123456789'),'import.meta.env.VITE_METRIKA_DEBUG':JSON.stringify('true'),
+  const vite = await createServer({cacheDir,logLevel:'error',envFile:false,define:{'import.meta.env.VITE_METRIKA_ID':JSON.stringify('123456789'),
+    'import.meta.env.VITE_METRIKA_DEBUG':JSON.stringify('true'),
     'import.meta.env.VITE_MAP_TILE_URL':JSON.stringify(tileUrl)},
     server:{port:0,host:'127.0.0.1',open:false,watch:null,hmr:false,proxy:{'/api':backend,'/api/autocomplete/':backend,'/api/business/lookup':backend}}})
   await vite.listen()
@@ -132,6 +133,12 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await page.waitForURL(url=>url.pathname==='/app/campaigns/new' && url.searchParams.has('draft'))
   assert.equal(await page.getByLabel('ИНН компании или ИП').count(),0)
   await page.getByLabel('Сайт или страница акции').waitFor()
+  // До первого выхода из редактора проверяем порядок без повторного входа в черновик.
+  const partnerGoals = () => events.filter(e=>e.method==='reachGoal' && e.target.startsWith('mvp_')).map(e=>e.target)
+  await page.waitForFunction(()=>document.querySelector('#promo-site'))
+  assert.deepEqual(partnerGoals().filter(goal=>goal!=='mvp_section_view'), [
+    'mvp_landing_view','mvp_start_click','mvp_login_view','mvp_code_sent','mvp_login_view','mvp_email_verified','mvp_promo_view',
+  ])
   for(const text of ['4–20 букв и цифр','От 1 до 90%','Позже сегодняшней даты','Для генерации укажите заголовок или условия акции.','Размещение — 1 000 ₽ до 1 марта 2027 года.']){
     assert.equal(await page.getByText(text,{exact:true}).count(),0,text)
   }
@@ -1217,10 +1224,18 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   assert.equal(await wishesInput.inputValue(),'По выходным')
   for(const option of ['В городе','Женщины','35 и старше','Выше среднего','В день зарплаты']) assert.ok(await audienceOption(option).isChecked())
   await nextStep.click()
-  // A temporary transport failure keeps the form and consent available for retry.
+  // Сервер сохранит заявку, но партнёр увидит ошибку и повторит отправку.
+  const beforeSubmit = partnerGoals()
+  const firstRequisites = beforeSubmit.indexOf('mvp_requisites_view')
+  assert.ok(firstRequisites > beforeSubmit.indexOf('mvp_promo_view'))
+  assert.ok(beforeSubmit.indexOf('mvp_company_confirmed') > firstRequisites)
+  assert.ok(beforeSubmit.indexOf('mvp_contract_ready') > beforeSubmit.indexOf('mvp_company_confirmed'))
+  assert.ok(!beforeSubmit.includes('mvp_submit_attempt'))
+  let committedId
   await page.route('**/api/mvp/campaigns',async route => {
     const committed = await route.fetch()
     assert.equal(committed.status(),201)
+    committedId = (await committed.json()).id
     await route.fulfill({status:503,json:{message:'Повторите отправку'}})
   },{times:1})
   await submit.click()
@@ -1230,6 +1245,9 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await page.getByRole('heading',{name:'Кампания TEST2026'}).waitFor()
   assert.match(new URL(page.url()).pathname,/^\/app\/campaigns\/[^/]+$/)
   const receiptUrl = page.url()
+  assert.equal(receiptUrl.split('/').at(-1),committedId)
+  assert.equal(db.prepare('select count(*) as n from mvp_receipts where email=?').get(email).n,1)
+  assert.equal(db.prepare('select first_live from market_measured_offers where id=?').get(committedId),undefined)
   await page.getByRole('link',{name:'К моим кампаниям',exact:true}).click()
   await page.waitForURL(base+'/app/campaigns')
   await page.getByRole('row').filter({hasText:'TEST2026'}).getByText('Модерация').waitFor()
@@ -1238,6 +1256,9 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await page.getByText('Самара, улица Лесная, 5',{exact:true}).waitFor()
   assert.deepEqual(await page.locator('.market-card-preview').locator(copySelector).allTextContents(),marketCopy)
   assert.equal(events.filter(e=>e.target==='mvp_campaign_submitted').length,1)
+  assert.deepEqual(partnerGoals().slice(beforeSubmit.length).filter(goal=>goal.startsWith('mvp_submit') || goal==='mvp_campaign_submitted'),
+    ['mvp_submit_attempt','mvp_submit_error','mvp_submit_attempt','mvp_campaign_submitted'])
+  assert.equal(events.find(e=>e.target==='mvp_campaign_submitted').params.stage,'moderation')
   await page.getByRole('link',{name:'Создать постер A4'}).click()
   assert.equal(await page.getByLabel('Подзаголовок',{exact:true}).inputValue(),'По промокоду TEST2026')
   await page.getByRole('button',{name:'Убрать фото',exact:true}).click()
@@ -1745,12 +1766,16 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await staff.getByText('Ожидает оплаты',{exact:true}).waitFor()
   await page.goto(receiptUrl)
   await page.getByText(/Предложение прошло проверку\. Для публикации нужна оплата/).waitFor()
-  const invoice=await page.getByRole('link',{name:'Запросить счёт'}).getAttribute('href')
+  const invoiceLink=page.getByRole('link',{name:'Запросить счёт'})
+  const invoice=await invoiceLink.getAttribute('href')
+  await invoiceLink.evaluate(link=>link.addEventListener('click',event=>event.preventDefault(),{once:true}))
+  await invoiceLink.click()
   assert.match(decodeURIComponent(invoice),/^mailto:.*TEST2026/)
   await visitor.reload()
   await imported.first().waitFor()
   assert.equal(await campaignCard.count(),0)
   await visitor.goto('about:blank')
+  assert.equal(db.prepare('select first_live from market_measured_offers where id=?').get(committedId),undefined)
   await staff.getByLabel('Оплата подтверждена').check()
   await reviewSave.click()
   const marketLink = staff.getByRole('link',{name:'Открыть на витрине'})
@@ -1758,6 +1783,11 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const publicPath = await marketLink.getAttribute('href')
   const publicId = new URL(publicPath,base).pathname.split('/').at(-1)
   assert.notEqual(publicId,receiptUrl.split('/').at(-1))
+  const publication = () => db.prepare('select p.public_id, m.first_live, m.last_live from mvp_receipts r join market_publications p on p.submission_id=r.id join market_measured_offers m on m.id=r.id where r.id=? and r.email=?').get(committedId,email)
+  const firstLaunch = publication()
+  assert.equal(firstLaunch.public_id,publicId)
+  assert.ok(firstLaunch.first_live > 0)
+  assert.equal(firstLaunch.last_live,null)
   const landingPage=await browser.newPage({viewport:{width:1180,height:850},reducedMotion:'reduce'})
   const landingRequests=[]
   landingPage.on('request',request=>{if(request.url().includes('/api/market/'))landingRequests.push(request.url())})
@@ -1946,24 +1976,36 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await page.getByRole('button',{name:'Открыть меню',exact:true}).click()
   await page.getByRole('link',{name:'мои кампании'}).click()
   await page.getByRole('row').filter({hasText:'TEST2026'}).getByText('Приостановлена').waitFor()
+  assert.ok(publication().last_live >= firstLaunch.first_live)
   await staff.getByRole('link',{name:'Все кампании'}).click()
-  await staff.getByRole('row').filter({hasText:'На завтрак по выходным'}).getByText('Приостановлена').waitFor()
+  const pausedRow = staff.getByRole('row').filter({hasText:'На завтрак по выходным'})
+  await pausedRow.getByText('Приостановлена').waitFor()
   assert.equal(staffEvents.filter(e=>e.target==='staff_offer_published').length,1)
   assert.equal(staffEvents.filter(e=>e.target==='staff_offer_withdrawn').length,1)
+  // Повторная публикация возвращает ту же карточку, дата первого запуска сохраняется.
+  await staff.goBack()
+  await staff.getByLabel('Оплата подтверждена').check()
+  await reviewSave.click()
+  await marketLink.waitFor()
+  assert.deepEqual(publication(),firstLaunch)
+  assert.equal(await marketLink.getAttribute('href'),publicPath)
   for(const goal of ['market_view','market_search','market_offer_open','market_code_reveal']) assert.ok(marketEvents.some(e=>e.target===goal),goal)
   const goals = events.filter(e=>e.method==='reachGoal').map(e=>e.target)
   assert.equal(goals.filter(g=>g==='mvp_company_confirmed').length,1)
   assert.equal(goals.filter(g=>g==='mvp_company_changed').length,1)
   assert.ok(!events.some(e=>e.target==='mvp_formats_view'))
-  const expected = ['mvp_landing_view','mvp_start_click','mvp_login_view','mvp_code_sent','mvp_email_verified','mvp_company_confirmed','mvp_promo_view','mvp_submit_attempt','mvp_submit_error','mvp_campaign_submitted','mvp_receipt_view']
+  const expected = ['mvp_landing_view','mvp_start_click','mvp_login_view','mvp_code_sent','mvp_email_verified','mvp_promo_view','mvp_requisites_view','mvp_company_confirmed','mvp_contract_ready','mvp_submit_attempt','mvp_submit_error','mvp_submit_attempt','mvp_campaign_submitted','mvp_receipt_view']
   let index = -1
   for(const goal of expected) { const next = goals.indexOf(goal,index+1); assert.ok(next>index,goal); index=next }
-  assert.equal(goals.filter(g=>g==='mvp_campaign_submitted').length,3)
+  assert.deepEqual(events.filter(e=>e.target==='mvp_campaign_submitted').map(e=>[e.params.stage,e.params.reused]),
+    [['moderation',false],['contract',false],['moderation',true]])
+  assert.deepEqual(events.filter(e=>e.target==='mvp_signed_copy_result').map(e=>e.params.result),['success'])
+  for(const name of ['mvp_invoice_click','mvp_contract_action','mvp_requisites_method','mvp_create_click'])assert.ok(goals.includes(name),name)
   assert.deepEqual(events.filter(e=>e.target==='mvp_audience_mode').map(e=>e.params.method),['manual','automatic','manual','automatic','manual'])
   assert.ok(events.some(e=>e.target==='mvp_upload_result' && e.params.result==='error'))
   assert.ok(events.some(e=>e.target==='mvp_upload_result' && e.params.result==='success'))
   const logged = JSON.stringify([...events,...marketEvents,...staffEvents])
-  for(const privateValue of [email,employee,publicId,'TESTerid26',inn,company,'TEST2026','ONLINE22','REPEAT22','coffee-ivory.png','Самара','1999',receiptUrl.split('/').at(-1)]) assert.ok(!logged.includes(privateValue),privateValue)
+  for(const privateValue of [email,employee,publicId,'TESTerid26',inn,company,'signed-online.pdf','TEST2026','ONLINE22','REPEAT22','coffee-ivory.png','Самара','1999',receiptUrl.split('/').at(-1)]) assert.ok(!logged.includes(privateValue),privateValue)
   // Exercise the configured production transport on a test origin, without contacting Yandex.
   const metrics = await browser.newPage()
   const origin = 'https://analytics.example.test'
@@ -1978,7 +2020,9 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await metrics.goto(origin+'/?utm_source=fixture&offer=private-id&email=private-mail')
   const calls = await metrics.evaluate(async()=>{
     const {analytics}=await import('/src/analytics.ts')
+    history.replaceState(null,'','/app/campaigns'+location.search)
     analytics.event('mvp_ai_assistants_click',{placement:'partner_cabinet_sidebar'})
+    history.replaceState(null,'','/market/'+location.search)
     analytics.view('/market/')
     analytics.event('market_offer_open')
     return window.received
@@ -1986,6 +2030,8 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   assert.equal(calls[0][1],'init')
   assert.equal(calls[0][2].webvisor,false)
   assert.deepEqual(calls[1],[123456789,'reachGoal','mvp_ai_assistants_click',{product:'campaign_mvp',schema:1,placement:'partner_cabinet_sidebar'}])
+  assert.deepEqual(calls.filter(c=>c[1]==='init').map(c=>[c[0],c[2].webvisor]),[[123456789,false],[123456789,true]])
+  assert.equal(calls.find(c=>c[1]==='hit')[0],123456789)
   assert.equal(calls.find(c=>c[1]==='hit')[2],origin+'/market/?utm_source=fixture')
   assert.ok(calls.some(c=>c[1]==='reachGoal' && c[2]==='market_offer_open' && c[3].product==='market'))
   assert.ok(!JSON.stringify(calls).includes('private-'))

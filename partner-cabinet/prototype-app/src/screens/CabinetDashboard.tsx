@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { analytics } from '../analytics'
 import { Select } from '../ui'
 import { useQuery } from '@tanstack/react-query'
 import { marketOfferPath } from '../../shared/market'
@@ -18,7 +19,7 @@ const columns={date:'Дата',channel:'Место покупки',contact:'Ко
 type Column = keyof typeof columns
 
 function PartnerRowAction({row}:{row:DashboardRow}) {
-  if(row.status==='published' && row.publicId)return <Link to={marketOfferPath(row.publicId)}>Открыть на витрине</Link>
+  if(row.status==='published' && row.publicId)return <Link to={marketOfferPath(row.publicId)} onClick={()=> { analytics.event('mvp_public_offer_click',{source:'cabinet'}); }}>Открыть на витрине</Link>
   const path=campaignRowPath(row,false)
   if(row.progress==='awaiting_payment')return <Link to={path}>Как оплатить</Link>
   if(row.progress==='signature')return <Link to={path+'?section=contract'}>Подписать договор</Link>
@@ -87,9 +88,9 @@ export function CabinetDashboard({showTable=true,rowAction,openClient}:{
   return <>
     {!staff && <><div className="crm-page-heading"><div><h1>рекламные кампании</h1><p>Предложения ваших организаций и их публикация на витрине.</p></div>
       <div className="crm-heading-actions">
-      {!firstCampaign && <Link className="bl-btn bl-btn--primary crm-primary" to="/app/campaigns/new"><Plus size={17}/>новая кампания</Link>}</div></div>
+      {!firstCampaign && <Link className="bl-btn bl-btn--primary crm-primary" to="/app/campaigns/new" onClick={()=> { analytics.event('mvp_create_click',{source:'cabinet'}); }}><Plus size={17}/>новая кампания</Link>}</div></div>
       {!filtered && <PartnerDrafts {...drafts}/>}
-      {firstCampaign && <section className="crm-card crm-empty"><h2>Создайте первую кампанию</h2><p>Опишите акцию или вставьте ссылку на сайт. Вернуться к черновику можно в любой момент.</p><Link className="bl-btn bl-btn--primary" to="/app/campaigns/new">Создать кампанию</Link></section>}
+      {firstCampaign && <section className="crm-card crm-empty"><h2>Создайте первую кампанию</h2><p>Опишите акцию или вставьте ссылку на сайт. Вернуться к черновику можно в любой момент.</p><Link className="bl-btn bl-btn--primary" to="/app/campaigns/new" onClick={()=> { analytics.event('mvp_create_click',{source:'cabinet'}); }}>Создать кампанию</Link></section>}
       {submittedId !== undefined && submitted.data&&<section className="crm-card" role="status"><h2>{submitted.data.promo.code}</h2>
         <p>Текущий этап · {progressLabel(campaignProgress(submitted.data))}</p>
         <Link to={home+'/'+submittedId}>Открыть кампанию</Link></section>}</>}

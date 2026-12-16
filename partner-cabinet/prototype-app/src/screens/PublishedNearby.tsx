@@ -1,3 +1,4 @@
+import { analytics } from '../analytics'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ArrowUpRight, ChevronDown, LayoutGrid, LocateFixed, MapPin, Ticket, type LucideIcon } from 'lucide-react'
@@ -107,7 +108,10 @@ export function PublishedNearby({ open, city, category, categories, position, on
   const wasOpen = useRef(open)
   const {status: geoStatus, locate, clear} = useMarketLocation(point => {
     onPosition(point)
-    if (point) onCity('')
+    if (point) {
+      onCity('')
+      analytics.event('market_filter', { surface: 'nearby', filter: 'location' })
+    }
   })
   const [collapsed, setCollapsed] = useState(false)
   const grab = useRef<{pointerId: number; y: number} | null>(null)
@@ -125,9 +129,9 @@ export function PublishedNearby({ open, city, category, categories, position, on
     wasOpen.current = open
   }, [open, restored])
   const retryGeo = ['denied', 'unavailable', 'error'].includes(geoStatus)
-  const locationActions = <div className="published-nearby__location">
+  const locationActions = <div className="published-nearby__location ym-hide-content">
     <label className="published-nearby__city">
-      <select aria-label="Город" value={position ? 'device-location' : city} onChange={event => { clear(); onCity(event.target.value) }}>
+      <select aria-label="Город" value={position ? 'device-location' : city} onChange={event => { clear(); onCity(event.target.value); analytics.event('market_filter', { surface: 'nearby', filter: 'city' }) }}>
         {position && <option value="device-location" hidden disabled>Выбрать город</option>}
         <option value="">Все города</option>
         {city && !cities.includes(city) && <option>{city}</option>}
@@ -144,7 +148,7 @@ export function PublishedNearby({ open, city, category, categories, position, on
     </p>
   </div>
   const hasMap = points.length > 0 || Boolean(position && visible.length)
-  const map = (interactive: boolean) => hasMap && <div className="published-nearby__map-wrap" onClick={interactive ? undefined : event => {
+  const map = (interactive: boolean) => hasMap && <div className="published-nearby__map-wrap ym-hide-content" onClick={interactive ? undefined : event => {
     if (event.target instanceof Element && !event.target.closest('a,button')) onOpen()
   }}>
     <YandexOfferMap points={points} label="Точки приёма клиентов" interactive={interactive}

@@ -1,5 +1,6 @@
 import { Accordion, Button } from '@carnica/ui-kit'
-import { Link, useHref } from 'react-router'
+import { Link } from 'react-router'
+import { analytics } from '../analytics'
 import { platformName } from '../../shared/brand'
 import { placementPromo } from '../../shared/partner-campaign-draft'
 import barberWide from '../assets/cta-barber-tiles-2172.webp'
@@ -34,15 +35,14 @@ const questions = [
     question: 'Как узнать, заинтересовала ли акция клиентов?',
     answer: 'Откройте «Статистику» в кабинете и выберите период. Для каждой кампании вы увидите число показов на витрине, открытий карточки и просмотров промокода.',
   },
-]
+] as const
 
 export default function CarnicaJourney({ promoActive }: { promoActive: boolean }) {
-  const startCampaign = useHref('/app/?start=campaign')
   const priceTerms = promoActive
     ? `Мы разместим вашу акцию в приложении билайна и на площадках партнёров. Цена действует по ${placementPromo.lastDayLabel} включительно.`
     : `Акция завершилась. По ${placementPromo.lastDayLabel} включительно в эту цену входило размещение в приложении билайна и на площадках партнёров.`
   const priceQuestion = {
-    id: 'price',
+    id: 'price' as const,
     question: `Что входит в размещение за ${placementPromo.price.replaceAll(' ', '\u00a0')}?`,
     answer: `${priceTerms} Если вы представляете крупный бренд и вам нужен особый формат кампании, обсудите спецпроект — его стоимость рассчитаем индивидуально.`,
   }
@@ -55,6 +55,9 @@ export default function CarnicaJourney({ promoActive }: { promoActive: boolean }
           {[priceQuestion, ...questions].map(({ id, question, answer }) => (
             <Accordion
               key={id}
+              onToggle={event => {
+                if (event.currentTarget.open) analytics.event('mvp_faq_open', { question: id })
+              }}
               id={`carnica-faq-${id}`}
               label={question}
               labelTagName="span"
@@ -79,7 +82,7 @@ export default function CarnicaJourney({ promoActive }: { promoActive: boolean }
         <div className="carnica-journey__invitation">
           <h2 id="carnica-start-title">Пригласите тех, кто рядом</h2>
           <p>Стрижка со скидкой, кофе в подарок или букет к празднику — с какой акции начнёте вы?</p>
-          <Button tagName="a" href={startCampaign} view="primary" size="l" className="cv6-launch-button" data-campaign-start="final">Запустить рекламу</Button>
+          <Button tagName={Link} to="/app/?start=campaign" view="primary" size="l" className="cv6-launch-button" data-campaign-start="final">Запустить рекламу</Button>
           <small>Доступно для&nbsp;ИП и&nbsp;юрлиц</small>
         </div>
       </section>

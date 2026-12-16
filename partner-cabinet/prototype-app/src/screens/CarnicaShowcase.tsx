@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@carnica/ui-kit'
+import { analytics } from '../analytics'
 import daylight from '../assets/iris-daylight.mp4'
 import IrisPlacementScene from './IrisPlacementScene'
 import './carnica-showcase.css'
@@ -59,6 +60,7 @@ export default function CarnicaShowcase() {
   }, [running])
 
   function select(index: number) {
+    if (index !== channel) analytics.event('mvp_placement_select', { placement: (['app', 'web', 'partners'] as const)[index] })
     setStep(index * 2)
   }
 
@@ -86,7 +88,10 @@ export default function CarnicaShowcase() {
       {!reduced && <video ref={ambient} src={daylight} muted playsInline loop preload="none" aria-hidden="true" />}
       <IrisPlacementScene channel={channel} detail={!reduced && step % 2 === 1} />
       {!reduced && <button className="carnica-showcase__film-toggle" type="button"
-        onClick={() => { setPaused(value => !value); }}>
+        onClick={() => {
+          analytics.event('mvp_video_toggle', { action: paused ? 'play' : 'pause' })
+          setPaused(value => !value)
+        }}>
         <span>{paused ? 'Воспроизвести видео' : 'Приостановить видео'}</span>
       </button>}
     </figure>

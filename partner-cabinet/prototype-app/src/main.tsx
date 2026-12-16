@@ -1,10 +1,10 @@
-import { Component, StrictMode, Suspense, lazy, useEffect, type ReactNode } from 'react'
+import { Component, StrictMode, Suspense, lazy, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router'
+import { BrowserRouter, Link, Navigate, NavigationType, Route, Routes, useLocation, useNavigationType } from 'react-router'
 import { MotionConfig } from 'motion/react'
 import { migratePrototypeUrl } from './legacy-routes'
 import { platformName } from '../shared/brand'
-import { analytics, pages, type AnalyticsPage } from './analytics'
+import { analytics, syncCounterScope, pages, type AnalyticsPage } from './analytics'
 import { QueryClientProvider } from '@tanstack/react-query'
 import '../../design-system/tokens.css'
 import '../../design-system/components.css'
@@ -77,14 +77,28 @@ function LegacyFormats() {
 
 // Новый экран открывается сверху, а заголовок вкладки называет экран
 function OnRoute() {
-  const { pathname, search } = useLocation()
+  const location = useLocation()
+  const { pathname, search } = location
+  const fromLanding = (location.state as { fromLanding?: boolean } | null)?.fromLanding
+  const navigation = useNavigationType()
+  const market = /^\/market(?:\/offer\/[^/]+)?\/?$/i.test(pathname)
+  // Остановить запись публичной страницы до показа формы входа или кабинета.
+  useLayoutEffect(() => { syncCounterScope(window.location) }, [pathname, search])
   useEffect(() => {
+    if (market) {
+      const detail = pathname.toLowerCase().startsWith('/market/offer/') || !!new URLSearchParams(search).get('offer')
+      const entered = analytics.view(detail ? '/market/offer' : '/market/', { surface: detail ? 'offer' : 'catalog' })
+      if (entered && navigation === NavigationType.Push && fromLanding) {
+        analytics.event('market_link_click', { surface: 'landing' })
+      }
+      return
+    }
     if (pathname === '/app' || pathname.startsWith('/app/')) return // Guarded screens track only after authorization.
     if (pathname.startsWith('/v4/create')) return
-    const page = pathname === '/market' || pathname.startsWith('/market/offer/') ? '/market/' : pathname
+    const page = pathname === '/v6/' ? '/v6' : pathname
     const tracked = Object.hasOwn(pages, page) && (pathname !== '/login' || new URLSearchParams(search).get('from') === 'v4')
     analytics.view(tracked ? page as AnalyticsPage : null)
-  }, [pathname, search])
+  }, [pathname, search, market, navigation, fromLanding])
   useEffect(() => {
     if (!/^\/market(?:\/|$)/.test(pathname)) scrollTo(0, 0)
     if (pathname === '/near-v2') { document.title = 'Лучшее рядом · версия 2 · билайн'; return }

@@ -130,10 +130,13 @@ function Answer({turn,open,category,radius,onChoose}:{turn:Turn;open:boolean;cat
     if (next) { nextFocus.current=null;next.focus() }
   },[visible,items.length])
   async function loadMore() {
-    if (visible>=items.length && result.hasNextPage && (await result.fetchNextPage()).isFetchNextPageError) return
+    if (visible>=items.length) {
+      const next = await result.fetchNextPage()
+      if (next.isFetchNextPageError || !next.data?.pages.at(-1)?.items.length) return
+    }
     nextFocus.current=visible
     setVisible(visible+3)
-    analytics.event('market_more')
+    analytics.event('market_more', { surface: 'search' })
   }
   return <section className="market-assistant-turn">
     <p className="market-assistant-message is-query">{turn.text}</p>
@@ -171,7 +174,7 @@ function PersonalAnswer({turn,open,offers,loading,error,onRetry,onChoose}:{turn:
         <p className="market-assistant-message" role="status">{reply}</p>
         {!!matches.length && <ul className="market-assistant-matches" ref={list}>{matches.slice(0,limit).map(o=>
           <Match key={o.id} offer={o} visible={open} onChoose={onChoose}/>)}</ul>}
-        {limit<matches.length && <button className="market-assistant-more" onClick={()=>{focusIndex.current=limit;setLimit(limit+3)}}>Показать ещё</button>}
+        {limit<matches.length && <button className="market-assistant-more" onClick={()=>{focusIndex.current=limit;setLimit(limit+3);analytics.event('market_more', { surface: 'personal' })}}>Показать ещё</button>}
       </>}
   </section>
 }
@@ -279,7 +282,7 @@ function Conversation({open,category,radius,offers,onClose,brands,interests,star
         {suggestions.map(q=><button type="button" key={q} onClick={()=> { submit(q); }}>{q}</button>)}
       </div>
       <form className="market-assistant-form ym-disable-keys" role="search" aria-label="Поиск через beeGPT" onSubmit={e=>{e.preventDefault();submit(input)}}>
-        <input ref={composer} type="search" aria-label="Поиск предложений" placeholder="спросите про выгоду" autoComplete="off"
+        <input ref={composer} className="ym-disable-keys" type="search" aria-label="Поиск предложений" placeholder="спросите про выгоду" autoComplete="off"
           maxLength={500} enterKeyHint="search" value={input} onChange={e=> { setInput(e.target.value); }}/>
         <button type="submit" className="market-assistant-send" aria-label="Найти предложения" disabled={!input.trim()}><ArrowUp size={19} aria-hidden="true"/></button>
       </form>

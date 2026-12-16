@@ -40,7 +40,7 @@ export function markManual(source:ImportedSource|undefined,key:keyof Promo) {
   return {...source,website:source?.website??'',values:source?.values??{},manual:[...manual]}
 }
 export const maxOfferSourceLength = maxOfferTermsLength
-export type PartnerDraft = {sourceText?:string; contractInput?:ContractInput; imported?:ImportedSource; creativeSource?:string; promo:Promo; step:number; adReviewed:boolean; audienceReviewed:boolean; sourceReady:boolean}
+export type PartnerDraft = {orderSite?:string; sourceText?:string; contractInput?:ContractInput; imported?:ImportedSource; creativeSource?:string; promo:Promo; step:number; adReviewed:boolean; audienceReviewed:boolean; sourceReady:boolean}
 export type SavedPartnerDraft = {data:PartnerDraft; version:number; updatedAt:number}
 export type DraftSummary = {id:string; code:string; title:string; step:number; updatedAt:number}
 
@@ -53,6 +53,7 @@ export function validPartnerDraft(data:unknown):data is PartnerDraft {
   if(!isRecord(data))return false
   if (typeof data.step!=='number' || ![1,2,3].includes(data.step) ||
       [data.adReviewed,data.audienceReviewed,data.sourceReady].some(flag=>typeof flag!=='boolean')) return false
+  if (data.orderSite !== undefined && (typeof data.orderSite !== 'string' || data.orderSite.length>250)) return false
   if (data.sourceText !== undefined && (typeof data.sourceText !== 'string' || data.sourceText.length > maxOfferSourceLength)) return false
   const contract=data.contractInput
   if(data.creativeSource!==undefined && (typeof data.creativeSource!=='string' || data.creativeSource.length>maxCreativeDescription))return false

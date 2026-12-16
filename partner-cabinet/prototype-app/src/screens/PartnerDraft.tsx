@@ -150,12 +150,12 @@ export function usePartnerDrafts(enabled=true) {
   return {drafts,rows}
 }
 
-export function PartnerDrafts({drafts,rows}:ReturnType<typeof usePartnerDrafts>) {
+export function PartnerDrafts({drafts,rows,highlight=false}:ReturnType<typeof usePartnerDrafts> & {highlight?:boolean}) {
   if(!rows.length && drafts.isPending)return <p role="status">Загружаем черновики…</p>
   const error=drafts.isError && <p role="alert">Не удалось загрузить черновики с сервера. <button className="bl-btn" onClick={()=>void drafts.refetch()}>Повторить</button></p>
   if(!rows.length)return error
   return <section className="crm-card partner-drafts"><h2>черновики</h2>{error}{rows.map(d=><article key={d.id}>
     <div><strong>{d.title||d.code||'Промокод на покупку'}</strong><p>{d.code && d.title ? d.code+' · ':''}{setupSteps[d.step-1]} · {!d.updatedAt?'изменения только в этой вкладке':new Date(d.updatedAt).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</p></div>
-    <Link className="bl-btn" to={draftUrl(d.id)} aria-label={'Продолжить черновик '+(d.code||d.title)}>Продолжить</Link>
+    <Link className={highlight?'bl-btn bl-btn--primary':'bl-btn'} to={draftUrl(d.id)} aria-label={'Продолжить черновик '+(d.code||d.title)}>Продолжить</Link>
   </article>)}</section>
 }

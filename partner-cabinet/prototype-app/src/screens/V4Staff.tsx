@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, type SubmitEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type SubmitEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CheckCircle2, Download, FileText, LogOut, Plus } from 'lucide-react'
+import { Building2, CircleCheck, ChevronDown, Image as ImageIcon, ListChecks, Pencil, X, ArrowLeft, CheckCircle2, Download, FileText, LogOut, Plus } from 'lucide-react'
 import { Link, Navigate, useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router'
 import { offerTheme, normalizeBusinessWebsite } from '../../shared/campaign-business.ts'
 import { audienceGroups } from '../../shared/campaign-draft.ts'
@@ -9,7 +9,10 @@ import { offerLayouts } from '../../shared/campaign-offer.ts'
 import type { V4StaffMember, V4Submission } from '../../shared/v4-staff.ts'
 import { analytics } from '../analytics'
 import { campaignProgress } from '../../shared/cabinet-dashboard'
-import { marketOfferPath, type Review } from '../../shared/market'
+import { StaffReview } from './StaffReview'
+import { staffReadiness, staffOrigin } from './staff-flow'
+import { NextStaffTask, StaffTasks } from './StaffTasks'
+import './staff-flow.css'
 import { mvpRequest, useMvpSession, sessionKey } from './MvpSession'
 import { queryClient } from '../api'
 import { AccountCabinet, CampaignStatus } from './AccountCabinet'
@@ -17,9 +20,12 @@ import { partnerDemo } from './mvp-demo'
 import { ContractDocument } from './CampaignContract'
 import type { ContractRecord } from '../../shared/campaign-contract'
 import { CampaignBoard } from './CampaignBoard'
-import { StaffOffers } from './StaffOffers'
+import { StaffOffers, clearStaffDrafts } from './StaffOffers'
+import { StaffLeaveMessage } from './staff-guard'
+import { Select } from '../ui'
 import { CampaignCreative } from './CampaignCreative'
 import { MarketCardPreview } from './BenefitCard'
+import type { CatalogFields } from '../../shared/market-catalog'
 import { campaignMarketCard } from '../../shared/campaign-market'
 
 import { base as staffBase, StaffError, staffRequest } from './staff-request'
@@ -74,102 +80,136 @@ function SubmissionDetails({ email, id, onExpired }: { email: string; id: string
   const result = useQuery({
     queryKey: [queryKey, email, 'submission', id],
     queryFn: ({ signal }) => staffRequest<V4Submission>(path, { signal }),
-    refetchInterval: query => query.state.data?.status==='contract' ? 15_000 : false,
+    refetchInterval: query => query.state.data?.status==='contract' && !query.state.data.contract?.signedAt ? 15_000 : false,
+    refetchOnWindowFocus:false,
     retry: false, gcTime: 0,
   })
   const expired = result.error instanceof StaffError && result.error.status === 401
   useEffect(() => { if (expired) onExpired() }, [expired, onExpired])
   const submission = result.data
   useEffect(() => { if (submission && !result.error) analytics.view('/app/staff/detail') }, [submission, result.error])
+  const origin=staffOrigin(state)
+  const [notice,setNotice]=useState('')
+  const [contacts,setContacts]=useState(false)
+  const {expired:outdated,contractReady}=submission?staffReadiness(submission):{expired:false,contractReady:false}
+  const contractFirst=!!submission?.contract && !contractReady && !outdated && submission.status!=='archived'
+  const contract= submission?.contract && <StaffContractPanel record={submission.contract} onChange={()=>{
+    setNotice('Получение подписанного договора подтверждено. Теперь проверьте предложение.')
+    void result.refetch()
+    window.scrollTo(0,0)
+  }}/>
+  // Переход внутри карточки не должен заменять состояние исходной очереди в истории.
+  function showSection(id:string) {
+    if(id==='staff-information')setContacts(true)
+    requestAnimationFrame(()=>{
+      const target=document.getElementById(id)
+      if(!target)return
+      target.scrollIntoView({block:'start'})
+      const focus=target.querySelector('summary')??target
+      if(focus===target)target.tabIndex=-1
+      focus.focus({preventScroll:true})
+    })
+  }
+  const back=fromCatalog?'Реестр витрины':origin?.tasks?'К задачам':origin?.report?'К аналитике':origin&&(origin.search||origin.params.has('status')||origin.params.has('page')||origin.params.has('sort'))?'К результатам':'Все кампании'
+  useEffect(()=>{window.scrollTo(0,0)},[editing,id])
   return <>
-    <Link className="bl-btn staff-back" to={fromCatalog?catalogPath:home} state={fromCatalog?state:undefined}><ArrowLeft size={18} aria-hidden="true"/>{fromCatalog?'Реестр витрины':'Все кампании'}</Link>
+    <div className="sf-case-nav">
+      <Link className="sf-back" to={fromCatalog?catalogPath:origin?.to??home} state={fromCatalog?state:origin?.state}><ArrowLeft size={17} aria-hidden="true"/>{back}</Link>
+      {!editing && <NextStaffTask email={email} id={id}/>}
+    </div>
     {result.isPending && <p role="status" className="bl-secondary">Открываем кампанию…</p>}
     {result.error && !expired && <Retry error={result.error} retry={() => void result.refetch()}/>}
     {submission && !result.error && <>
-      <div className="staff-case-title">
+      <div className="staff-case-title sf-title">
         <h1 className="bl-display-l">{submission.business.name}</h1>
         <div className="staff-case-status" role="status"><CampaignStatus staff status={submission.status} progress={campaignProgress({
           status:submission.status, contract:submission.contract, approved:submission.review.reviewed && !!submission.review.erid, paid:submission.review.paid,
         })}/></div>
-        <p className="bl-secondary">Кампания получена <time dateTime={new Date(submission.submittedAt).toISOString()}>{dateTime.format(submission.submittedAt)}</time> МСК</p>
+        <p>{submission.offer.title}{submission.offer.promo && <span className="sf-code">{submission.offer.promo}</span>}</p>
+        <small>{submission.business.inn && 'ИНН '+submission.business.inn+' · '}Кампания получена <time dateTime={new Date(submission.submittedAt).toISOString()}>{dateTime.format(submission.submittedAt)}</time> МСК</small>
       </div>
-      <nav className="bl-row staff-case-links" aria-label="Разделы кампании">
-        <a className="bl-btn bl-btn--s" href="#staff-publication">Публикация</a>
-        {submission.contract&&<a className="bl-btn bl-btn--s" href="#staff-contract">Договор</a>}
-        <a className="bl-btn bl-btn--s" href="#staff-materials">Материалы кампании</a>
-      </nav>
-      <ReviewForm key={id + ':' + String(submission.review.version)} review={submission.review} path={path}
-        refresh={() => result.refetch()} onExpired={onExpired}/>
-      <Link className="bl-btn staff-back" state={state} to={editing?'?':'?edit=1'}>{editing?'Закрыть редактор витрины':'Редактировать на витрине'}</Link>
-      {editing && <StaffOffers embedded offerKey={id} email={email} request={staffRequest} onExpired={onExpired}/>}
-      {submission.contract&&<StaffContractPanel record={submission.contract} onChange={()=>void result.refetch()}/>}
-      <SubmissionCard value={submission} assetBase={staffBase + path}/>
+      {notice && <div role="status" className="sf-success"><CircleCheck size={18}/>{notice}<button className="crm-icon" aria-label="Скрыть сообщение" onClick={()=> { setNotice(''); }}><X size={16}/></button></div>}
+      {editing ? <>
+        <Link className="sf-link" to="?" state={state}><ArrowLeft size={16}/>Закрыть редактор витрины</Link>
+        <div className="sf-work sf-edit">
+          <StaffOffers embedded offerKey={id} email={email} request={staffRequest} onExpired={onExpired}
+            preview={submission.mvp?fields=><SubmissionCard value={submission} assetBase={staffBase+path} draft={fields}/>:undefined}/>
+        </div>
+      </> : <>
+        <nav className="staff-case-links sf-nav" aria-label="Разделы кампании">
+          <div className="sf-sections">
+            {contractFirst&&<button onClick={()=> { showSection('staff-contract'); }}><FileText/>Договор</button>}
+            <button onClick={()=> { showSection('staff-materials'); }}><ImageIcon/>Материалы кампании</button>
+            {!contractFirst&&<button onClick={()=> { showSection('staff-publication'); }}><ListChecks/>Публикация</button>}
+            {!contractFirst&&submission.contract&&<button onClick={()=> { showSection('staff-contract'); }}><FileText/>Договор</button>}
+            <button onClick={()=> { showSection('staff-information'); }}><Building2/>Организация и аудитория</button>
+          </div>
+          <div className="sf-section-select">
+            <Select aria-label="Перейти к разделу" value="" onChange={event=> { showSection(event.target.value); }}>
+              <option value="" disabled>Разделы</option>
+              {contractFirst&&<option value="staff-contract">Договор</option>}
+              <option value="staff-materials">Материалы кампании</option>
+              {!contractFirst&&<option value="staff-publication">Публикация</option>}
+              {!contractFirst&&submission.contract&&<option value="staff-contract">Договор</option>}
+              <option value="staff-information">Организация и аудитория</option>
+            </Select>
+          </div>
+          {!outdated&&<Link state={state} to="?edit=1"><Pencil/><span>Редактировать<span className="sf-desktop"> на витрине</span></span></Link>}
+        </nav>
+        <div className={'sf-work'+(contractFirst?' sf-signature':['published','stopped','archived'].includes(submission.status)?' sf-controls-first':'')}>
+          {contractFirst && contract}
+          <SubmissionCard value={submission} assetBase={staffBase + path}/>
+          {!contractFirst && <StaffReview key={id + ':' + String(submission.review.version)} value={submission} path={path}
+            refresh={()=>result.refetch()} onExpired={onExpired} onSaved={message=>{setNotice(message);window.scrollTo(0,0)}}/>}
+        </div>
+        {!contractFirst && contract}
+        <details className="sf-details crm-card" id="staff-information" open={contacts} onToggle={event=> { setContacts(event.currentTarget.open); }}>
+          <summary><Building2 size={20}/>Организация и аудитория<ChevronDown size={18}/></summary>
+          {contacts && <StaffInformation value={submission}/>}
+        </details>
+      </>}
     </>}
   </>
 }
 
-function ReviewForm({review,path,refresh,onExpired}:{review:Review;path:string;refresh:()=>Promise<unknown>;onExpired:()=>void}) {
-  const [reviewed,setReviewed] = useState(review.reviewed), [paid,setPaid] = useState(review.paid)
-  const [erid,setErid] = useState(review.erid), [busy,setBusy] = useState(false), [error,setError] = useState('')
-  const [conflict,setConflict] = useState(false)
-  const validErid = /^[A-Za-z0-9]{1,100}$/.test(erid.trim())
-  const invalidErid = !!erid.trim() && !validErid
-  const changed = reviewed !== review.reviewed || paid !== review.paid || erid.trim() !== review.erid
-  const completed = Number(reviewed) + Number(paid) + Number(validErid)
-  const originalReady = review.reviewed && review.paid && !!review.erid
-  const publishing = !originalReady && completed===3
-  const withdrawing = review.status==='published' && completed<3
-  const buttonLabel = withdrawing?'Приостановить показ':publishing?'Опубликовать на витрине':'Сохранить проверку'
-  async function save(event: SubmitEvent) {
-    event.preventDefault()
-    if (busy || !changed || invalidErid || conflict) return
-    setBusy(true); setError('')
-    try {
-      const result = await staffRequest<{review:Review;changed:boolean}>(path+'/review',{body:{reviewed,paid,erid:erid.trim(),version:review.version}})
-      if (result.changed) {
-        void queryClient.invalidateQueries({queryKey:[queryKey],predicate:q=>['submissions','dashboard','offers','offer','board'].includes(String(q.queryKey[2]))})
-        analytics.event('staff_review_saved')
-        if (result.review.status === 'published' && review.status !== 'published') analytics.event('staff_offer_published')
-        if (review.status === 'published' && result.review.status !== 'published') analytics.event('staff_offer_withdrawn')
-      }
-      await refresh()
-    } catch (e) {
-      if (e instanceof StaffError && e.status === 401) onExpired()
-      else { setError(errorText(e)); setConflict(e instanceof StaffError && e.status === 409) }
-    } finally { setBusy(false) }
-  }
-  return <section className="bl-section pad staff-panel staff-review" id="staff-publication">
-    <div className="staff-panel-head"><h2 className="bl-h3">Публикация на витрине</h2></div>
-    <form className="bl-stack staff-form" onSubmit={event=>void save(event)} aria-busy={busy}>
-      <fieldset className="staff-offer-fields" disabled={busy}>
-        <legend className="staff-review-legend">Условия публикации <span>{completed} из 3</span></legend>
-        <label className="staff-check"><input type="checkbox" checked={reviewed} onChange={e=> { setReviewed(e.target.checked); }}/>
-          <span>Предложение проверено<small>Сверьте текст, условия и материалы кампании.</small></span></label>
-        <label className="bl-field">Идентификатор рекламы (erid)
-          <input className="bl-input" value={erid} maxLength={100} spellCheck={false} autoCapitalize="none" autoComplete="off"
-            aria-invalid={invalidErid} aria-describedby="staff-erid-hint" onChange={e=> { setErid(e.target.value); }}/>
-          <small id="staff-erid-hint" className="staff-field-hint">{invalidErid?'Используйте только латинские буквы и цифры.':'Скопируйте идентификатор рекламы из ОРД.'}</small>
-        </label>
-        <label className="staff-check"><input type="checkbox" checked={paid} onChange={e=> { setPaid(e.target.checked); }}/>
-          <span>Оплата подтверждена<small>Поставьте отметку после поступления оплаты.</small></span></label>
-      </fieldset>
-      <p className="bl-caption">{withdrawing?'После сохранения предложение исчезнет с витрины.':publishing?'После сохранения предложение появится на витрине при действующем сроке и оформленном договоре.':'Для публикации нужны проверка предложения, erid и подтверждение оплаты.'}</p>
-      {error && <div className="bl-notice bl-notice--error staff-retry" role="alert">{error}{(conflict||partnerDemo)&&<button type="button" className="bl-btn bl-btn--s" onClick={()=>void refresh()}>Обновить кампанию</button>}</div>}
-      <div className="bl-row staff-form-actions"><button className="bl-btn bl-btn--primary" disabled={busy || !changed || invalidErid || conflict}>{busy?'Сохраняем…':buttonLabel}</button>
-        {review.publicId && <Link className="bl-btn" to={marketOfferPath(review.publicId)}>Открыть на витрине</Link>}</div>
-    </form></section>
-}
-
-function SubmissionCard({ value, assetBase }: { value: V4Submission; assetBase: string }) {
-  const { business, email, offer, offerImage, logoImage } = value
+function SubmissionCard({ value, assetBase, draft }: { value: V4Submission; assetBase: string; draft?:CatalogFields }) {
+  const { business, offer, offerImage, logoImage } = value
   const image = partnerDemo ? value.mvp?.photo?.src ?? '' : offerImage !== null ? assetBase + '/offer-image' : ''
   const logo = partnerDemo ? value.mvp?.logo?.src || '' : logoImage !== null ? assetBase + '/logo' : ''
   const theme = offerTheme(business.category)
-  const site = normalizeBusinessWebsite(business.website)
   const illustration = !value.mvp && 'illustration' in theme && typeof theme.illustration==='string' ? import.meta.env.BASE_URL + 'img/near/' + theme.illustration + '.avif' : ''
-  return <>
-    <div className="staff-case" id="staff-materials">
-      <div className="staff-case-column">
+  return (
+      <section className="bl-section pad staff-panel staff-offer" id="staff-materials">
+        <h2 className="bl-h3">{draft?'Предпросмотр на витрине':value.mvp?'На витрине «Лучшее рядом»':'Предложение'}</h2>
+        {value.mvp ? <MarketCardPreview advertiser={value.contract?.company || business.name} offer={{...campaignMarketCard({
+          id:value.id,name:value.contract?.company || business.name,offer,partner:value.mvp,image,logo,erid:value.review.erid,category:business.category,
+          website:business.website,online:value.online,addresses:value.addresses}),...value.marketCopy,...(draft&&{catalog:{brand:draft.brand,benefit:draft.benefit,condition:draft.condition},description:draft.description,group:draft.group})}}/>
+          : <CampaignCreative name={value.contract?.company || business.name} offer={offer} image={image} illustration={illustration} logo={logo} disabled={false}/>}
+        {draft?<p className="sf-preview-text">{draft.description}</p>:<Fields rows={[
+          ...(value.marketCopy?.description && value.marketCopy.description!==value.mvp?.terms ? [['Описание на витрине',value.marketCopy.description] as [string,string]] : []),
+          ...(value.mvp?.check ? [['Средний чек', value.mvp.check + ' ₽'] as [string,string]] : []),
+          ...(value.mvp?.fee ? [['Комиссия', value.mvp.fee + ' %'] as [string,string]] : []),
+          ...(value.mvp?.via ? [['Передача заказов', value.mvp.via] as [string,string]] : []),
+          ...(value.mvp?.terms ? [['Условия акции', value.mvp.terms] as [string,string]] : []),
+          ['Текст', offer.title], ['Скидка', offer.discount && offer.discount + '%'], ['Промокод', offer.promo],
+          ['Действует до', offer.until && offer.until.split('-').reverse().join('.')], ['Акция 1 + 1', offer.gift ? 'Да' : 'Нет'],
+          ...(!value.mvp ? [
+            ['Макет', offer.layout ? offerLayouts[offer.layout] : 'Автоматически'], ['Цвет', offer.background ?? tones[offer.tone]],
+            ['Увеличенный креатив', offer.zoom ? 'Да' : 'Нет'],
+          ] as [string,string][] : []),
+        ]}/>}
+        {!draft && (image || logo) && <div className="staff-attachments bl-row">
+          {image && <a className="bl-btn bl-btn--s" href={partnerDemo ? image : image + '?download=1'} title={offerImage ?? undefined} download={offerImage ?? true}><Download size={16} aria-hidden="true"/>Скачать фото</a>}
+          {logo && <a className="bl-btn bl-btn--s" href={partnerDemo?logo:logo + '?download=1'} title={logoImage ?? undefined} download><Download size={16} aria-hidden="true"/>Скачать логотип</a>}
+        </div>}
+      </section>
+  )
+}
+
+function StaffInformation({value}:{value:V4Submission}) {
+  const {business,email}=value
+  const site=normalizeBusinessWebsite(business.website)
+  return <div className="sf-info-grid">
         <section className="bl-section pad staff-panel">
           <h2 className="bl-h3">Бизнес и контакты</h2>
           <Fields rows={[
@@ -196,32 +236,7 @@ function SubmissionCard({ value, assetBase }: { value: V4Submission; assetBase: 
             ['Пожелания', value.triggers],
           ]}/>
         </section>
-      </div>
-      <section className="bl-section pad staff-panel staff-offer">
-        <h2 className="bl-h3">{value.mvp?'На витрине «Лучшее рядом»':'Оффер'}</h2>
-        {value.mvp ? <MarketCardPreview advertiser={value.contract?.company || business.name} offer={{...campaignMarketCard({
-          id:value.id,name:value.contract?.company || business.name,offer,partner:value.mvp,image,logo,erid:value.review.erid,category:business.category,
-          website:business.website,online:value.online,addresses:value.addresses}),...value.marketCopy}}/>
-          : <CampaignCreative name={value.contract?.company || business.name} offer={offer} image={image} illustration={illustration} logo={logo} disabled={false}/>}
-        <Fields rows={[
-          ...(value.mvp?.check ? [['Средний чек', value.mvp.check + ' ₽'] as [string,string]] : []),
-          ...(value.mvp?.fee ? [['Комиссия', value.mvp.fee + ' %'] as [string,string]] : []),
-          ...(value.mvp?.via ? [['Передача заказов', value.mvp.via] as [string,string]] : []),
-          ...(value.mvp?.terms ? [['Условия акции', value.mvp.terms] as [string,string]] : []),
-          ['Текст', offer.title], ['Скидка', offer.discount && offer.discount + '%'], ['Промокод', offer.promo],
-          ['Действует до', offer.until && offer.until.split('-').reverse().join('.')], ['Акция 1 + 1', offer.gift ? 'Да' : 'Нет'],
-          ...(!value.mvp ? [
-            ['Макет', offer.layout ? offerLayouts[offer.layout] : 'Автоматически'], ['Цвет', offer.background ?? tones[offer.tone]],
-            ['Увеличенный креатив', offer.zoom ? 'Да' : 'Нет'],
-          ] as [string,string][] : []),
-        ]}/>
-        {(image || logo) && <div className="staff-attachments bl-row">
-          {image && <a className="bl-btn bl-btn--s" href={partnerDemo ? image : image + '?download=1'} title={offerImage ?? undefined} download={offerImage ?? true}><Download size={16} aria-hidden="true"/>Скачать фото</a>}
-          {logo && <a className="bl-btn bl-btn--s" href={partnerDemo?logo:logo + '?download=1'} title={logoImage ?? undefined} download><Download size={16} aria-hidden="true"/>Скачать логотип</a>}
-        </div>}
-      </section>
-    </div>
-  </>
+  </div>
 }
 
 function StaffTeam({ adminEmail, onExpired }: { adminEmail: string; onExpired: () => void }) {
@@ -286,19 +301,21 @@ function StaffContractPanel({record,onChange,standalone=false}:{record:ContractR
   const Icon=record.signedAt?CheckCircle2:FileText
   const Heading=standalone?'h1':'h2'
   return <section className="bl-section pad staff-panel staff-contract" id="staff-contract">
-    <div className="staff-panel-head"><Heading className={standalone?'bl-h2':'bl-h3'}>Договор кампании</Heading>
+    <div className="staff-panel-head"><Heading className={standalone?'bl-h2':'bl-h3'}>{standalone?record.company:record.signedAt?'Договор кампании':record.signedCopyName?'Проверьте подпись':'Ожидаем подпись партнёра'}</Heading>
       <span className="crm-status" data-status={record.signedAt?'published':'contract'}><Icon size={15} aria-hidden="true"/>{record.signedAt?'Подписан':record.signedCopyName?'Экземпляр загружен':'Ожидает подписи'}</span></div>
     <ContractDocument staff record={record} onChange={onChange}/>
   </section>
 }
 
 function StaffContract({email,id,onExpired}:{email:string;id:string;onExpired:()=>void}){
+  const state:unknown=useLocation().state
+  const origin=staffOrigin(state)
   const result=useQuery({queryKey:[queryKey,email,'contract',id],queryFn:({signal})=>staffRequest<ContractRecord>('/contracts/'+encodeURIComponent(id),{signal}),retry:false})
   const expired=result.error instanceof StaffError && result.error.status===401
   useEffect(()=>{if(expired)onExpired()},[expired,onExpired])
-  if(result.data?.submissionId)return <Navigate to={home+'/'+encodeURIComponent(result.data.submissionId)} replace/>
+  if(result.data?.submissionId)return <Navigate to={home+'/'+encodeURIComponent(result.data.submissionId)} state={state} replace/>
   return <>
-    <Link className="bl-btn staff-back" to={home}><ArrowLeft size={18} aria-hidden="true"/>Все кампании</Link>
+    <Link className="bl-btn staff-back" to={origin?.to??home} state={origin?.state}><ArrowLeft size={18} aria-hidden="true"/>Все кампании</Link>
     {result.isPending?<p role="status" className="bl-secondary">Открываем договор…</p>:result.error?(!expired&&<Retry error={result.error} retry={()=>void result.refetch()}/>):<StaffContractPanel standalone record={result.data} onChange={()=>void result.refetch()}/>}
   </>
 }
@@ -310,6 +327,7 @@ export default function V4Staff() {
   const routeState:unknown=location.state
   const offersPage=!!useMatch('/app/staff/offers/:offerKey?')
   const session = useMvpSession(), nav = useNavigate()
+  const leaveMessage=useRef('')
   const teamPage = id === 'team'
   const [error, setError] = useState<unknown>(null), [signingOut,setSigningOut] = useState(false)
   useEffect(() => {
@@ -317,6 +335,7 @@ export default function V4Staff() {
     else if (teamPage && session.role === 'admin') analytics.view('/app/staff/team')
   },[teamPage,id,session.role])
   const expired = useCallback(() => {
+    clearStaffDrafts()
     queryClient.removeQueries({queryKey:[queryKey]})
     void queryClient.invalidateQueries({queryKey:sessionKey})
     void nav('/app/',{replace:true})
@@ -328,13 +347,17 @@ export default function V4Staff() {
     finally { setSigningOut(false) }
   }
   const { email, role } = session
-  return <AccountCabinet logout={<button type="button" className="bl-btn bl-btn--s" disabled={signingOut} onClick={() => void logout()}><LogOut size={16} aria-hidden="true"/>выйти</button>}>
+  return <StaffLeaveMessage.Provider value={leaveMessage}>
+    <AccountCabinet confirmLeave={()=>!leaveMessage.current || window.confirm(leaveMessage.current)}
+      logout={<button data-cabinet-logout type="button" className="bl-btn bl-btn--s" disabled={signingOut} onClick={() => void logout()}><LogOut size={16} aria-hidden="true"/>выйти</button>}>
         {error !== null && error !== undefined && <Retry error={error} retry={() => void logout()}/>}
         {contractId ? <StaffContract email={email} id={contractId} onExpired={expired}/> : offersPage && !offerKey ? <Navigate replace to={{pathname:home,search:location.search}} state={routeState}/>
           : offerKey || (!id && params.get('catalog')==='1') ? <StaffOffers offerKey={offerKey} email={email} request={staffRequest} onExpired={expired}/> : teamPage ? role === 'admin'
           ? <StaffTeam adminEmail={email} onExpired={expired}/>
           : <p className="bl-notice" role="status">Управлять доступом могут администраторы. <Link to={home}>К кампаниям</Link></p>
-          : id ? <SubmissionDetails email={email} id={id} onExpired={expired}/>
+          : id ? <SubmissionDetails key={id} email={email} id={id} onExpired={expired}/>
+          : params.get('view')==='tasks' ? <StaffTasks email={email} onExpired={expired}/>
           : <CampaignBoard email={email} onExpired={expired}/>}
-  </AccountCabinet>
+    </AccountCabinet>
+  </StaffLeaveMessage.Provider>
 }

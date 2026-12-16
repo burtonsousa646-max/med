@@ -286,7 +286,12 @@ void test('validation covers every section before the receipt or the mail queue 
     assert.equal((await api.request('/campaigns',post({key,inn:profile.inn,promo:{...promo,...patch}},cookie))).status,422,JSON.stringify(patch))
   }
   assert.equal(db.prepare('select count(*) n from v4_submissions').get()!.n,before)
-  assert.equal(validPromo({...promo,online:true,addresses:[],mode:'auto',area:'вся Россия',city:undefined}),true)
+  const online={...promo,online:true,addresses:[],mode:'auto',area:'вся Россия',city:undefined}
+  assert.equal(validPromo(online),true)
+  assert.equal(validPromo({...online,site:'',terms:'  '}),false)
+  assert.equal(validPromo({...online,site:'',terms:'Введите промокод в корзине приложения.'}),true)
+  assert.equal(validPromo({...promo,site:''}),true)
+  assert.equal((await api.request('/campaigns',post({key,inn:profile.inn,promo:{...online,site:''}},cookie))).status,422)
 })
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yFYcAAAAASUVORK5CYII='
@@ -460,6 +465,12 @@ void test('publication requires all staff confirmations, persists after restart 
   const submission = await launch({...promo,terms,design:'plain',locationPoints:[{...locationPoint,address:locationPoint.address.toUpperCase()}]})
   assert.equal(submission.status,201)
   const {id} = await responseJson<MvpAccepted>(submission)
+  const boardCard = async () => {
+    const cards = await responseJson<BoardCard[]>(await staff.request('/board',{headers:{cookie:moderator}}))
+    return cards.find(card=>card.id===id)
+  }
+  assert.equal((await boardCard())?.milestone,'signed')
+  assert.equal((await boardCard())?.channel,'places')
   const reviewPath = '/submissions/'+id+'/review'
   const save = (reviewed:boolean,paid:boolean,erid:string,version:number,cookie=moderator) => staff.request(reviewPath,post({reviewed,paid,erid,version},cookie))
   const publicApi = (path:string) => app.request('/api/market/offers'+path)
@@ -473,10 +484,12 @@ void test('publication requires all staff confirmations, persists after restart 
   assert.equal((await save(true,true,'ExampleErid',0,'')).status,401)
   assert.equal((await save(true,true,'bad erid',0)).status,400)
   assert.equal((await save(false,true,'ExampleErid',0)).status,200)
+  assert.equal((await boardCard())?.milestone,'signed')
   assert.deepEqual(await feed(),[])
   assert.deepEqual(await nearby(),[])
   assert.equal((await save(true,false,'ExampleErid',0)).status,409)
   assert.equal((await save(true,true,'',1)).status,200)
+  assert.equal((await boardCard())?.milestone,'signed')
   assert.deepEqual(await feed(),[])
   const confirmed = await responseJson<ReviewResponse>(await save(true,true,'ExampleErid',2))
   const key = confirmed.review.publicId
@@ -539,6 +552,7 @@ void test('publication requires all staff confirmations, persists after restart 
   assert.equal(await partnerStatus(),'published')
   await save(true,false,'ExampleErid',3)
   assert.equal(await partnerStatus(),'stopped')
+  assert.equal((await boardCard())?.milestone,'published')
   assert.equal((await publicApi('/'+key)).status,404)
   assert.deepEqual(await nearby(),[])
   const resumed = await responseJson<ReviewResponse>(await save(true,true,'ExampleErid',4))
@@ -546,6 +560,7 @@ void test('publication requires all staff confirmations, persists after restart 
   assert.equal(await partnerStatus(),'published')
   db.prepare("update market_publications set until_day='2000-01-01' where submission_id=?").run(id)
   assert.equal(await partnerStatus(),'archived')
+  assert.equal((await boardCard())?.milestone,'published')
   assert.deepEqual(await feed(),[])
   assert.equal((await publicApi('/'+key)).status,404)
   assert.deepEqual(await nearby(),[])
@@ -645,6 +660,8 @@ void test('board moves are versioned, update both cabinets and the market, and n
   assert.equal(before.length,1)
   assert.equal(before[0].kind,'client')
   assert.equal(before[0].status,'authorization')
+  assert.equal('milestone' in before[0],false)
+  assert.equal('channel' in before[0],false)
   assert.equal((await cards()).some(c=>c.email===employee),false)
   await api.request('/company',post(profile,owner))
   assert.equal((await cards()).find(c=>c.id===before[0].id)?.inn,profile.inn)
@@ -691,11 +708,28 @@ void test('board moves are versioned, update both cabinets and the market, and n
   assert.equal((await act('unknown')).status,400)
   const counts=(await responses(owner)).items.find((item:{id:string})=>item.id===id)
   assert.ok(counts)
+  assert.equal(counts.hasWebsite,true)
+  assert.equal('website' in counts,false)
   assert.deepEqual([counts.opens,counts.reveals,counts.sites,counts.routes],[1,1,1,1])
   const legacy = counts as { landingShows: number; landingClicks: number }
   assert.deepEqual([legacy.landingShows, legacy.landingClicks, counts.marketShows, counts.marketClicks], [0, 0, 2, 1])
   assert.equal((await responses(owner)).daily.reduce((n:number,d:{clicks:number})=>n+d.clicks,0),3)
   assert.deepEqual((await responses(stranger)).daily,[])
+  const requestPeriod = async (query: string, cookie = owner) =>
+    await responseJson<MarketResponseReport>(await api.request('/statistics/responses?' + query, { headers: { cookie } }))
+  const hourly = await requestPeriod('days=1&compare=1')
+  const day = new Date(hourly.today * 86400000).toISOString().slice(0,10)
+  assert.equal(hourly.startAt, periodStart(1))
+  assert.equal(hourly.comparison?.endAt, hourly.endAt - 86400000)
+  assert.deepEqual((await requestPeriod('from=' + day + '&to=' + day)).series, hourly.series)
+  assert.equal(hourly.series.reduce((sum, p) => sum + p.marketShows, 0), 2)
+  assert.equal(hourly.series.reduce((sum, p) => sum + p.marketClicks, 0), 1)
+  assert.ok(hourly.series.every(p => p.index >= 0 && p.index < 24 && p.id === id))
+  assert.deepEqual((await requestPeriod('days=1&compare=1', stranger)).series, [])
+  for (const query of ['from=2025-02-29&to=2025-03-01','from=2025-01-01&to=2025-04-01','to=' + day,
+    'from=2025-01-01&to=2024-12-31','from=2099-12-01&to=2099-12-01','days=1&from=' + day + '&to=' + day,'compare=2']) {
+    assert.equal((await api.request('/statistics/responses?' + query, { headers: { cookie: owner } })).status, 400)
+  }
   const observedAt=db.prepare("update market_exposures set seen_at=? where submission_id=? and placement='market'")
   for(const days of [7,30,90]){
     const midnight=periodStart(days,Date.now())
@@ -712,6 +746,10 @@ void test('board moves are versioned, update both cabinets and the market, and n
   db.prepare("update market_actions set occurred_at=occurred_at-8*86400000 where submission_id=? and kind='site'").run(id)
   assert.equal((await responses(owner)).items[0].sites,0)
   assert.equal((await responses(owner,30)).items[0].sites,1)
+  const comparison = (await requestPeriod('days=7&compare=1')).comparison
+  assert.equal(comparison?.series.find(point => point.sites)?.index, 5)
+  assert.equal(comparison.items.find(row => row.id === id)?.sites, 1)
+  assert.deepEqual((await requestPeriod('days=7&compare=1', stranger)).comparison?.series, [])
   for(const [version,status] of [[3,'stopped'],[4,'published'],[5,'archived'],[6,'review']] as const){
     assert.equal((await move(status,version)).status,200)
     assert.equal((await board()).status,status)
@@ -768,6 +806,12 @@ void test('contract versions, PDF, owner email and manual signature govern hando
   const prepared=await api.request(path,post({inn:profile.inn,details,attachment,version:0},owner))
   assert.equal(prepared.status,200)
   const first=await responseJson<ContractRecord>(prepared)
+  const boardCards=async()=>responseJson<BoardCard[]>(await staff.request('/board',{headers:{cookie:manager}}))
+  const standalone=(await boardCards()).find(card=>card.id===first.id)
+  assert.equal(standalone?.kind,'contract')
+  assert.ok(standalone)
+  assert.equal('milestone' in standalone,false)
+  assert.equal('channel' in standalone,false)
   assert.equal(first.signedAt,null)
   assert.equal(first.partnerIsRightsHolder,false)
   assert.equal((await api.request(path+'/pdf',{headers:{cookie:other}})).status,404)
@@ -792,6 +836,7 @@ void test('contract versions, PDF, owner email and manual signature govern hando
   const campaign=(await responseJson<MvpAccepted>(waiting)).id
   const read = async () => responseJson<Receipt>(await api.request('/campaigns/'+campaign,{headers:{cookie:owner}}))
   assert.equal((await read()).status,'contract')
+  assert.equal((await boardCards()).find(card=>card.id===campaign)?.milestone,'received')
   assert.equal((await api.request(path,post({inn:profile.inn,details,version:2},owner))).status,409)
   assert.equal((await staff.request('/submissions/'+campaign+'/stage',post({status:'review',version:0},manager))).status,422)
   assert.equal((await staff.request(path+'/confirm',post({version:2},owner))).status,401)
@@ -825,6 +870,7 @@ void test('contract versions, PDF, owner email and manual signature govern hando
   const after=await read()
   assert.equal(after.status,'review')
   assert.ok(after.contract?.signedAt)
+  assert.equal((await boardCards()).find(card=>card.id===campaign)?.milestone,'signed')
   assert.equal((await upload(2,signedPdf)).status,409)
   assert.equal((await staff.request(signedCopy,{headers:{cookie:manager}})).status,200)
   assert.equal((await staff.request(path+'/confirm',post({version:2},manager))).status,200)
@@ -914,12 +960,23 @@ void test('a repeated campaign reuses only the permitted signed version for the 
   assert.equal(detail.contract.signedBy,employee)
   assert.equal(detail.contract.reused,true)
 
-  const review=()=>staff.request(staffPath+'/review',post({reviewed:true,paid:true,erid:'Repeat1',version:0},manager))
+  const milestone=async()=>{
+    const cards=(await responseJson<BoardCard[]>(await staff.request('/board',{headers:{cookie:manager}}))).filter(card=>card.id===result.id)
+    assert.equal(cards.length,1)
+    return cards[0].milestone
+  }
+  const review=(paid:boolean,reviewVersion:number)=>staff.request(staffPath+'/review',
+    post({reviewed:true,paid,erid:'Repeat1',version:reviewVersion},manager))
+  assert.equal(await milestone(),'signed')
   db.prepare('update campaign_contract_reuses set contract_version=1 where submission_id=?').run(result.id)
-  assert.equal((await review()).status,422)
+  assert.equal(await milestone(),'received')
+  assert.equal((await review(true,0)).status,422)
   db.prepare('update campaign_contract_reuses set contract_version=? where submission_id=?').run(version,result.id)
-  const published=await review()
+  assert.equal((await review(false,0)).status,200)
+  assert.equal(await milestone(),'verified')
+  const published=await review(true,1)
   assert.equal(published.status,200)
+  assert.equal(await milestone(),'published')
   const {review:{publicId}}=await responseJson<ReviewResponse>(published)
   assert.ok(publicId)
   const card=await responseJson<MarketOffer>(await app.request('/api/market/offers/'+publicId))

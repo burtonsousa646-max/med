@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { mvpRequest, useMvpSession } from './MvpSession'
 import { staffRequest } from './staff-request'
-import type { DashboardOverview, DashboardList } from '../../shared/cabinet-dashboard'
+import type { DashboardOverview, DashboardList, DashboardRow } from '../../shared/cabinet-dashboard'
 
 export function useCabinetData<T extends DashboardOverview | DashboardList>(path: string, enabled = true) {
   const session = useMvpSession()
@@ -13,6 +13,10 @@ export function useCabinetData<T extends DashboardOverview | DashboardList>(path
     queryFn:({signal}) => session.role ? staffRequest<T>(endpoint,{signal,body}) : mvpRequest<T>(endpoint,body,session.email,signal),
     enabled, retry:false, gcTime:0, staleTime:15_000, refetchInterval:30_000,
   })
+}
+
+export function partnerRowTitle(row:DashboardRow) {
+  return row.kind==='campaign' ? row.title.trim() || 'Скидка по промокоду' : row.name
 }
 
 export function campaignRowPath(row:{id:string;kind:string},staff:boolean) {

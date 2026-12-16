@@ -8,6 +8,8 @@ import {PartnerCabinet} from './Mvp'
 import {errorMessage, mvpRequest, useMvpSession} from './MvpSession'
 import {posterSource, type PosterList, type PosterSource} from '../../shared/partner-poster'
 import {emptyOffer} from '../../shared/campaign-offer'
+import {campaignProgress,progressLabel} from '../../shared/cabinet-dashboard'
+import type {Receipt} from '../../shared/mvp-promo'
 import {matchesRasterType, offerAssetError} from '../../shared/offer-assets'
 import {downloadPoster, loadPosterArt, loadPosterFont, renderPoster, templates, type PosterArt, type PosterTemplate} from './partner-poster-render'
 import './partner-materials.css'
@@ -211,6 +213,9 @@ export default function PartnerMaterials() {
   const manual=selected==='new' || (!selected && list.isSuccess)
   const detail=useQuery({queryKey:['poster-source',...owner,selected],enabled:!!selected && !manual,gcTime:0,retry:false,
     queryFn:()=>mvpRequest<PosterSource>('/poster-sources/'+encodeURIComponent(selected),undefined,session.email)})
+  const campaign=useQuery({queryKey:['mvp-receipt',session.email,selected],enabled:!!selected && !manual && detail.isSuccess,
+    queryFn:()=>mvpRequest<Receipt>('/campaigns/'+encodeURIComponent(selected),undefined,session.email),
+    refetchInterval:30_000,gcTime:0,retry:false})
   const source=manual ? posterSource({name:profile.company,inn:profile.inn,website:profile.website},emptyOffer) : detail.data
   return <PartnerCabinet>
     <div className="page-title staff-page-title"><h1 className="bl-display-l">Офлайн-материалы</h1></div>
@@ -222,6 +227,7 @@ export default function PartnerMaterials() {
         {items.map(item=><option key={item.id} value={item.id}>{[item.title,item.code].filter(Boolean).join(' · ')}</option>)}
         <option value="new">Создать без кампании</option>
       </Select></label>
+      {!manual && campaign.data && <span className="bl-caption" role="status">{progressLabel(campaignProgress(campaign.data))}</span>}
       {list.hasNextPage && <button className="bl-btn bl-btn--s" disabled={list.isFetchingNextPage} onClick={()=>void list.fetchNextPage()}>Ещё кампании</button>}
     </div>
     {list.isSuccess && !items.length && <p className="crm-muted" role="status">Кампаний для постера пока нет. Заполните предложение вручную в редакторе ниже.</p>}

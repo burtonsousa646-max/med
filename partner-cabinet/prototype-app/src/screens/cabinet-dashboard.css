@@ -47,7 +47,7 @@
 .crm-mobile-toggle{display:none}
 .crm-main{width:100%;max-width:1660px;padding:32px clamp(16px,2.5vw,40px) 54px;margin:auto;display:flex;flex-direction:column;gap:18px}
 .crm-shell[data-width=boxed] .crm-main{max-width:1160px}
-.crm-page-heading,.crm-table-title,.crm-card-head,.crm-overview-heading,.crm-pagination,.crm-metric>div,.crm-metric small,.crm-status-list button,.crm-source-list>div,.crm-funnel span,.crm-selection,.crm-selection button,.crm-events li,.crm-dialog header,.crm-preferences label,.crm-options label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.crm-page-heading,.crm-table-title,.crm-card-head,.crm-overview-heading,.crm-pagination,.crm-metric>div,.crm-metric small,.crm-status-list button,.crm-source-list>div,.crm-selection,.crm-selection button,.crm-events li,.crm-dialog header,.crm-preferences label,.crm-options label{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .crm-page-heading{margin-bottom:2px}
 .crm-main h1,.crm-dialog h2,.crm-main h2,.crm-main h3{color:var(--crm-ink)}
 .crm-page-heading h1,.crm-main>.staff-page-title h1,.crm-main>.bl-display-l,.crm-main>.staff-case-title h1{font:var(--type-h1);font-family:var(--font-primary);letter-spacing:-.022em;margin:0}
@@ -142,9 +142,8 @@
 .crm-more{margin-block:-3px}
 .crm-more>summary{color:var(--crm-muted);font-size:.875rem;min-height:26px;width:fit-content}
 .crm-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:8px 0}
-.crm-funnel,.crm-source-list{margin-top:16px}
-.crm-funnel>div,.crm-source-list>div{margin-block:9px;font-size:.875rem}
-.crm-funnel progress{width:100%;height:7px;accent-color:var(--crm-chart-gold)}
+.crm-source-list{margin-top:16px}
+.crm-source-list>div{margin-block:9px;font-size:.875rem}
 .crm-shell .crm-select{margin-top:7px}
 .crm-table-card{padding:0;scroll-margin-top:18px}
 .crm-table-title,.crm-table-controls{padding-inline:var(--crm-pad)}
@@ -222,8 +221,6 @@
 .crm-attention{display:grid;margin:8px 0}
 .crm-attention a{display:flex;justify-content:space-between;padding:10px 0;color:var(--crm-ink);border-bottom:1px solid var(--crm-edge)}
 .crm-shell[data-palette=contrast]{--crm-chart-gold:var(--color-static-teal-600);--crm-chart-accent:var(--crm-chart-gold);--crm-chart-ink:var(--color-static-violet-400)}
-.crm-shell[data-surface=border] :is(.crm-card,.crm-metric,.staff-panel){box-shadow:inset 0 0 0 1px var(--crm-edge)}
-.crm-shell[data-surface=shadow] :is(.crm-card,.crm-metric,.staff-panel){box-shadow:var(--shadow-raised)}
 @media(min-width:821px){
   .crm-shell[data-side=right][data-nav=vertical]{grid-template-columns:minmax(0,1fr) var(--crm-rail)}
   .crm-shell[data-side=right][data-nav=vertical] .crm-sidebar{grid-column:2;grid-row:1;border-inline-end:0;border-inline-start:1px solid var(--crm-edge)}
@@ -276,8 +273,6 @@
 .crm-event-tabs button[aria-pressed=true]{background:var(--crm-paper);box-shadow:none}
 .crm-dialog .crm-options label,.crm-preferences label{min-height:44px}
 .crm-actions button{background:var(--crm-bg)}
-.crm-funnel progress::-webkit-progress-bar{background:var(--crm-bg);border-radius:var(--radius-circle)}
-.crm-funnel progress::-webkit-progress-value{background:var(--crm-chart-gold);border-radius:var(--radius-circle)}
 @media(min-width:821px){
   .crm-shell[data-nav=vertical] .crm-sidebar{margin:12px 0 12px 12px;inset-block-start:12px;height:calc(100dvh - 24px);border:0;border-radius:var(--radius-800);padding:0 12px 16px}
   .crm-shell[data-nav=vertical][data-side=right] .crm-sidebar{margin:12px 12px 12px 0}
@@ -291,12 +286,6 @@
 .crm-shell :is(.crm-table td>a,.crm-events strong,.crm-metric small b,.crm-preferences legend,.crm-source-ring b,.crm-status-list b,.crm-source-list b){font-weight:500}
 
 .crm-next-action{display:block;margin-top:6px}
-.stats-kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
-.stats-kpis .crm-card>strong{display:block;font-size:clamp(2.5rem,5vw,4rem);line-height:1.1;font-weight:500;margin:12px 0;font-variant-numeric:tabular-nums}
-.stats-actions{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0 0;color:var(--crm-muted);font-size:.875rem}
-.stats-actions div{display:inline-flex;align-items:center;gap:6px}
-.stats-actions dd{margin:0;color:var(--crm-ink);font-weight:500}
-@media(max-width:620px){.stats-kpis{grid-template-columns:minmax(0,1fr);gap:12px}}
 .stats-responses{min-width:0}
 .stats-responses .crm-table{margin-top:16px}
 .stats-responses th[scope=row]{text-align:start;font-weight:500}

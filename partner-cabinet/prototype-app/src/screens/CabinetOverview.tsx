@@ -1,60 +1,63 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router'
+import { CalendarDays, Globe, MapPin, Monitor, Store } from 'lucide-react'
+import { channelLabels, dayDate, dayMs, moscowDay, type BoardCard, type Channel, type DashboardOverview } from '../../shared/cabinet-dashboard'
+import { marketPeriod } from '../../shared/market-period'
 import { Select } from '../ui'
-import { Activity, ArrowDownRight, ArrowUpRight, BadgeCheck, CalendarDays, CircleCheck, Clock3, Globe, Inbox, MapPin, Minus, Monitor, Send, Store } from 'lucide-react'
-import { CabinetTrend } from './CabinetTrend'
-import { campaignLabels, campaignStages, channelLabels, dayDate, type Channel, type DashboardGroup, type DashboardOverview } from '../../shared/cabinet-dashboard'
-import type { PartnerCampaignStatus } from '../../shared/mvp-promo'
 import { CabinetEvents } from './AccountCabinet'
+import { CabinetTrend } from './CabinetTrend'
+import { PeriodDialog } from './StatisticsDialogs'
+import { StaffFunnel } from './StaffFunnel'
+import { StaffDynamics } from './StaffDynamics'
+import { campaignsIn, channelOf, priorRange, rangeLabel } from './staff-analytics'
+import { dayLabel, number, timeLabel, type Selection } from './partner-statistics'
+import './partner-statistics.css'
+import './staff-analytics.css'
 
-const fmt = new Intl.NumberFormat('ru-RU')
-const shortDate = new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'UTC'})
-const dayLabel = (day:number)=>shortDate.format(dayDate(day))
-const shortMonth = new Intl.DateTimeFormat('ru-RU',{month:'short',timeZone:'UTC'})
-const periodOptions = [[7,'7 дней'],[30,'30 дней'],[90,'90 дней']] as const
-const statuses = campaignStages.filter(stage => stage !== 'authorization')
-const channels = Object.keys(channelLabels) as Channel[]
-const gold = 'var(--crm-chart-gold)'
-const series = [
-  {key:'current',label:'Выбранный период',color:gold},
-  {key:'previous',label:'Предыдущий период',color:'var(--crm-chart-ink)'},
-] as const
-type Metric = 'total' | PartnerCampaignStatus
-const count = (groups:DashboardGroup[],key:Metric='total')=>groups.reduce((sum,g)=>sum+((key==='total'||g.status===key)?g.count:0),0)
+const channels=Object.keys(channelLabels) as Channel[]
+const shortMonth=new Intl.DateTimeFormat('ru-RU',{month:'short',timeZone:'UTC'})
+const periods=[['1','Сегодня','со вчерашним днём'],['7','7 дней','с прошлыми 7 днями'],['30','30 дней','с прошлыми 30 днями']] as const
 
 export function OverviewLoading() {
   return <div className="crm-load" role="status" aria-busy="true"><span>Загружаем сводку…</span><div className="crm-metrics">{[1,2,3,4].map(i=><i key={i}/>)}</div><i/></div>
 }
-function StaffFunnel({funnel,start,today}:{funnel:NonNullable<DashboardOverview['funnel']>;start:number;today:number}) {
-  const visits=funnel.filter(group=>group.day>=start && group.day<=today)
-  const stages=campaignStages.map(status=>({status,value:visits.reduce((sum,g)=>sum+(g.status===status?g.count:0),0)}))
-  const largest=Math.max(1,...stages.map(stage=>stage.value))
-  return <section className="crm-card" aria-label="Воронка по этапам">
-      <div className="crm-card-head"><div><h2>воронка по этапам</h2>
-        <p>Авторизация — клиенты, впервые вошедшие за период. На этапе договора также видны договоры, сформированные за период. Следующие этапы учитывают кампании, запущенные за период и достигшие этапа.</p></div></div>
-      <div className="crm-funnel">{stages.map(({status,value})=><div key={status} data-stage={status}>
-        <span>{campaignLabels[status]}<b>{fmt.format(value)}</b></span>
-        <progress aria-label={campaignLabels[status]} aria-valuetext={fmt.format(value)} max={largest} value={value}/></div>)}</div>
-    </section>
-}
 
-export function CabinetOverview({data,staff,days,setDays,onFilter}:{data:DashboardOverview;staff:boolean;days:number;setDays:(v:number)=>void;onFilter:(v:string)=>void}) {
-  const [shown,setShown]=useState({current:true,previous:true})
+export function CabinetOverview({data,board}:{data:DashboardOverview;board:BoardCard[]}) {
+  const location=useLocation()
+  const state:unknown=location.state
+  const returning=state&&typeof state==='object'&&'staffReport' in state&&typeof state.staffReport==='string'?state.staffReport:''
+  const saved=new URLSearchParams(returning)
+  const [period,apply]=useState(saved.get('period')??'days=7')
+  const [compare,setCompare]=useState(saved.get('compare')!=='0')
+  const [relative,setRelative]=useState(saved.get('relative')==='1')
+  const [channel,setChannel]=useState(()=>channelOf(saved.get('channel')))
+  const [calendar,setCalendar]=useState(false)
   const [bucket,setBucket]=useState('week')
   const [source,setSource]=useState<Channel|null>(null), [hoverSource,setHoverSource]=useState<Channel|null>(null)
   const highlighted=hoverSource??source
-  const start=data.today-days+1
-  const active=data.groups.filter(g=>g.day>=start && g.day<=data.today)
-  const previous=data.groups.filter(g=>g.day>=start-days && g.day<start)
-  const total=count(active)
-  const dayTotals = new Map<number,number>()
-  for(const g of data.groups) dayTotals.set(g.day,(dayTotals.get(g.day)??0)+g.count)
-  const points=Array.from({length:days},(_,i)=>({date:dayLabel(start+i),priorDate:dayLabel(start-days+i),current:dayTotals.get(start+i)??0,previous:dayTotals.get(start-days+i)??0}))
-  const metricList = [
-    {key:'total',label:'Всего кампаний',Icon:staff?Inbox:Send,tone:'gold'},
-    {key:'review',label:'На модерации',Icon:Clock3,tone:'violet'},
-    {key:'contract',label:'Договор',Icon:BadgeCheck,tone:'blue'},
-    {key:'published',label:'На витрине',Icon:CircleCheck,tone:'green'},
-  ] as const
+  const query=new URLSearchParams(period)
+  query.set('compare',compare?'1':'0')
+  const clock=Date.now()
+  const intervals=marketPeriod(query,moscowDay(clock)===data.today?clock:data.today*dayMs)
+  const selected=intervals?.current
+  const range:Selection=selected?[moscowDay(selected.startAt),moscowDay(selected.endAt)]:[data.today-6,data.today]
+  const prior=priorRange(range)
+  const quick=periods.find(([days])=>period==='days='+days)
+  const report=new URLSearchParams({period,channel,compare:compare?'1':'0',relative:relative?'1':'0'}).toString()
+  const current=campaignsIn(board,range,channel)
+  const before=intervals?.previous
+  const previous=before?campaignsIn(board,prior,channel).filter(row=>row.submittedAt<=before.endAt):null
+  const cutoff=before&&range[1]===data.today?' до '+timeLabel(before.endAt)+' МСК':''
+  const all=board.filter(r=>r.kind==='campaign')
+  const active=channel?campaignsIn(all,range,''):current
+  const total=active.length
+  const logins=data.funnel?.filter(row=>row.status==='authorization'&&row.day>=range[0]&&row.day<=range[1]).reduce((sum,row)=>sum+row.count,0)??0
+  const contracts=board.filter(row=>row.kind==='contract'&&moscowDay(row.submittedAt)>=range[0]&&moscowDay(row.submittedAt)<=range[1]).length
+  useEffect(()=>{
+    if(location.hash!=='#analytics')return
+    const frame=requestAnimationFrame(()=>document.getElementById('analytics')?.scrollIntoView({block:'start'}))
+    return ()=>{cancelAnimationFrame(frame)}
+  },[location.hash])
   const buckets=bucket==='week'?7:bucket==='month'?6:12
   const bars=Array.from({length:buckets},(_,i)=>{
     const now=dayDate(data.today), step=bucket==='month'?5:1
@@ -63,56 +66,64 @@ export function CabinetOverview({data,staff,days,setDays,onFilter}:{data:Dashboa
       const startMonth=Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-(buckets-1-i),1)/86400000
       begin=startMonth;end=Math.min(data.today,Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-(buckets-1-i)+1,1)/86400000-1)
     }
-    const value=count(data.groups.filter(g=>g.day>=begin && g.day<=end))
+    const value=all.filter(row=>moscowDay(row.submittedAt)>=begin && moscowDay(row.submittedAt)<=end).length
     return {current:value,tickLabel:bucket==='year'?shortMonth.format(dayDate(begin)):dayLabel(begin),date:dayLabel(begin)+(end!==begin?' – '+dayLabel(end):'')}
   })
-  const sourceCounts=channels.map(c=>count(active.filter(g=>g.channel===c)))
+  const sourceCounts=channels.map(c=>current.filter(row=>row.channel===c).length)
   const segments=sourceCounts.map((n,i)=>({
     length:total?100*n/total:0,
     offset:total?-100*sourceCounts.slice(0,i).reduce((a,b)=>a+b,0)/total:0,
   }))
-  return <>
-    <div className="crm-overview-heading"><span><Activity size={16}/>Обзор за период</span>
-      <Select className="crm-period" leadingIcon={<CalendarDays size={16} aria-hidden="true"/>} aria-label="Период обзора" value={days} onChange={e=> { setDays(Number(e.target.value)); }}>{periodOptions.map(([v,label])=><option key={v} value={v}>Последние {label}</option>)}</Select>
+  return <section className="partner-stats ca-report" aria-label="Аналитика кампаний">
+    <h2 className="ca-title">Аналитика кампаний</h2>
+    <div className="ps-filterbar">
+      <div className="ps-period" role="group" aria-label="Период обзора">
+        {periods.map(([days,label])=><button key={days} aria-pressed={quick?.[0]===days}
+          onClick={()=> { apply('days='+days) }}>{label}</button>)}
+        <button aria-pressed={!quick} aria-label="Свой период" aria-haspopup="dialog" onClick={()=> { setCalendar(true) }}>
+          <CalendarDays size={16}/>{quick?'Свой период':rangeLabel(range)}
+        </button>
+      </div>
+      <div className="ps-filters">
+        <Select leadingIcon={<Store size={17}/>} aria-label="Канал кампаний" value={channel}
+          onChange={event=> { setChannel(channelOf(event.target.value)) }}>
+          <option value="">Все каналы</option>{channels.map(c=><option key={c} value={c}>{channelLabels[c]}</option>)}
+        </Select>
+      </div>
+      <button className="ps-compare" role="switch" aria-checked={compare} onClick={()=> { setCompare(!compare) }}>
+        <i/>Сравнить {quick?.[2]??'с прошлым периодом'}
+      </button>
     </div>
-    {staff && <StaffFunnel funnel={data.funnel??[]} start={start} today={data.today}/>}
-    <div className="crm-metrics">{metricList.map(({key,label,Icon,tone})=>{
-      const value=count(active,key), diff=value-count(previous,key), Trend=diff>0?ArrowUpRight:diff<0?ArrowDownRight:Minus
-      return <div className={'crm-metric crm-metric--'+tone} key={key}><div><span>{label}</span><i><Icon size={18}/></i></div>
-        <strong>{fmt.format(value)}</strong><small><b><Trend size={14}/>{diff>0?'+':''}{diff}</b>к прошлому периоду</small></div>
-    })}</div>
-    <div className="crm-chartgrid"><section className="crm-card crm-trend"><div className="crm-card-head"><div><h2>динамика кампаний</h2><p>{dayLabel(start)} – {dayLabel(data.today)}</p></div><Activity className="crm-corner"/></div>
-      {total+count(previous)>0 ? <>
-        <div className="crm-legend">{series.map(({key,label})=><button key={key} aria-pressed={shown[key]} disabled={shown[key]&&!shown[key==='current'?'previous':'current']} onClick={()=> { setShown(s=>({...s,[key]:!s[key]})); }}><i className={'crm-line-key '+key}/>{label}</button>)}</div>
-        <CabinetTrend key={days} points={points} series={series.filter(({key})=>shown[key])} kind="bar" label="День запуска кампаний"/>
-      </> : <p className="crm-chart-empty">За выбранные периоды кампаний ещё нет</p>}
-    </section>
-    <section className="crm-card crm-distribution"><div className="crm-card-head"><div><h2>статусы кампаний</h2><p>У запущенных за период</p></div></div>
-      <div className="crm-stackbar" aria-hidden="true">{statuses.map(s=>count(active,s)>0&&<i key={s} data-status={s} style={{flex:count(active,s)}}/>)}</div>
-      <div className="crm-status-list">{statuses.map(s=><button key={s} title={`${campaignLabels[s]} · ${count(active,s)}`} onClick={()=> { onFilter(s); }} aria-label={'Показать в списке · '+campaignLabels[s]}><i data-status={s}/><span>{campaignLabels[s]}</span><b>{count(active,s)}</b></button>)}</div>
-    </section></div>
-    <details className="crm-more"><summary>Подробная аналитика</summary><div className="crm-detail-grid">
-      <section className="crm-card"><h2>место покупки</h2><p>Из условий предложений</p>
+    {calendar&&<PeriodDialog today={data.today} initial={range} apply={apply} close={()=> { setCalendar(false) }}/>}
+    <StaffFunnel relative={relative} setRelative={setRelative} current={current} previous={previous} dates={rangeLabel(range)} priorDates={rangeLabel(prior)+cutoff} report={report}/>
+    {(current.length>0 || !!previous?.length)&&<StaffDynamics current={current} previous={previous} range={range} endAt={selected?.endAt??clock}/>}
+    <details className="crm-more"><summary>Подробная аналитика</summary><div className="ca-other">
+        <span>Первые входы партнёров <b>{range[0]<data.today-365?'—':number.format(logins)}</b></span>
+        <span>Договоры без кампании <b>{number.format(contracts)}</b></span>
+        <small>{rangeLabel(range)} · Все каналы</small>
+      </div>
+      <div className="crm-detail-grid">
+      <section className="crm-card"><h2>Место покупки</h2><p>{rangeLabel(range)} · Все каналы</p>
         <div className="crm-source-ring">
           <svg viewBox="0 0 100 100" role="group" aria-label="Распределение по месту покупки">
             <circle cx="50" cy="50" r="42" fill="none" stroke="var(--crm-bg)" strokeWidth="12"/>
             {segments.map(({length,offset},i)=>length>0&&<circle key={channels[i]} cx="50" cy="50" r="42" pathLength="100"
-              fill="none" stroke={`var(--crm-source-${i})`} strokeWidth="12" strokeDasharray={`${length} ${100 - length}`}
+              fill="none" stroke={`var(--ca-source-${i})`} strokeWidth="12" strokeDasharray={`${length} ${100 - length}`}
               strokeDashoffset={offset} transform="rotate(-90 50 50)" onPointerEnter={()=> { setHoverSource(channels[i]); }}
               onPointerLeave={()=> { setHoverSource(null); }} onClick={()=> { setSource(source===channels[i]?null:channels[i]); }}>
               <title>{channelLabels[channels[i]]} · {sourceCounts[i]}</title></circle>)}
           </svg><div aria-live="polite"><b>{highlighted?sourceCounts[channels.indexOf(highlighted)]:total}</b><small>{highlighted?channelLabels[highlighted]:'Всего'}</small></div></div>
         <div className="crm-source-list">{channels.map((c,i)=>{
           const Icon=[Globe,Store,MapPin][i]
-          return <button key={c} aria-pressed={source===c} onFocus={()=> { setHoverSource(c); }} onBlur={()=> { setHoverSource(null); }} onPointerEnter={()=> { setHoverSource(c); }} onPointerLeave={()=> { setHoverSource(null); }} onClick={()=> { setSource(source===c?null:c); }} title={`${channelLabels[c]} · ${sourceCounts[i]}`}><i style={{background:`var(--crm-source-${i})`}}/><Icon size={16}/><span>{channelLabels[c]}</span><b>{sourceCounts[i]}</b></button>
+          return <button key={c} aria-pressed={source===c} onFocus={()=> { setHoverSource(c); }} onBlur={()=> { setHoverSource(null); }} onPointerEnter={()=> { setHoverSource(c); }} onPointerLeave={()=> { setHoverSource(null); }} onClick={()=> { setSource(source===c?null:c); }} title={`${channelLabels[c]} · ${sourceCounts[i]}`}><i style={{background:`var(--ca-source-${i})`}}/><Icon size={16}/><span>{channelLabels[c]}</span><b>{sourceCounts[i]}</b></button>
         })}</div></section>
-      <section className="crm-card"><h2>поступление кампаний</h2><Select className="crm-select" aria-label="Группировка поступлений" value={bucket} onChange={e=> { setBucket(e.target.value); }}><option value="week">Последние 7 дней</option><option value="month">Последние 30 дней</option><option value="year">Последние 12 месяцев</option></Select>
-        {bars.some(point=>point.current>0) ? <CabinetTrend key={bucket} points={bars} series={[{key:'current',label:'Кампании',color:gold}]} kind="bar" label="Период поступления кампаний"/> :
+      <section className="crm-card"><h2>Поступления за длительный период</h2><p>Все каналы</p><Select className="crm-select" aria-label="Группировка поступлений" value={bucket} onChange={e=> { setBucket(e.target.value); }}><option value="week">Последние 7 дней</option><option value="month">Последние 30 дней</option><option value="year">Последние 12 месяцев</option></Select>
+        {bars.some(point=>point.current>0) ? <CabinetTrend key={bucket} points={bars} series={[{key:'current',label:'Кампании',color:"var(--ps-blue)"}]} kind="bar" label="Период поступления кампаний"/> :
           <p className="crm-chart-empty">За этот период кампаний ещё нет</p>}</section>
     </div></details>
-  </>
+  </section>
 }
 
 export function RecentEvents({data,staff}:{data:DashboardOverview;staff:boolean}){
-  return <section className="crm-card"><div className="crm-card-head"><div><h2>последние события</h2><p>Последние запущенные кампании</p></div><Monitor className="crm-corner"/></div><CabinetEvents items={data.recent} staff={staff}/></section>
+  return <section className="crm-card"><div className="crm-card-head"><div><h2>Последние события</h2><p>Недавно полученные кампании</p></div><Monitor className="crm-corner"/></div><CabinetEvents items={data.recent} staff={staff}/></section>
 }

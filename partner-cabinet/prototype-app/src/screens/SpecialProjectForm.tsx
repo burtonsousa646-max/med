@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type SubmitEvent } from 'react'
 import { Button } from '@carnica/ui-kit'
 import { IconCloseRoundStroked } from '@carnica/graphics'
+import { analytics } from '../analytics'
 import { client } from '../api'
 import './special-project-form.css'
 
@@ -35,19 +36,23 @@ export default function SpecialProjectForm() {
     const requestId = lastRequest.current.id
     setError('')
     setSending(true)
+    analytics.event('mvp_special_attempt')
     try {
       const { data: receipt, error: failure } = await client.POST('/v6/special-project-requests', {
         body: { requestId, company, email, brief, consent: true },
         signal: AbortSignal.timeout(15000),
       })
       if (receipt?.status !== 'accepted' || !receipt.id) {
+        analytics.event('mvp_special_error')
         setError(failure?.message || 'Не удалось отправить заявку. Попробуйте ещё раз.')
         return
       }
+      analytics.event('mvp_special_submitted')
       form.reset()
       lastRequest.current = null
       setSentTo(email)
     } catch {
+      analytics.event('mvp_special_error')
       setError('Не удалось получить подтверждение. Проверьте соединение и отправьте заявку ещё раз.')
     } finally {
       setSending(false)
@@ -56,6 +61,7 @@ export default function SpecialProjectForm() {
 
   function open() {
     dialog.current?.showModal()
+    analytics.event('mvp_special_open')
     if (sentTo) successHeading.current?.focus()
     else companyInput.current?.focus()
   }
@@ -64,7 +70,7 @@ export default function SpecialProjectForm() {
     <Button className="cv6-launch-button" ref={trigger} type="button" aria-haspopup="dialog" aria-controls="cv6-project-dialog" size="l" view="secondary" onClick={open}>
       Обсудить спецпроект
     </Button>
-    <dialog id="cv6-project-dialog" ref={dialog} className="cv6-project" aria-label="Обсудить спецпроект"
+    <dialog id="cv6-project-dialog" ref={dialog} className="cv6-project ym-hide-content" aria-label="Обсудить спецпроект"
       onClose={() => {
         setSentTo('')
         trigger.current?.focus({ preventScroll: true })
@@ -83,17 +89,17 @@ export default function SpecialProjectForm() {
         <form className="cv6-project__form" onSubmit={event => void submit(event)} aria-busy={sending}>
           <fieldset disabled={sending}>
             <label className="cv6-project__field">Название компании
-              <input ref={companyInput} name="company" autoComplete="organization" required maxLength={160} pattern=".*\S.*" />
+              <input className="ym-disable-keys" ref={companyInput} name="company" autoComplete="organization" required maxLength={160} pattern=".*\S.*" />
             </label>
             <label className="cv6-project__field">Электронная почта
-              <input name="email" type="email" autoComplete="email" required maxLength={254} />
+              <input className="ym-disable-keys" name="email" type="email" autoComplete="email" required maxLength={254} />
             </label>
             <label className="cv6-project__field">
               <span>Задача проекта <small>необязательно</small></span>
-              <textarea name="brief" rows={2} maxLength={2000} placeholder="Что вы хотите продвинуть?" />
+              <textarea className="ym-disable-keys" name="brief" rows={2} maxLength={2000} placeholder="Что вы хотите продвинуть?" />
             </label>
             <label className="cv6-project__consent">
-              <input name="consent" type="checkbox" required />
+              <input className="ym-disable-keys" name="consent" type="checkbox" required />
               <span>Соглашаюсь на <a href="https://static.beeline.ru/upload/images/Documents/politica.html" target="_blank" rel="noopener noreferrer">обработку персональных данных</a> для ответа на заявку.</span>
             </label>
           </fieldset>

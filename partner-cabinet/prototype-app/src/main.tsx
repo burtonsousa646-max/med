@@ -1,11 +1,11 @@
-import { staffPreviewHash } from '../shared/market'
-import { Component, StrictMode, Suspense, lazy, useEffect, type ReactNode } from 'react'
+import { Component, StrictMode, Suspense, lazy, useEffect, useLayoutEffect, type ReactNode } from 'react'
+import { partnerPreviewHash, staffPreviewHash } from '../shared/market'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router'
+import { BrowserRouter, Link, Navigate, NavigationType, Route, Routes, useLocation, useNavigationType } from 'react-router'
 import { MotionConfig } from 'motion/react'
 import { migratePrototypeUrl } from './legacy-routes'
 import { platformName } from '../shared/brand'
-import { analytics, pages, type AnalyticsPage } from './analytics'
+import { analytics, syncCounterScope, pages, type AnalyticsPage } from './analytics'
 import { QueryClientProvider } from '@tanstack/react-query'
 import '../../design-system/tokens.css'
 import '../../design-system/components.css'
@@ -78,15 +78,35 @@ function LegacyFormats() {
 
 // Новый экран открывается сверху, а заголовок вкладки называет экран
 function OnRoute() {
-  const { pathname, search, hash } = useLocation()
-  const staffPreview=pathname.startsWith('/market/offer/') && hash===staffPreviewHash
+  const location = useLocation()
+  const { pathname, search, hash } = location
+  const state = location.state as { fromLanding?: boolean; partnerPreview?: boolean } | null
+  const fromLanding = state?.fromLanding
+  const cabinetPreview = pathname.startsWith('/market/offer/') &&
+    (hash === staffPreviewHash || hash === partnerPreviewHash || state?.partnerPreview === true)
+  const navigation = useNavigationType()
+  const market = /^\/market(?:\/offer\/[^/]+)?\/?$/i.test(pathname)
+  // Остановить запись публичной страницы до показа формы входа или кабинета.
+  useLayoutEffect(() => { syncCounterScope(cabinetPreview ? null : window.location) }, [pathname, search, cabinetPreview])
   useEffect(() => {
+    if (cabinetPreview) {
+      analytics.view(null)
+      return
+    }
+    if (market) {
+      const detail = pathname.toLowerCase().startsWith('/market/offer/') || !!new URLSearchParams(search).get('offer')
+      const entered = analytics.view(detail ? '/market/offer' : '/market/', { surface: detail ? 'offer' : 'catalog' })
+      if (entered && navigation === NavigationType.Push && fromLanding) {
+        analytics.event('market_link_click', { surface: 'landing' })
+      }
+      return
+    }
     if (pathname === '/app' || pathname.startsWith('/app/')) return // Guarded screens track only after authorization.
-    if (pathname.startsWith('/v4/create') || staffPreview) return
-    const page = pathname === '/market' || pathname.startsWith('/market/offer/') ? '/market/' : pathname
+    if (pathname.startsWith('/v4/create')) return
+    const page = pathname === '/v6/' ? '/v6' : pathname
     const tracked = Object.hasOwn(pages, page) && (pathname !== '/login' || new URLSearchParams(search).get('from') === 'v4')
     analytics.view(tracked ? page as AnalyticsPage : null)
-  }, [pathname, search, staffPreview])
+  }, [pathname, search, market, navigation, fromLanding, cabinetPreview])
   useEffect(() => {
     if (!/^\/market(?:\/|$)/.test(pathname)) scrollTo(0, 0)
     if (pathname === '/near-v2') { document.title = 'Лучшее рядом · версия 2 · билайн'; return }

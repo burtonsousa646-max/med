@@ -1,3 +1,4 @@
+import { analytics } from '../analytics'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowLeft, Heart, HeartCrack, Plus } from 'lucide-react'
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'motion/react'
@@ -106,7 +107,7 @@ function Panel({title,onBack,onSkip,children}:{title:string;onBack:()=>void;onSk
       if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) previouslyFocused.focus({preventScroll:true})
     }
   },[])
-  return <dialog ref={host} className="mpref-dialog" aria-label={title} onCancel={event=>{event.preventDefault();onBack()}}>
+  return <dialog ref={host} className="mpref-dialog ym-hide-content" aria-label={title} onCancel={event=>{event.preventDefault();onBack()}}>
     <div className="mpref-screen">
       <header className="mpref-toolbar">
         <button type="button" className="mpref-glass" onClick={onBack} aria-label="назад"><ArrowLeft size={20} aria-hidden="true"/></button>
@@ -130,7 +131,7 @@ function InterestPicker({prefs,onClose}:{prefs:Prefs;onClose:()=>void}) {
           onClick={()=> { setSelected(previous=>previous.includes(key) ? previous.filter(id=>id!==key) : [...previous,key]); }}>{label}</button>)}
       </div>
     </div>
-    <button className="mpref-primary" type="button" onClick={()=> { finish(selected); }}>готово</button>
+    <button className="mpref-primary" type="button" onClick={()=> { finish(selected); analytics.event('market_preferences_save', { surface: 'interests' }); }}>готово</button>
   </Panel>
 }
 
@@ -232,6 +233,7 @@ function BrandPicker({offers,prefs,onClose}:{offers:MarketOffer[];prefs:Prefs;on
   function finish(votes:Record<string,boolean>) {
     const lastVoted=deck.filter(name=>Object.hasOwn(votes,name)).at(-1)
     prefs.saveBrands(chosen(votes),lastVoted ?? prefs.brandCursor)
+    if (lastVoted) analytics.event('market_preferences_save', { surface: 'brands' })
     setFinished(true)
   }
   function skip() {
@@ -296,7 +298,7 @@ function ShelfOffer({offer,onNavigate}:{offer:MarketOffer;onNavigate?:(id:string
   const exposure=useOfferExposure(offer.id,!offer.source && !offer.id.startsWith('near-'))
   const id='market-brand-'+offer.id
   return <li><article ref={exposure.ref}><Link id={id} className="mpref-shelf-item" to={marketOfferPath(offer.id)+exposure.fragment}
-    aria-label={brand+' — '+benefit} state={{fromCatalog:true}} onClick={event=>{
+    aria-label={brand+' — '+benefit} state={{fromCatalog:true, surface:'brands'}} onClick={event=>{
       exposure.click()
       if(event.button===0 && !event.altKey && !event.metaKey && !event.shiftKey && !event.ctrlKey) onNavigate?.(id)
     }} onAuxClick={event=>{if(event.button===1) exposure.click()}}>

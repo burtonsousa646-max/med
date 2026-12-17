@@ -39,6 +39,18 @@ http://:8081 {
 		header Cache-Control no-cache
 		file_server
 	}
+	@publicCounter {
+		path_regexp publicRoute ^/(v6/?|market(/offer/[^/]+)?/?)?$
+		not host localhost *.localhost 127.0.0.1 ::1
+	}
+	handle @publicCounter {
+		header Cache-Control no-cache
+		try_files /public-counter.html /index.html
+		file_server
+	}
+	handle /public-counter.html {
+		respond 404
+	}
 	handle {
 		header Cache-Control no-cache
 		try_files {path} /index.html

@@ -1,4 +1,5 @@
 import { contractMailbox, type ContractInput } from '../../shared/partner-campaign-draft'
+import { analytics } from '../analytics'
 import { Select } from '../ui'
 import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react'
 import { flushSync } from 'react-dom'
@@ -48,6 +49,7 @@ export function ContractDocument({record,staff=false,onChange}:{record:ContractR
   const path='/contracts/'+record.id
   async function action(which:'email'|'confirm'|'download') {
     if(working)return
+    if(!staff && which!=='confirm')analytics.event('mvp_contract_action',{action:which})
     setWorking(true);setMessage('');setError('')
     try {
       if(which==='download'){
@@ -70,6 +72,7 @@ export function ContractDocument({record,staff=false,onChange}:{record:ContractR
     setMessage('');setError('')
     const extension=file.name.split('.').at(-1)?.toLowerCase()??''
     if(!Object.hasOwn(signedFileTypes,extension) || !file.size || file.size>contractFileLimit || file.name.length>200) {
+      analytics.event('mvp_signed_copy_result', { result: 'error' })
       setError('Выберите PDF, PNG или JPG до 3 МБ.')
       return
     }
@@ -82,8 +85,12 @@ export function ContractDocument({record,staff=false,onChange}:{record:ContractR
       client.setQueryData(contractKey(record.email,record.id),next)
       void client.invalidateQueries({queryKey:receiptKey})
       void client.invalidateQueries({queryKey:['mvp-campaigns',record.email,'dashboard']})
+      analytics.event('mvp_signed_copy_result', { result: 'success' })
       setMessage('Подписанный экземпляр загружен.')
-    }catch(e){setError(errorMessage(e))}finally{setWorking(false)}
+    } catch (e) {
+      analytics.event('mvp_signed_copy_result', { result: 'error' })
+      setError(errorMessage(e))
+    } finally { setWorking(false) }
   }
   const signing=!staff&&!partnerDemo&&!record.signedAt&&!!record.submissionId
   const metadata=<dl className="staff-fields"><div><dt>Компания</dt><dd>{record.company}</dd></div><div><dt>ИНН</dt><dd>{record.inn}</dd></div>
@@ -105,7 +112,7 @@ export function ContractDocument({record,staff=false,onChange}:{record:ContractR
     {signing?<div className="mvp-signing">
       {record.signedCopyName?<p className="mvp-signed-copy"><FileUp size={18} aria-hidden="true"/><span>{record.signedCopyName}</span></p>:
         <h3 className="bl-h4">1. Скачайте и подпишите договор</h3>}
-      <a className={'bl-btn'+(record.signedCopyName?'':' bl-btn--primary')} href={pdfPath(record)} download><Download size={16}/>Скачать договор</a>
+      <a className={'bl-btn'+(record.signedCopyName?'':' bl-btn--primary')} href={pdfPath(record)} download onClick={()=> { analytics.event('mvp_contract_action',{action:'download'}); }}><Download size={16}/>Скачать договор</a>
       {!record.signedCopyName&&<h3 className="bl-h4">2. Загрузите подписанный файл</h3>}
       <div className="mvp-copy-upload">
         <label className="bl-btn mvp-file" aria-disabled={working}><FileUp size={16} aria-hidden="true"/>{record.signedCopyName?'Заменить подписанный экземпляр':'Загрузить подписанный экземпляр'}
@@ -126,8 +133,8 @@ export function ContractDocument({record,staff=false,onChange}:{record:ContractR
       ? <details className="sf-manual"><summary>Получили договор вне кабинета?</summary>{confirmationControls}</details>
       : confirmationControls}
     {preview&&<ContractPreview record={record} staff={staff} onClose={()=> { setPreview(false); }}/>}
-    <div className="bl-row"><button type="button" className="bl-btn" onClick={()=> { setPreview(true); }}>Показать договор</button>{partnerDemo?<button type="button" className="bl-btn" disabled={working} onClick={()=>void action('download')}><Download size={16}/>Скачать договор</button>
-      :!signing&&<a className="bl-btn" href={pdfPath(record,staff)} download><Download size={16}/>Скачать договор</a>}
+    <div className="bl-row"><button type="button" className="bl-btn" onClick={()=> { if(!staff)analytics.event('mvp_contract_action',{action:'preview'}); setPreview(true); }}>Показать договор</button>{partnerDemo?<button type="button" className="bl-btn" disabled={working} onClick={()=>void action('download')}><Download size={16}/>Скачать договор</button>
+      :!signing&&<a className="bl-btn" href={pdfPath(record,staff)} download onClick={()=> { if(!staff)analytics.event('mvp_contract_action',{action:'download'}); }}><Download size={16}/>Скачать договор</a>}
       <button type="button" className="bl-btn" disabled={working||partnerDemo} onClick={()=>void action('email')}><Mail size={16}/>{staff?'Отправить партнёру на почту':'Отправить мне на почту'}</button></div>
     <small>{partnerDemo?'Отправка почты доступна в кабинете с сервером.':'Адрес получателя · '+record.email}</small>
     {message&&<p role="status">{message} {!staff&&message.startsWith('Договор отправлен')&&['http://127.0.0.1:5184','http://localhost:5184'].includes(location.origin)&&<a href={'/api/local-contract-mail/'+record.id} download>Скачать вложение из тестовой почты</a>}</p>}{!signing&&error&&<p role="alert">{error}</p>}
@@ -256,6 +263,7 @@ function Requisites({id,initial,record,onSave,onSubmitCampaign,file,fileSource,f
     setError('')
     const form=e.currentTarget
     if(!form.checkValidity()){
+      analytics.event('mvp_validation_error', { stage: 'requisites', error_count: form.querySelectorAll('input:invalid,select:invalid').length })
       if(additional.current?.querySelector('input:invalid'))additional.current.open=true
       const first=form.querySelector<HTMLElement>('input:invalid,select:invalid')
       const target=first?.hidden?first.parentElement?.querySelector<HTMLElement>('[role=combobox]'):first
@@ -270,10 +278,14 @@ function Requisites({id,initial,record,onSave,onSubmitCampaign,file,fileSource,f
       const action = value === 'send' || value === 'download' || value === 'email' ? value : 'preview'
       const draftVersion=await beforeGenerate()
       const prepared=await mvpRequest<ContractRecord>('/contracts/'+id,{draftVersion,inn,details:fields,attachment:file,version:record?.version??0,partnerIsRightsHolder},session.email)
+      analytics.event('mvp_contract_ready', { action })
       flushSync(()=> { onSave(prepared); })
       if(action==='send')await onSubmitCampaign(prepared)
       else await openDocument(prepared,action)
-    }catch(err){setError(errorMessage(err))}finally{setBusy(false);onReading(false)}
+    } catch (err) {
+      analytics.event('mvp_contract_error')
+      setError(errorMessage(err))
+    } finally { setBusy(false); onReading(false) }
   }
   return <form id="campaign-requisites" className="bl-stack mvp-contract-form" aria-busy={busy} noValidate onSubmit={event => void submit(event)}>
     {manualInn || editing ? <>
@@ -357,6 +369,7 @@ export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onR
   const [preview,setPreview]=useState<ContractRecord|null>(null),[delivery,setDelivery]=useState<{text:string;error?:boolean}|null>(null)
   async function openDocument(r:ContractRecord,action:DocumentAction){
     setDelivery(null)
+    analytics.event('mvp_contract_action',{action})
     if(action==='preview'){setPreview(r);return}
     if(action==='email'){
       try{await mvpRequest('/contracts/'+id+'/email',{version:r.version},session.email);setDelivery({text:'Договор отправлен на '+r.email})}
@@ -386,6 +399,7 @@ export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onR
     : {inn:'',fields:{}})
   function selectMethod(value:NonNullable<ContractInput['method']>) {
     if(value===method)return
+    analytics.event('mvp_requisites_method', { method: value })
     const lookupInn=method==='inn'?input.inn:input.lookupInn
     const fileInn=input.fileSource?.enteredInn??input.fileSource?.inn
     const inn=value==='file'?fileInn??'':lookupInn??''

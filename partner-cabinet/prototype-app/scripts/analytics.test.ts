@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { acquisitionTags, analytics, createFunnelTracker, safeParams, type EventParams } from '../src/analytics.ts'
+import { acquisitionTags, allowPublicClick, analytics, createFunnelTracker, safeParams, type EventParams } from '../src/analytics.ts'
 
 void test('analytics accepts only fixed categories and bounded metrics, never form data', () => {
   const input = {
@@ -85,12 +85,14 @@ void test('MVP conversion requires an action, receipt views are canonical and ne
   tracker.view('/app/')
   tracker.event('mvp_code_sent')
   tracker.event('mvp_email_verified')
-  tracker.event('mvp_company_confirmed')
-  tracker.view('/app/campaigns')
   tracker.view('/app/campaigns/new')
+  tracker.event('mvp_requisites_view')
+  tracker.event('mvp_company_confirmed')
+  tracker.event('mvp_contract_ready')
   tracker.event('mvp_submit_attempt')
   tracker.event('mvp_submit_error')
   assert.equal(calls.some(c => c[1] === 'mvp_campaign_submitted'), false)
+  tracker.event('mvp_submit_attempt')
   tracker.event('mvp_campaign_submitted', { online:true, address_count:0 })
   tracker.view('/app/campaigns/detail')
   tracker.view('/app/campaigns/detail')
@@ -99,4 +101,46 @@ void test('MVP conversion requires an action, receipt views are canonical and ne
   assert.equal(calls.filter(c => c[1] === 'mvp_campaign_submitted').length, 1)
   assert.equal(calls.filter(c => c[1] === '/app/campaigns/detail').length, 2)
   assert.ok(calls.filter(c=>c[0]==='reachGoal').every(c => (c[2] as {product:string}).product==='campaign_mvp'))
+})
+
+void test('Витрина учитывает вход один раз, различает каталог и карточку и учитывает новый визит', () => {
+  const calls: unknown[][] = []
+  const tracker = createFunnelTracker((...args) => calls.push(args))
+  tracker.view('/market/')
+  tracker.view('/market/')
+  tracker.view('/market/offer')
+  tracker.view('/market/offer')
+  tracker.event('market_offer_open', { surface: 'search', has_promo: true })
+  tracker.view('/market/')
+  tracker.view(null)
+  tracker.view('/market/offer')
+  assert.deepEqual(calls.map(c => c[1]), [
+    '/market/', 'market_view', '/market/offer', 'market_offer_open', '/market/', '/market/offer', 'market_view',
+  ])
+  assert.deepEqual(calls[3]?.[2], { product: 'market', schema: 1, surface: 'search', has_promo: true })
+})
+
+void test('Цели витрины не передают произвольный текст, координаты, коды и ссылки', () => {
+  const data = {
+    surface: 'пользовательский запрос', filter: 'city', destination: 'https://example.test/secret',
+    promo: 'CODE', query: 'example', lat: 54, city: 'Москва', offerId: 'private-id', action: 'add',
+  } as unknown as EventParams
+  assert.deepEqual(safeParams(data), { product: 'campaign_v4', schema: 1, filter: 'city', action: 'add' })
+})
+
+void test('Общий счётчик по умолчанию работает только в production и поддерживает отключение', async () => {
+  const { funnelCounterId } = await import('../shared/funnel-counter.ts')
+  assert.equal(funnelCounterId({ MODE: 'production' }), 115140394)
+  assert.equal(funnelCounterId({ MODE: 'development' }), 0)
+  assert.equal(funnelCounterId({ MODE: 'partner-demo', VITE_METRIKA_ID: '115140394' }), 0)
+  for (const id of ['0', '-1', '1.2', 'invalid']) {
+    assert.equal(funnelCounterId({ MODE: 'production', VITE_METRIKA_ID: id }), 0)
+  }
+})
+
+void test('Карта кликов пропускает только публичные адреса с известными параметрами', () => {
+  const allows = (path: string) => allowPublicClick(new URL(path, 'https://example.test'))
+  for (const path of ['/', '/v6/', '/v6?utm_source=fixture#showcase', '/market', '/market/?utm_source=test', '/market?view=search', '/market/offer/abc-123']) assert.ok(allows(path))
+  for (const path of ['/app/', '/app/staff', '/?view=search', '/v6#private', '/v6?email=private', '/marketing', '/market?q=private', '/market?view=other', '/market/?utm_source=a&utm_source=secret',
+    '/market/offer/abc#private', '/market?utm_source=abc@example.test']) assert.ok(!allows(path))
 })

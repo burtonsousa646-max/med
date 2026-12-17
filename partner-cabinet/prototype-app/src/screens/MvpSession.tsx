@@ -148,7 +148,7 @@ export function MvpLogin() {
       if (step === 'email' || resend) {
         const result = await mvpRequest<{challenge:string}>('/code', { email })
         rememberLogin({email,challenge:result.challenge,expiresAt:Date.now()+600_000})
-        setChallenge(result.challenge); setCode(''); setResent(resend); analytics.event('mvp_code_sent')
+        setChallenge(result.challenge); setCode(''); setResent(resend); analytics.event('mvp_code_sent', { action: resend ? 'resend' : 'send' })
       } else {
         await mvpRequest('/verify', { email, code, challenge })
         const verified = await mvpRequest<MvpSession | null>('/session')
@@ -158,6 +158,7 @@ export function MvpLogin() {
         queryClient.setQueryData(sessionKey, verified)
       }
     } catch (e) {
+      analytics.event('mvp_login_error', { stage: resend ? 'email' : step })
       setError(errorMessage(e))
       const status=jsonObject(e)?.status
       if(step==='code' && !resend && (status===400 || status===401 || status===422)) setCodeRejected(true)

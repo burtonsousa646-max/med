@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useNavigate, useOutlet, useSearchParams } from 'react-router'
 import { CreditCard, LayoutGrid, MonitorSmartphone, Shapes, ShoppingBag, type LucideIcon } from 'lucide-react'
@@ -122,6 +122,17 @@ export default function Market() {
   const initialIntro = !detail && !legacyId && !view && !params.has('panel') && !fromCenter && !prefs.seenInterests
   const preferencesView = !detail && (view === 'interests' || view === 'brands') ? view : initialIntro ? 'interests' : null
   const hasOverlay = assistantOpen || bookmarksOpen || !!preferencesView || mapOpen || nearbyOpen || cityOpen
+  const panel = detail || legacyId ? null : preferencesView ?? (assistantOpen ? 'search' : bookmarksOpen ? 'bookmarks' : nearbyOpen ? 'nearby' : null)
+  const previousPanel = useRef<typeof panel>(null)
+  useEffect(() => {
+    if (panel && previousPanel.current !== panel) analytics.event('market_panel_view', { surface: panel })
+    previousPanel.current = panel
+  }, [panel])
+  function chooseCategory(key: string, surface: 'catalog' | 'nearby') {
+    if (category === key) return
+    setCategory(key)
+    analytics.event('market_filter', { surface, filter: 'category' })
+  }
   const isOfferPage = !!detail
   const position = useRef<{id:string;top:number} | null>(null)
   useLayoutEffect(()=>{
@@ -163,6 +174,11 @@ export default function Market() {
     if (needsTail) void tail.refetch()
   }
   const pages = feed.data?.pages
+  async function loadMore() {
+    const next = await feed.fetchNextPage()
+    if (!next.isFetchNextPageError && (next.data?.pages.at(-1)?.items.length ?? 0) > 0 &&
+        (next.data?.pages.length ?? 0) > (pages?.length ?? 0)) analytics.event('market_more', { surface: 'catalog' })
+  }
   const counts: Record<string,number> = pages?.[0]?.categories ?? {}
   // A previously deployed feed may not include category totals yet.
   if (pages && !pages[0]?.categories) {
@@ -202,8 +218,8 @@ export default function Market() {
         window.scrollTo(0,0)
       }}/>
       <nav className="market-header__nav" aria-label="Меню маркета">
-        <Link className="bl-btn bl-btn--ghost" to="/" onClick={()=> { analytics.event('market_signup_click'); }}>Стать партнёром</Link>
-        <Link className="bl-btn bl-btn--s" to="/app/" onClick={()=> { analytics.event('market_signup_click'); }}>Личный кабинет</Link>
+        <Link className="bl-btn bl-btn--ghost" to="/" onClick={()=> { analytics.event('market_signup_click', { source: 'header', destination: 'landing' }); }}>Стать партнёром</Link>
+        <Link className="bl-btn bl-btn--s" to="/app/" onClick={()=> { analytics.event('market_login_click', { source: 'header' }); }}>Личный кабинет</Link>
       </nav>
     </header>
     <OfferExposureScope paused={mapOpen || cityOpen || !!preferencesView}>
@@ -239,7 +255,7 @@ export default function Market() {
         {!partnerDemo &&
           <PublishedNearby open={nearbyOpen} city={nearbyCity} category={category} categories={catalogCategories}
             position={nearbyPosition} onPosition={setNearbyPosition} onCity={setNearbyCity}
-            onCategory={key=>{setCategory(key);analytics.event('market_filter')}}
+            onCategory={key=>{chooseCategory(key,'nearby')}}
             onOpen={()=> { changeNearby(true); }} onClose={()=> { changeNearby(false); }}
             returnTo={'/market/'+(params.size ? '?'+params.toString() : '')} restored={nearbyRow.current}
             onNavigate={key=>{nearbyRow.current=key;rememberControl('market-nearby')}}/>}
@@ -259,7 +275,7 @@ export default function Market() {
               else if (chip.left<bounds.left+4) row.scrollLeft-=bounds.left+4-chip.left
             }}>
             {[{key:'',label:'Всё',Icon:LayoutGrid},...sections].map(({key,label,Icon})=>
-              <Chip key={key} on={category===key} onClick={()=>{setCategory(key);analytics.event('market_filter')}}>
+              <Chip key={key} on={category===key} onClick={()=>{chooseCategory(key,'catalog')}}>
                 <Icon size={18} aria-hidden="true"/>{label}
               </Chip>)}
           </div>
@@ -283,11 +299,11 @@ export default function Market() {
                   <div className="market-catalog">{offers.map(o=><BenefitCard grouped key={o.id} offer={o} onNavigate={rememberCard}/>)}</div>
                 </section>
               })}</div>}
-            {feed.hasNextPage && <button className="bl-btn" disabled={feed.isFetchingNextPage} onClick={()=>{analytics.event('market_more');void feed.fetchNextPage()}}>Показать ещё</button>}
+            {feed.hasNextPage && <button className="bl-btn" disabled={feed.isFetchingNextPage} onClick={()=>void loadMore()}>Показать ещё</button>}
         </OfferExposureHidden>}
     </main>
     {!hasOverlay && <MarketDock onBookmarks={()=> { changePanel('bookmarks',true); }} onAssistant={()=> { changePanel('search',true); }}/>}
-    <footer className="near-foot bl-caption"><span>Реклама. Условия предложений предоставляют партнёры.</span><Link to="/app/?start=campaign" onClick={()=> { analytics.event('market_signup_click'); }}>Разместить предложение</Link></footer>
+    <footer className="near-foot bl-caption"><span>Реклама. Условия предложений предоставляют партнёры.</span><Link to="/app/?start=campaign" onClick={()=> { analytics.event('market_signup_click', { source: 'footer', destination: 'campaign' }); }}>Разместить предложение</Link></footer>
     </OfferExposureHidden>}</OfferExposureScope>
   </div>
 }

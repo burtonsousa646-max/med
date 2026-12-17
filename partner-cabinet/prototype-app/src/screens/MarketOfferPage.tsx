@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowUpRight, CalendarDays, ChevronDown, FileText, Globe, Ma
 import { partnerPreviewHash, staffPreviewHash, type MarketOffer } from '../../shared/market'
 import { normalizeOfferAddress } from '../../shared/offer-location'
 import { marketArtworkUrl } from '../../shared/beeline-benefits'
-import { analytics } from '../analytics'
+import { analytics, type EventParams } from '../analytics'
 import '../../../design-system/offer-selections/element.js'
 import '../../../design-system/offer-selections/style.css'
 import { SubscriberBadge } from '../ui'
@@ -39,7 +39,7 @@ function SourceTerms({sections}:{sections:Term[]}) {
     </details>)}</div>
 }
 
-function OfferContent({offer,selectedAddress,cabinetPreview}:{offer:MarketOffer;selectedAddress?:string;cabinetPreview:boolean}) {
+function OfferContent({offer,selectedAddress,cabinetPreview,surface}:{offer:MarketOffer;selectedAddress?:string;cabinetPreview:boolean;surface:EventParams['surface']}) {
   const [revealed,setRevealed] = useState(false)
   const [copied,setCopied] = useState('')
   const recorded = useRef('')
@@ -50,10 +50,10 @@ function OfferContent({offer,selectedAddress,cabinetPreview}:{offer:MarketOffer;
     document.title = brand+' — '+benefit+' · Лучшее рядом'
     if (!cabinetPreview && recorded.current !== offer.id) {
       void recordMarketAction(offer.id,'open')
-      analytics.event('market_offer_open')
+      analytics.event('market_offer_open', { surface, has_promo: !!offer.offer.promo })
       recorded.current = offer.id
     }
-  },[offer.id,brand,benefit,cabinetPreview])
+  },[offer.id,brand,benefit,cabinetPreview,surface,offer.offer.promo])
   const {source,website,online,addresses} = offer
   const selected = !online && selectedAddress
     ? addresses.find(address => normalizeOfferAddress(address) === normalizeOfferAddress(selectedAddress))
@@ -64,17 +64,19 @@ function OfferContent({offer,selectedAddress,cabinetPreview}:{offer:MarketOffer;
   const artwork = marketArtworkUrl(offer)
   const validity = marketValidity(offer)
   const summaryCondition = !source && (condition==='Онлайн' || addresses.includes(condition)) ? '' : condition
-  function recordSelection(event?:'market_partner_visit'|'market_code_reveal') {
+  function recordSelection(action: 'reveal' | 'route' | 'beeline' | 'partner') {
     if (cabinetPreview) return
-    void recordMarketAction(offer.id,event==='market_code_reveal'?'reveal':event==='market_partner_visit'?'site':'route')
-    if (event) analytics.event(event)
+    void recordMarketAction(offer.id, action === 'beeline' || action === 'partner' ? 'site' : action)
+    if (action === 'reveal') analytics.event('market_code_reveal')
+    else if (action === 'route') analytics.event('market_route')
+    else analytics.event('market_partner_visit', { destination: action })
     void selectMarketOffer(offer.id).then(({selectionCount}) => {
       queryClient.setQueryData<MarketOffer>(['market-detail',offer.id],current =>
         current && {...current,selectionCount:Math.max(current.selectionCount ?? 0,selectionCount)})
     }).catch(() => { /* A statistics failure must not interrupt the offer action. */ })
   }
-  function recordLink(event:MouseEvent<HTMLAnchorElement>, goal?:'market_partner_visit') {
-    if (event.button===0 || event.button===1) recordSelection(goal)
+  function recordLink(event:MouseEvent<HTMLAnchorElement>, action:'route' | 'beeline' | 'partner') {
+    if (event.button===0 || event.button===1) recordSelection(action)
   }
   async function copyCode() {
     try {
@@ -108,14 +110,14 @@ function OfferContent({offer,selectedAddress,cabinetPreview}:{offer:MarketOffer;
       })}
       {(source || website || promo) && <div className="market-page__actions">
         {source && <SubscriberBadge id="market-subscriber-badge"/>}
-        {promo && revealed && <div className="market-page__code" aria-live="polite">{promo}</div>}
+        {promo && revealed && <div className="market-page__code ym-hide-content" aria-live="polite">{promo}</div>}
         {promo && <button className="bl-btn bl-btn--primary" onClick={revealed ? copyCode : ()=>{
-          setRevealed(true); recordSelection('market_code_reveal')
+          setRevealed(true); recordSelection('reveal')
         }}>{revealed ? 'Скопировать промокод' : 'Показать промокод'}</button>}
         {source && <a className="bl-btn bl-btn--primary" href={source.url} target="_blank" rel="noopener noreferrer sponsored" aria-describedby="market-subscriber-badge market-login-hint"
-          onClick={event=> { recordLink(event,'market_partner_visit'); }} onAuxClick={event=> { recordLink(event,'market_partner_visit'); }}>Получить на сайте билайна<ArrowUpRight size={18} aria-hidden="true"/></a>}
+          onClick={event=> { recordLink(event,'beeline'); }} onAuxClick={event=> { recordLink(event,'beeline'); }}>Получить на сайте билайна<ArrowUpRight size={18} aria-hidden="true"/></a>}
         {website && <a className={'bl-btn '+(promo ? '' : 'bl-btn--primary')} href={website} target="_blank" rel="noopener noreferrer sponsored"
-          onClick={event=> { recordLink(event,'market_partner_visit'); }} onAuxClick={event=> { recordLink(event,'market_partner_visit'); }}>На сайт партнёра<ArrowUpRight size={18} aria-hidden="true"/></a>}
+          onClick={event=> { recordLink(event,'partner'); }} onAuxClick={event=> { recordLink(event,'partner'); }}>На сайт партнёра<ArrowUpRight size={18} aria-hidden="true"/></a>}
         {source && <p className="bl-caption" id="market-login-hint">Для получения понадобится вход на сайте билайна.</p>}
         {copied && <span className="bl-caption" role="status">{copied}</span>}
       </div>}
@@ -125,15 +127,18 @@ function OfferContent({offer,selectedAddress,cabinetPreview}:{offer:MarketOffer;
           <span className="market-page__place"><MapPin size={16} aria-hidden="true"/>{address}
             {address===selected && <span className="bl-caption market-page__selected-address">Выбранный адрес</span>}
           </span>
-          <a className="bl-btn bl-btn--s" href={`https://yandex.ru/maps/?${new URLSearchParams({rtext:'~'+address,rtt:'pd'}).toString()}`}
+          <a className="bl-btn bl-btn--s ym-disable-tracklink" href={`https://yandex.ru/maps/?${new URLSearchParams({rtext:'~'+address,rtt:'pd'}).toString()}`}
             target="_blank" rel="noopener noreferrer" aria-label={'Проложить маршрут — '+address}
-            onClick={event=> { recordLink(event); }} onAuxClick={event=> { recordLink(event); }}>
+            onClick={event=> { recordLink(event,'route'); }} onAuxClick={event=> { recordLink(event,'route'); }}>
             <Navigation size={16} aria-hidden="true"/>Проложить маршрут
           </a>
         </li>)}</ul>
       </section>}
-      <button type="button" className="bl-btn market-page__terms-toggle" aria-haspopup="dialog" onClick={()=>termsSheet.current?.showModal()}>Условия предложения</button>
-      <div className="market-page__legal">
+      <button type="button" className="bl-btn market-page__terms-toggle" aria-haspopup="dialog" onClick={()=>{
+        termsSheet.current?.showModal()
+        if (!cabinetPreview && termsSheet.current?.open) analytics.event('market_terms_open')
+      }}>Условия предложения</button>
+      <div className="market-page__legal ym-hide-content">
         <p>Реклама · {offer.name || brand}{offer.erid && ' · erid '+offer.erid}</p>
         {source && <p>{source.name} · Данные от {dateLabel(source.fetchedAt)}</p>}
       </div>
@@ -173,6 +178,8 @@ export default function MarketOfferPage() {
   useMarketReferral(id)
   const location = useLocation()
   const state = location.state as {
+    fromLanding?: boolean
+    surface?: 'brands' | 'promo' | 'day'
     fromCampaign?: boolean
     partnerPreview?: boolean
     fromStaff?: boolean
@@ -187,6 +194,8 @@ export default function MarketOfferPage() {
   const fromMap = state?.fromCatalog && state.fromMap
   const fromBookmarks = state?.fromCatalog && state.fromBookmarks
   const fromNearby = state?.fromCatalog && typeof state.fromNearby === 'string' ? state.fromNearby : ''
+  const surface = fromAssistant ? 'search' : fromBookmarks ? 'bookmarks' : fromMap || fromNearby ? 'nearby'
+    : state?.fromLanding ? 'landing' : state?.fromCatalog ? state.surface ?? 'catalog' : 'direct'
   const navigate = useNavigate()
   const {hash,pathname,search}=location
   const partnerPreview=hash===partnerPreviewHash || state?.partnerPreview===true
@@ -210,11 +219,11 @@ export default function MarketOfferPage() {
           event.preventDefault(); void navigate(-1)
         }
       }}><ArrowLeft size={18} aria-hidden="true"/>{cabinetPreview ? 'В кабинет' : fromNearby ? 'В раздел «Рядом»' : fromAssistant ? 'К диалогу beeGPT' : fromBookmarks ? 'В избранное' : fromMap ? 'К карте' : 'В каталог'}</Link>
-      {!detail.error && detail.data && <OfferBookmarkButton id={id}/>}
+      {!detail.error && detail.data && <OfferBookmarkButton id={id} cabinetPreview={cabinetPreview}/>}
     </div>
     {cabinetPreview && <p className="market-page__partner-preview" role="status">{staffPreview ? 'Служебный просмотр. Просмотры и действия не попадут в статистику.' : 'Вы открыли предложение из кабинета. Этот просмотр и ваши клики не попадут в статистику.'}</p>}
     {detail.error ? <h1 className="bl-h3" role="alert">{detail.error.message}</h1> : detail.data
-      ? <OfferContent key={id} cabinetPreview={cabinetPreview} offer={detail.data} selectedAddress={fromNearby && typeof state?.selectedAddress === 'string' ? state.selectedAddress : undefined}/>
+      ? <OfferContent key={id} cabinetPreview={cabinetPreview} offer={detail.data} surface={surface} selectedAddress={fromNearby && typeof state?.selectedAddress === 'string' ? state.selectedAddress : undefined}/>
       : <p role="status">Загружаем предложение…</p>}
   </main>
 }

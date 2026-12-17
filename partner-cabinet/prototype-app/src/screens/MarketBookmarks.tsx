@@ -1,3 +1,4 @@
+import { analytics } from '../analytics'
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { ArrowLeft, Bookmark } from 'lucide-react'
 import type { MarketOffer } from '../../shared/market'
@@ -39,7 +40,7 @@ function subscribeToSaved(notify: () => void) {
   }
 }
 
-function toggleSaved(id: string) {
+function toggleSaved(id: string, cabinetPreview: boolean) {
   const remove = readSaved().includes(id)
   const at = Date.now()
   try {
@@ -48,13 +49,14 @@ function toggleSaved(id: string) {
     memoryChanges.delete(id)
   } catch { memoryChanges.set(id,remove ? null : at) }
   window.dispatchEvent(new Event(changed))
+  if (!cabinetPreview) analytics.event('market_bookmark', { action: remove ? 'remove' : 'add' })
 }
 
-export function OfferBookmarkButton({id}:{id:string}) {
+export function OfferBookmarkButton({id,cabinetPreview=false}:{id:string;cabinetPreview?:boolean}) {
   const active = useSyncExternalStore(subscribeToSaved, readSaved).includes(id)
   const label = active ? 'Убрать из избранного' : 'Добавить в избранное'
   return <button className="market-bookmark-action" type="button" aria-pressed={active}
-    aria-label={label} title={label} onClick={()=> { toggleSaved(id); }}>
+    aria-label={label} title={label} onClick={()=> { toggleSaved(id,cabinetPreview); }}>
     <Bookmark size={21} fill={active ? 'currentColor' : 'none'} aria-hidden="true"/>
   </button>
 }
@@ -121,7 +123,7 @@ export function MarketBookmarks({open,offers,loading,error,onRetry,onClose,onAss
   function remember(control:string) {
     restore.current = {control,top:dialog.current?.scrollTop ?? 0}
   }
-  return <dialog id="market-bookmarks" ref={dialog} className="market-bookmarks" aria-labelledby="market-bookmarks-title"
+  return <dialog id="market-bookmarks" ref={dialog} className="market-bookmarks ym-hide-content" aria-labelledby="market-bookmarks-title"
     onCancel={event=>{event.preventDefault();onClose()}}>
     {open && <div className="market-bookmarks__content">
       <button className="market-bookmarks__back" type="button" aria-label="Назад из избранного" onClick={onClose}>

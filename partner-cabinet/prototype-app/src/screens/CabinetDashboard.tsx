@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { analytics } from '../analytics'
 import { Select } from '../ui'
 import { useQuery } from '@tanstack/react-query'
 import { promoOffer } from '../../shared/campaign-market'
@@ -30,7 +31,7 @@ function rowLabel(row:DashboardRow,staff:boolean) {
 }
 
 function PartnerRowAction({row}:{row:DashboardRow}) {
-  if(row.status==='published' && row.publicId)return <Link to={partnerPreviewPath(row.publicId)} state={{fromCampaign:true}}>Открыть на витрине</Link>
+  if(row.status==='published' && row.publicId)return <Link to={partnerPreviewPath(row.publicId)} state={{fromCampaign:true}} onClick={()=> { analytics.event('mvp_public_offer_click',{source:'cabinet'}); }}>Открыть на витрине</Link>
   const path=campaignRowPath(row,false)
   if(row.progress==='awaiting_payment')return <Link to={path}>Как оплатить</Link>
   if(row.progress==='signature')return <Link to={path+'?section=contract'}>Как подписать договор</Link>
@@ -105,7 +106,7 @@ export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard
   return <>
     {!staff && <><div className="crm-page-heading"><div><h1>рекламные кампании</h1><p>Предложения ваших организаций и их публикация на витрине.</p></div>
       <div className="crm-heading-actions">
-      {!firstCampaign && <Link className={resumeDraft?'bl-btn':'bl-btn bl-btn--primary crm-primary'} to="/app/campaigns/new"><Plus size={17}/>новая кампания</Link>}</div></div>
+      {!firstCampaign && <Link className={resumeDraft?'bl-btn':'bl-btn bl-btn--primary crm-primary'} to="/app/campaigns/new" onClick={()=> { analytics.event('mvp_create_click',{source:'cabinet'}); }}><Plus size={17}/>новая кампания</Link>}</div></div>
       {!filtered && total>0 && (task?.progress==='signature'||task?.progress==='awaiting_payment') && <section className="crm-card mvp-pending-task" aria-labelledby="pending-task">
         <div><h2 id="pending-task">{progressLabel(task.progress)}</h2><p>{rowLabel(task,false)}</p></div>
         <div className="bl-row"><PartnerRowAction row={task}/>
@@ -113,7 +114,7 @@ export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard
         </div>
       </section>}
       {!filtered && <PartnerDrafts {...drafts} highlight={resumeDraft}/>}
-      {firstCampaign && <section className="crm-card crm-empty"><h2>Создайте первую кампанию</h2><p>Опишите акцию или вставьте ссылку на сайт. Вернуться к черновику можно в любой момент.</p><Link className="bl-btn bl-btn--primary" to="/app/campaigns/new">Создать кампанию</Link></section>}
+      {firstCampaign && <section className="crm-card crm-empty"><h2>Создайте первую кампанию</h2><p>Опишите акцию или вставьте ссылку на сайт. Вернуться к черновику можно в любой момент.</p><Link className="bl-btn bl-btn--primary" to="/app/campaigns/new" onClick={()=> { analytics.event('mvp_create_click',{source:'cabinet'}); }}>Создать кампанию</Link></section>}
       {submittedId !== undefined && submitted.data&&<section className="crm-card" role="status"><h2>{promoOffer(submitted.data.promo).title}</h2>
         <p>Текущий этап · {progressLabel(campaignProgress(submitted.data))}</p>
         <Link to={home+'/'+submittedId}>Открыть кампанию</Link></section>}</>}

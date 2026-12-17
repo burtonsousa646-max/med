@@ -57,7 +57,7 @@ function MarketPromoSlide({offer,active,onNavigate}:{offer:MarketOffer;active:bo
   return <article ref={exposure.ref} className="market-promo__slide"
     data-promo-art={offer.source && featuredArt.has(artId) ? artId : undefined}>
     <Link id={linkId} className="market-promo__link" to={marketOfferPath(offer.id)+exposure.fragment}
-      tabIndex={active ? undefined : -1} state={{fromCatalog:true}}
+      tabIndex={active ? undefined : -1} state={{fromCatalog:true, surface:'promo'}}
       onClick={event=>{
         exposure.click()
         if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onNavigate(event.currentTarget)

@@ -23,9 +23,10 @@ test('Метрика лендинга, витрины и пути партнёр
   t.after(() => browser.close())
   const errors = []
   async function visit(path, { mobile = false, motion = false, js = true, block = false, host = origin } = {}) {
-    const page = await browser.newPage({ viewport: mobile ? {width:390,height:844} : {width:1366,height:900},
+    const context = await browser.newContext({ viewport: mobile ? {width:390,height:844} : {width:1366,height:900},
       reducedMotion: motion ? 'no-preference' : 'reduce', javaScriptEnabled: js })
-    t.after(() => page.close())
+    t.after(() => context.close())
+    const page = await context.newPage()
     page.setDefaultTimeout(6000)
     page.on('pageerror', error => errors.push(error.message))
     await page.clock.setFixedTime(new Date('2026-12-04T12:00:00+03:00'))
@@ -177,14 +178,17 @@ test('Метрика лендинга, витрины и пути партнёр
     await page.getByLabel('код из письма').fill('654321')
     await button('подтвердить').click()
     await button('Отправить кампанию').click()
+    await page.getByLabel('Заголовок предложения').fill('Скидка на завтрак')
     await page.getByLabel('промокод',{exact:true}).fill('TEST2026')
     await page.getByLabel('скидка, %').fill('10')
     await page.getByRole('radio',{name:'Только онлайн',exact:true}).check()
+    await page.getByLabel('Ссылка для заказа').fill('https://order.example.test/private-cart')
     await button('Отправить кампанию').click()
     await page.getByText('Нет подтверждения').waitFor()
     assert.ok(!(await goals()).includes('mvp_campaign_submitted'))
     await button('Отправить кампанию').click()
-    await page.getByRole('heading',{name:'Кампания TEST2026'}).waitFor()
+    await page.locator('.mvp-done h1').filter({hasText:'Скидка на завтрак'}).waitFor()
+    assert.equal(promo.site,'https://order.example.test/private-cart')
     await page.waitForFunction(()=>window.calls.some(c=>c[2]==='mvp_receipt_view'))
     const sent = await calls()
     assert.deepEqual((await goals()).filter(name=>name!=='mvp_section_view'),[
@@ -198,6 +202,33 @@ test('Метрика лендинга, витрины и пути партнёр
       origin+'/?utm_source=fixture',origin+'/app/',origin+'/app/campaigns/new',origin+'/app/campaigns/detail',
     ])
     for (const value of ['private-',profile.inn,'654321','TEST2026','draft=']) assert.ok(!JSON.stringify(sent).includes(value))
+  })
+
+  await t.test('Просмотры из обоих кабинетов исключены даже после перезагрузки', async () => {
+    for (const hash of ['#partner-preview','#staff-preview']) {
+      const { page, external, button, calls } = await visit('/market/offer/private-id-0'+hash)
+      await page.getByRole('link',{name:'В кабинет',exact:true}).waitFor()
+      if (hash==='#partner-preview') await page.waitForURL(url=>!url.hash)
+      await page.reload()
+      await page.getByRole('link',{name:'В кабинет',exact:true}).waitFor()
+      await button('Добавить в избранное').click()
+      await button('Условия предложения').click()
+      await button('Закрыть условия').click()
+      await button('Показать промокод').click()
+      await page.evaluate(() => Object.defineProperty(navigator,'clipboard',{value:{ writeText:async()=>{} }}))
+      await button('Скопировать промокод').click()
+      await page.getByText('Промокод скопирован').waitFor()
+      assert.deepEqual(await calls(),[])
+      assert.ok(!external.some(url=>url.includes('mc.yandex.ru')))
+      // Скопированная ссылка открывается в новой вкладке без состояния предпросмотра.
+      const client = await page.context().newPage()
+      client.setDefaultTimeout(6000)
+      await client.goto(origin + new URL(page.url()).pathname)
+      await client.waitForFunction(()=>window.calls?.some(c=>c[2]==='market_offer_open'))
+      const events = await client.evaluate(()=>window.calls.filter(c=>c[1]==='reachGoal').map(c=>c[2]))
+      assert.deepEqual(events,['market_view','market_offer_open'])
+      await client.close()
+    }
   })
 
   await t.test('Мобильная витрина, каталог, поиск, избранное и промокод', async () => {

@@ -6,7 +6,7 @@
 .poster-proof-head h2, .poster-controls h2 { margin: 0; }
 .poster-proof .bl-caption, .poster-controls .bl-caption { color: var(--color-text-secondary); }
 .poster-proof > p, .poster-saved { margin: 0; padding: 0 20px 16px; }
-.poster-desk { display: grid; place-items: center; background: #e9e8e4; padding: clamp(18px, 2.5vw, 36px); }
+.poster-desk { display: grid; place-items: center; background: var(--cabinet-soft, var(--crm-bg)); padding: clamp(18px, 2.5vw, 36px); }
 .poster-paper { display: block; width: min(100%, max(220px, calc((100dvh - 365px) * .7071)) ); aspect-ratio: 210 / 297; height: auto; background: white; box-shadow: 0 4px 14px #26231c21, 0 1px 2px #26231c16; }
 .poster-download { justify-content: flex-start; }
 .poster-controls { padding: clamp(18px,2vw,28px); display: grid; gap: 24px; min-width: 0; }
@@ -14,7 +14,7 @@
 .poster-templates legend { margin: 0 0 12px; padding: 0; }
 .poster-templates > div { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
 .poster-templates label { position: relative; display: grid; justify-items: center; align-content: start; text-align: center; gap: 7px; padding: 9px 2px; cursor: pointer; font-size: 12px; line-height: 1.25; border: 1px solid var(--color-border-secondary); border-radius: 10px; }
-.poster-templates label[data-chosen=true] { border-color: #251e08; box-shadow: inset 0 0 0 1px #251e08; background: #fff9e6; }
+.poster-templates label[data-chosen=true] { border-color: var(--cabinet-accent); box-shadow: inset 0 0 0 1px var(--cabinet-accent); background: var(--cabinet-soft); color: var(--color-text-link); }
 .poster-templates label:focus-within, .poster-file:focus-visible { outline: 2px solid var(--color-text-link); outline-offset: 2px; }
 .poster-templates input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .poster-mini { width: 32px; height: 45px; background: #fff; border: 1px solid #0002; display: block; position: relative; color: #151515; overflow: hidden; }
@@ -31,12 +31,12 @@
 .poster-images p { margin: 0; }
 .poster-upload { display: grid; align-content: start; gap: 7px; min-width: 0; }
 .poster-upload-title, .poster-copy label > span { font-size: 14px; font-weight: 600; }
-.poster-file { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; border: 1px dashed #a4a09a; border-radius: 9px; cursor: pointer; background: transparent; color: inherit; font: inherit; }
+.poster-file { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 42px; border: 1px dashed var(--crm-muted); border-radius: 9px; cursor: pointer; background: transparent; color: inherit; font: inherit; }
 .poster-file img { object-fit: contain; width: 26px; height: 26px; }
 .poster-upload-dialog { margin: auto; padding: 24px; width: min(400px, calc(100% - 32px)); border: 0; border-radius: 20px; color: var(--color-text-primary); background: var(--color-background-secondary); }
 .poster-upload-dialog::backdrop { background: #14141470; }
 .poster-upload-dialog[open] { display: grid; gap: 16px; }
-.poster-drop { display: grid; gap: 16px; padding: 16px; border: 1px dashed #a4a09a; border-radius: 10px; }
+.poster-drop { display: grid; gap: 16px; padding: 16px; border: 1px dashed var(--crm-muted); border-radius: 10px; }
 .poster-drop input { width: 100%; }
 .poster-upload-dialog > button { justify-self: end; }
 .poster-remove { background: none; border: 0; color: var(--color-text-secondary); text-decoration: underline; cursor: pointer; justify-self: start; padding: 0; }

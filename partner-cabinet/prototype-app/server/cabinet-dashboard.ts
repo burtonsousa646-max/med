@@ -56,27 +56,51 @@ export function cabinetOverview(owner?: string, excluded:readonly string[]=[]): 
   return {today, groups, funnel, recent}
 }
 
-function cabinetRows(owner?:string) {
+// Факт публикации сохраняет пройденные этапы после паузы и архива.
+const milestone = `case
+    when st.status='published' or p.published_at is not null
+      or exists (select 1 from market_withdrawals w where w.submission_id=s.id)
+      or exists (select 1 from campaign_workflow w where w.id=s.id and w.stage='published')
+      or exists (select 1 from campaign_stage_events e
+        where e.submission_id=s.id and (e.previous='published' or e.stage='published'))
+      then 'published'
+    when coalesce(
+      (select k.signed_at is not null from campaign_submission_contracts k
+        where k.submission_id=s.id order by k.reused limit 1),
+      json_extract(s.data,'$.offerAccepted')=1
+    ) then case when p.reviewed=1 and p.erid<>'' then 'verified' else 'signed' end
+    else 'received'
+  end`
+
+function cabinetRows(owner?:string, includeMilestone=false) {
+  const campaignMilestone = includeMilestone ? `, ${milestone} as milestone` : ''
+  const otherMilestone = includeMilestone ? ', null as milestone' : ''
   const campaigns = `select ${common}, st.version, st.status, ${channel} as channel, ${fields('offer.title')} as title,
     ${fields('business.inn')} as inn, ${fields('email')} as email, ${fields('business.city')} as city,
     ${fields('contactName')} as contactName, ${fields('business.phone')} as phone, 'campaign' as kind,
-    cabinet_progress(st.status, k.id, k.signed_at, copy.name, p.reviewed=1 and p.erid<>'', p.paid) as progress
+    cabinet_progress(st.status, k.id, k.signed_at, copy.name, p.reviewed=1 and p.erid<>'', p.paid) as progress${campaignMilestone}
     ${scope(owner)} ${statusJoins}
     left join campaign_contracts k on k.submission_id=s.id
     left join campaign_contract_signed_copies copy on copy.contract_id=k.id and copy.version=k.version
     where 1=1 ${ownerWhere(owner)}`
   const contracts=` union all select k.id,k.created_at,k.company,'',k.version,'contract','unspecified','Договор на размещение',
-    k.inn,k.email,'','','','contract','contract' from campaign_contracts k where k.submission_id is null ${owner===undefined?'':'and k.email=:owner'}`
+    k.inn,k.email,'','','','contract','contract'${otherMilestone} from campaign_contracts k where k.submission_id is null ${owner===undefined?'':'and k.email=:owner'}`
   if (owner !== undefined) return campaigns+contracts
   return campaigns + contracts + ` union all select cabinet_client_id(a.email),coalesce(log.authorized_at,0),
     coalesce(nullif(json_extract(a.profile,'$.company'),''),a.email),'',0,'authorization','unspecified','Клиент до запуска',
-    coalesce(json_extract(a.profile,'$.inn'),''),a.email,'','','','client','authorization'
+    coalesce(json_extract(a.profile,'$.inn'),''),a.email,'','','','client','authorization'${otherMilestone}
     ${partnerAccounts} and not exists (select 1 from campaign_contracts k where k.email=a.email) and a.email not in (select email from campaign_owners where email is not null)`
 }
 
 export function campaignBoard(excluded:readonly string[]):BoardCard[] {
-  return db.prepare(`select id,kind,name,title,code,inn,email,status,version,submittedAt,progress from (${cabinetRows()})
-    order by submittedAt desc,id desc`).all({excluded:JSON.stringify(excluded)}) as BoardCard[]
+  type Row = Omit<BoardCard, 'channel' | 'milestone'> & {
+    channel: NonNullable<BoardCard['channel']>
+    milestone: NonNullable<BoardCard['milestone']> | null
+  }
+  const rows = db.prepare(`select id,kind,name,title,code,inn,email,status,version,submittedAt,progress,channel,milestone
+    from (${cabinetRows(undefined, true)}) order by submittedAt desc,id desc`)
+    .all({excluded:JSON.stringify(excluded)}) as Row[]
+  return rows.map(({channel, milestone, ...card})=>milestone===null ? card : {...card, channel, milestone})
 }
 
 export function cabinetList(params: URLSearchParams, owner?: string, excluded:readonly string[]=[]): DashboardList {

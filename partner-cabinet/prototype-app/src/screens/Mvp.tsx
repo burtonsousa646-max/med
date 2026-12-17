@@ -1,22 +1,23 @@
-import { marketOfferPath } from '../../shared/market'
+import { partnerPreviewPath } from '../../shared/market'
 import { cloneElement, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Check, CircleAlert, Ellipsis } from 'lucide-react'
+import { ArrowLeft, Check, CircleAlert, Ellipsis, Eye } from 'lucide-react'
 import { ContractStep, ContractDocument, contractKey } from './CampaignContract'
 import type { ContractRecord } from '../../shared/campaign-contract'
 import { useSearchParams } from 'react-router'
 import { toast } from '../ui'
+import { Select } from '../Select'
 import { OfferSurfaces } from './OfferSurfaces'
 import { MarketCardPreview, summaryFor } from './BenefitCard'
 import { OfferTermsDialog } from './OfferTermsDialog'
-import { promoMarketCard } from '../../shared/campaign-market'
+import { promoMarketCard, promoOffer } from '../../shared/campaign-market'
 import { maxCreativeDescription } from '../../shared/offer-image'
 import type { OfferAiInput, OfferAiResponse } from '../../shared/offer-ai'
 import { emptyOffer } from '../../shared/campaign-offer'
 import { MvpAudience, OfferLocations } from './MvpAudience'
-import { audienceText, invalidAudienceFields, submittedTargeting, promoDay, promoErrors, validPromoImage, type MvpSession, type Profile, type Promo, type Receipt } from '../../shared/mvp-promo'
+import { audiencePlace, audienceText, invalidAudienceFields, submittedTargeting, promoDay, promoErrors, validPromoImage, type MvpSession, type Profile, type Promo, type Receipt } from '../../shared/mvp-promo'
 import { CompanyInnForm, savePartnerCompany, LogoutButton, useMvpSession, mvpRequest, errorMessage, draftKey } from './MvpSession'
 import { demoSiteProfile, partnerDemo } from './mvp-demo'
 import { campaignProgress } from '../../shared/cabinet-dashboard'
@@ -26,7 +27,7 @@ import { readSiteInfo, queryClient } from '../api'
 import { normalizeBusinessWebsite, offerSourceHint } from '../../shared/campaign-business'
 import { companyFromPage, searchPage, pageSearchQuery, type SiteCompany } from '../../shared/site-company'
 import { siteOfferFields, siteOfferText } from '../../shared/offer-import'
-import { contractMailbox, markManual, maxOfferSourceLength, mergeSource, offerFromTerms, placementTerms, type ContractInput, type PartnerDraft, type SavedPartnerDraft } from '../../shared/partner-campaign-draft'
+import { contractMailbox, markManual, maxOfferSourceLength, mergeSource, offerFromTerms, type ContractInput, type PartnerDraft, type SavedPartnerDraft } from '../../shared/partner-campaign-draft'
 import { readDraft, draftUrl, localDraft, recoverDraft, useDraftSave } from './PartnerDraft'
 import { analytics } from '../analytics'
 import { MvpPhoto, preparePhoto } from './MvpPhoto'
@@ -223,6 +224,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
   // В старых черновиках 2 — отдельная аудитория, 3 — оформление.
   const [outdatedAudience,setOutdatedAudience]=useState(()=>invalidAudienceFields(draft.promo))
   const [step,setStep]=useState(draft.step===2?1:draft.step),[adReviewed,setAdReviewed]=useState(draft.adReviewed),[audienceReviewed,setAudienceReviewed]=useState(draft.audienceReviewed)
+  const [orderSite,setOrderSite]=useState(draft.orderSite)
   const [siteBusy,setSiteBusy]=useState(false),[siteMessage,setSiteMessage]=useState('')
   const sourceField = useRef<HTMLInputElement>(null)
   const [siteChecked,setSiteChecked]=useState(false)
@@ -265,8 +267,8 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
   const attempted=useRef(false)
   const data = useMemo(() => ({
     promo: p, step, adReviewed, audienceReviewed, sourceReady:true, contractInput, imported, creativeSource,
-    sourceText,
-  }), [p, step, adReviewed, audienceReviewed, contractInput, imported, creativeSource, sourceText])
+    sourceText, orderSite,
+  }), [p, step, adReviewed, audienceReviewed, contractInput, imported, creativeSource, sourceText, orderSite])
   const save=useDraftSave(session.email,id,data,remote,!restored && !legacy && draft.step===1)
   const previousStep = useRef<number | null>(null)
   useEffect(() => {
@@ -366,10 +368,11 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     title:(creativeTitle.length>=5 ? creativeTitle : 'Предложение: '+creativeTitle).slice(0,90),
   } : null
   const advertiser=record?.company || ''
-  const marketCard=promoMarketCard(p,advertiser || 'Название бренда',session.profile?.category)
+  const offer=p.online && orderSite!==undefined ? {...p,site:orderSite} : p
+  const marketCard=promoMarketCard(offer,advertiser || 'Название бренда',session.profile?.category)
   const termsDialog=useRef<HTMLDialogElement>(null)
   const cardPreview=<MarketCardPreview offer={marketCard} advertiser={advertiser} onPreview={()=>termsDialog.current?.showModal()}/>
-  const err = promoErrors(p)
+  const err = promoErrors(p,orderSite)
   const invalidFields=(Object.keys(err) as (keyof typeof err)[]).filter(key=>err[key])
   const adValid=invalidFields.every(key=>key==='city' || key==='wishes')
   const audienceValid=!err.city && !err.wishes
@@ -430,7 +433,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     analytics.event('mvp_submit_attempt', { reused: reuse })
     try {
       const draftVersion=await save.flush()
-      const promo = { ...p, ...submittedTargeting(p) }
+      const promo = { ...offer, ...submittedTargeting(p) }
       const result = await mvpRequest<{id: string; created: boolean} | null>('/campaigns', {
         key:id, inn:prepared.inn, promo, draftVersion, awaitSignature:!prepared.signedAt,
         ...(reuse && {reusableContract:{id:prepared.id,version:prepared.version}}),
@@ -442,11 +445,15 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
       })
       save.finish()
       void queryClient.invalidateQueries({queryKey:['mvp-campaigns',session.email]})
-      toast('Кампания '+p.code+' отправлена')
+      toast('Кампания «'+promoOffer(p).title+'» отправлена')
       void nav('/app/campaigns/'+result.id, {replace:true})
     } catch (e) { setSendError(errorMessage(e)); analytics.event('mvp_submit_error') }
     finally { pending.current = false; setSending(false) }
   }
+  const previewButton=<button type="button" className="bl-btn bl-btn--s mvp-preview-toggle" id="promo-preview-open" aria-label="Предпросмотр предложения" onClick={togglePreview}>
+    <Eye size={18} aria-hidden="true"/><span>Предпросмотр</span>
+  </button>
+  const nextHint=record?.signedAt?'Проверьте реквизиты. После отправки начнётся модерация.':'Дальше укажите реквизиты компании. Договор нужно подписать после отправки.'
   if(record?.submissionId && !attempted.current)return <Navigate to={'/app/campaigns/'+record.submissionId} replace/>
   return (
     <PartnerCabinet confirmLeave={save.confirmLeave}>
@@ -469,7 +476,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
         if(!existing)openRequisites()
       }}>
         <h1 className="mvp-sr-only">Предложение для клиентов</h1>
-        {preview && <button type="button" className="bl-btn mvp-preview-toggle" id="promo-preview-back" onClick={togglePreview}>Вернуться к офферу</button>}
+        {preview && <button type="button" className="bl-btn mvp-preview-toggle" id="promo-preview-back" onClick={togglePreview}>К предложению</button>}
         <div className="mvp-card-stack" inert={sending||switching}>
           <section className="bl-section mvp-sheet mvp-site-import" aria-label="Автозаполнение">
             <div className="mvp-site-row">
@@ -489,7 +496,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
           <section className="bl-section mvp-sheet" aria-labelledby="promo-offer-heading">
             <div className="mvp-offer-head">
               <h2 className="bl-h4" id="promo-offer-heading">Предложение</h2>
-              <button type="button" className="bl-btn bl-btn--s mvp-preview-toggle" id="promo-preview-open" aria-label="Предпросмотр оффера" onClick={togglePreview}>Предпросмотр</button>
+              {existing&&previewButton}
             </div>
             <fieldset className="mvp-group" aria-labelledby="promo-offer-heading" disabled={uploading||siteBusy||sending}>
               <div className="mvp-terms">
@@ -499,8 +506,8 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
                 </div>
                 <Field label="Заголовок предложения" err={validationRequested?err.cond:undefined} wide><input className="bl-input" aria-invalid={validationRequested&&!!err.cond} id="promo-cond" value={p.cond} onChange={set('cond')} placeholder="Например, на первый заказ от 800 ₽" maxLength={60} /></Field>
                 <Field label="промокод" err={validationRequested?err.code:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.code} id="promo-code" placeholder="Например, START15" value={p.code} onChange={set('code')} maxLength={128} autoCapitalize="characters" spellCheck={false} /></Field>
-                <Field label="скидка, %" err={validationRequested?err.off:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.off} inputMode="numeric" id="promo-off" placeholder="15" value={p.off} onChange={set('off')} maxLength={32} /></Field>
-                <Field label="действует до" err={validationRequested?err.till:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.till} type="date" id="promo-till" value={p.till} min={promoDay(1)} onChange={set('till')} /></Field>
+                <Field label="Скидка, % · от 1 до 90" err={validationRequested?err.off:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.off} inputMode="numeric" id="promo-off" value={p.off} onChange={set('off')} maxLength={32} /></Field>
+                <Field label="Действует до" err={validationRequested?err.till:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.till} type="date" id="promo-till" value={p.till} min={promoDay(1)} onChange={set('till')} /></Field>
                 {!p.cond.trim() && !err.off && <div className="is-wide">
                   <OfferSuggestion key={JSON.stringify([p.brandName,p.activity,p.off,p.till])} session={session} promo={p}
                     onApply={cond=>{
@@ -509,7 +516,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
                       document.getElementById('promo-cond')?.focus()
                     }}/>
                 </div>}
-                <Field label="Условия акции" wide><textarea id="promo-terms" className="bl-input" rows={3} value={p.terms??''} maxLength={maxOfferSourceLength} onChange={set('terms')} placeholder="Например, по будням с 12 до 16 часов. Скидки не суммируются."/></Field>
+                <Field label="Условия акции" err={validationRequested?err.terms:undefined} wide><textarea id="promo-terms" aria-invalid={validationRequested&&!!err.terms} className="bl-input" rows={3} value={p.terms??''} maxLength={maxOfferSourceLength} onChange={set('terms')} placeholder={p.online?'Например, введите промокод в корзине приложения перед оплатой.':'Например, по будням с 12 до 16 часов. Скидки не суммируются.'}/></Field>
                 {sourceText && <details className="is-wide mvp-offer-details"><summary>Исходный текст</summary><p className="mvp-terms-copy">{sourceText}</p></details>}
                 {(['fee','check'] as const).map(key=>p[key]!==undefined&&(validationRequested||err[key])&&<Field key={key} label={key==='fee'?'Комиссия':'Средний чек'} err={validationRequested?err[key]:undefined}>
                   <input id={'promo-'+key} className="bl-input" inputMode="numeric" value={p[key]} aria-invalid={validationRequested && !!err[key]} onChange={set(key)}/>
@@ -525,7 +532,18 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
               </fieldset>
             </div>
           </section>
-          <OfferLocations value={p} showErrors={validationRequested} onChange={patch=> { setP(current=>({...current,...patch})); }}/>
+          <OfferLocations value={p} showErrors={validationRequested} onChange={patch=> { setP(current=>({...current,...patch})); }}>
+            <Field label="Ссылка для заказа" err={validationRequested?err.orderSite:undefined}>
+              <input id="promo-orderSite" className="bl-input" type="url" maxLength={250} placeholder="shop.ru/cart"
+                disabled={siteBusy||uploading||sending} autoCapitalize="none" autoCorrect="off" value={offer.site}
+                aria-describedby="promo-order-help" aria-invalid={validationRequested&&!!err.orderSite} onChange={event=>{setOrderSite(event.target.value)}}/>
+            </Field>
+            <p className="mvp-online-help" id="promo-order-help">
+              {offer.site.trim()?'На эту страницу клиент перейдёт с витрины. Ссылку можно изменить без повторного заполнения.':<>
+                Без ссылки <button type="button" className="mvp-requisite-link" onClick={()=>document.getElementById('promo-terms')?.focus()}>напишите в условиях</button>, где применить промокод.
+              </>}
+            </p>
+          </OfferLocations>
           <MvpAudience value={p} showErrors={validationRequested} outdated={!!outdatedAudience.length}
             onChange={patch=>{
               if(patch.mode)analytics.event('mvp_audience_mode',{method:patch.mode==='auto'?'automatic':'manual'})
@@ -533,37 +551,49 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
               setP(current=>({...current,...patch}))
             }}/>
           {(canReuse||switching) && companies.data && companies.data.length>1&&<section className="bl-section mvp-sheet">
-            <label className="bl-field"><span className="bl-field__label">Организация для предложения</span>
-              <select className="bl-input" value={session.profile?.inn} disabled={uploading||siteBusy||switching||save.conflict}
+            <label className="bl-field mvp-company-field"><span className="bl-field__label">Организация для предложения</span>
+              <Select aria-label="Организация для предложения" value={session.profile?.inn ?? ''} disabled={uploading||siteBusy||switching||save.conflict}
                 onChange={event=>void selectOrganization(event.target.value)}>
                 {companies.data.map(item=><option key={item.inn} value={item.inn}>{item.company} · ИНН {item.inn}</option>)}
-              </select>
+              </Select>
             </label>
             {switchError&&<p role="alert" className="bl-error">{switchError}</p>}
           </section>}
-          {existing&&<section className="bl-section mvp-sheet bl-stack">
-            <h2 className="bl-h4">По действующему договору</h2>
-            <p>{existing.company} · ИНН {existing.inn}</p>
-            <p>{placementTerms} После отправки кампания поступит на модерацию.</p>
-            <button type="button" className="mvp-requisite-link" onClick={openRequisites}>Указать другие реквизиты</button>
-            {sendError&&<p role="alert" className="bl-error">{sendError}</p>}
-          </section>}
         </div>
 
-        <div className="mvp-preview-column">
-          <aside className="bl-section mvp-sheet mvp-live-preview">
-            <h2 className="bl-h4">На витрине «Лучшее рядом»</h2>
-            {cardPreview}
-            <details className="mvp-other-surfaces"><summary>Примеры других размещений</summary>
-              <OfferSurfaces compact inlinePlaces>{cardPreview}</OfferSurfaces>
-            </details>
-          </aside>
+        <div className="mvp-editor-side">
+          <div className="mvp-preview-column">
+            <aside className="bl-section mvp-sheet mvp-live-preview">
+              <h2 className="bl-h4">На витрине «Лучшее рядом»</h2>
+              {cardPreview}
+              <details className="mvp-other-surfaces"><summary>Примеры других размещений</summary>
+                <OfferSurfaces compact inlinePlaces>{cardPreview}</OfferSurfaces>
+              </details>
+            </aside>
+          </div>
+          {!existing && <p className="mvp-mobile-hint">{nextHint}</p>}
+          <div className={'bl-section mvp-next-row '+(existing?'mvp-repeat':'mvp-continue')}>
+            {existing ? <>
+              <div className="mvp-repeat-company">
+                <strong>{existing.company}</strong>
+                <span>ИНН {existing.inn}</span>
+                <button type="button" className="mvp-requisite-link" disabled={uploading||siteBusy||sending||switching} onClick={openRequisites}>Указать другие реквизиты</button>
+              </div>
+              <dl className="mvp-repeat-summary">
+                <div><dt>Промокод</dt><dd>{p.code||'Не указан'}</dd></div>
+                <div><dt>Действует до</dt><dd>{p.till?p.till.split('-').reverse().join('.'):'Укажите дату'}</dd></div>
+                <div><dt>Где покажем</dt><dd>{err.city?'Укажите город':audiencePlace(p)}</dd></div>
+              </dl>
+              <p>После отправки кампания поступит на модерацию.</p>
+              {sendError&&<p role="alert" className="bl-error">{sendError}</p>}
+            </> : <><p>{nextHint}</p>{!preview&&previewButton}</>}
+            <button className="bl-btn bl-btn--primary"
+              type={existing?'button':'submit'} onClick={existing?()=>void launch(existing,true):undefined}
+              disabled={uploading||siteBusy||sending||save.conflict||reusable.isLoading||switching}>
+              {sending?'Отправляем…':existing?'Отправить кампанию':'Перейти к оформлению'}
+            </button>
+          </div>
         </div>
-        <div className="mvp-next-row"><button className="bl-btn bl-btn--primary"
-          type={existing?'button':'submit'} onClick={existing?()=>void launch(existing,true):undefined}
-          disabled={uploading||siteBusy||sending||save.conflict||reusable.isLoading||switching}>
-          {sending?'Отправляем…':existing?'Отправить кампанию':'Перейти к оформлению'}
-        </button></div>
         <OfferTermsDialog dialog={termsDialog} brand={summaryFor(marketCard).brand} offer={marketCard.offer} terms={p.terms}/>
       </form>}
       {step===3&&<div className="mvp-card-stack mvp-setup-sheet">
@@ -576,7 +606,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
               id={id} record={record} onSave={saveContract} onSubmitCampaign={launch}>
               {sendError&&<p role="alert" className="bl-error">{sendError}</p>}
               <div className="mvp-submit">
-                <div><p>{placementTerms}</p><p>{record?.signedAt?'После отправки начнётся модерация.':'После отправки скачайте договор, подпишите его и загрузите в карточке кампании.'}</p></div>
+                <div><p>Где покажем предложение · {audiencePlace(p)}</p><p>{record?.signedAt?'После отправки начнётся модерация.':'После отправки скачайте договор, подпишите его и загрузите в карточке кампании.'}</p></div>
                 <button className="bl-btn bl-btn--primary" type="submit" form="campaign-requisites" value="send"
                   disabled={sending||uploading||save.conflict}
                   onClick={e=>{
@@ -606,8 +636,15 @@ export function MvpDone() {
   const progress=campaignProgress(receipt.data)
   const awaitingSignature=progress==='signature'||progress==='signature_review'
   const awaitingPayment=progress==='awaiting_payment'
-  const invoiceLink='mailto:'+contractMailbox+'?subject='+encodeURIComponent('Запрос счёта по кампании '+p.code)
-    +'&body='+encodeURIComponent('Здравствуйте! Пришлите, пожалуйста, счёт на оплату размещения по кампании '+p.code+' (№ '+id+').')
+  const invoiceSubject='Запрос счёта по кампании '+p.code
+  const invoiceText='Здравствуйте! Пришлите, пожалуйста, счёт для '+advertiser+' на оплату размещения по кампании '+p.code+' (№ '+id+').'
+  const invoiceLink='mailto:'+contractMailbox+'?subject='+encodeURIComponent(invoiceSubject)+'&body='+encodeURIComponent(invoiceText)
+  async function copyInvoice() {
+    try {
+      await navigator.clipboard.writeText([contractMailbox,invoiceSubject,invoiceText].join('\n\n'))
+      toast('Адрес, тема и текст запроса скопированы')
+    } catch { window.prompt('Скопируйте запрос и отправьте его на '+contractMailbox,invoiceText) }
+  }
   const note = {
     authorization:'Проверяем данные компании и контакт для связи.',
     signature:'Кампания отправлена. Для начала модерации нужен подписанный договор.',
@@ -626,10 +663,17 @@ export function MvpDone() {
       <div className="two mvp-done ym-hide-content">
         <section className="bl-section mvp-sheet">
           <CampaignStatus status={status} progress={progress}/>
-          <h1 className="bl-h1">Кампания {p.code}</h1>
+          <div>
+            <h1 className="bl-h1">{promoOffer(p).title}</h1>
+            <span className="bl-caption">Промокод {p.code}</span>
+          </div>
           <p className="bl-lead">{note}</p>
           {awaitingPayment&&<div className="mvp-invoice">
-            <a className="bl-btn bl-btn--primary" href={invoiceLink} onClick={()=> { analytics.event('mvp_invoice_click'); }}>Запросить счёт</a>
+            <strong>{advertiser} · ИНН {contract?.inn || me.inn}</strong>
+            <div className="bl-row">
+              <a className="bl-btn bl-btn--primary" href={invoiceLink} onClick={()=> { analytics.event('mvp_invoice_click'); }}>Запросить счёт</a>
+              <button className="bl-btn" type="button" onClick={()=>void copyInvoice()}>Скопировать запрос</button>
+            </div>
             <p className="bl-caption">В почтовом приложении откроется письмо для {contractMailbox}. Код кампании уже в теме.</p>
           </div>}
           {contract&&<details className="mvp-receipt-contract" open={awaitingSignature||params.get('section')==='contract'}>
@@ -637,7 +681,7 @@ export function MvpDone() {
             <ContractDocument record={contract}/>
           </details>}
           {publicId && <div className="bl-row">
-            <Link className="bl-btn bl-btn--primary" to={marketOfferPath(publicId)} onClick={()=> { analytics.event('mvp_public_offer_click',{source:'receipt'}); }}>Открыть на витрине</Link>
+            <Link className="bl-btn bl-btn--primary" to={partnerPreviewPath(publicId)} state={{fromCampaign:true}} onClick={()=> { analytics.event('mvp_public_offer_click',{source:'receipt'}); }}>Открыть на витрине</Link>
             <Link className="bl-btn" to="/app/statistics">Статистика кампаний</Link>
           </div>}
           <div className="bl-row">

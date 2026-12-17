@@ -1,0 +1,38 @@
+import type { Location } from 'react-router'
+import { attentionProgress, type BoardCard } from '../../shared/cabinet-dashboard'
+import { promoDay } from '../../shared/mvp-promo'
+import type { V4Submission } from '../../shared/v4-staff'
+
+export const tasksPath='/app/staff?view=tasks'
+const actionable=attentionProgress(true)
+export function isStaffTask(card:BoardCard) {
+  return card.kind==='campaign' && actionable.includes(card.progress??card.status)
+}
+
+export function staffReadiness(value:V4Submission) {
+  const {review,contract}=value
+  const contractReady=contract ? !!contract.signedAt : !!value.offerAccepted
+  const expired=!!value.offer.until && value.offer.until<promoDay()
+  const blocker=expired ? 'Срок предложения истёк. Для нового периода партнёру нужно создать кампанию.'
+    : !contractReady ? (contract?'Сначала подтвердите получение подписанного договора.':'Нет подтверждения договора или принятой оферты.')
+    : !review.reviewed || !review.erid ? 'Сначала проверьте предложение и укажите erid.'
+    : !review.paid ? 'Сначала подтвердите оплату.' : ''
+  return {expired,contractReady,ready:!blocker,blocker}
+}
+
+export function staffReturnState(location:Location) {
+  const source:unknown=location.state
+  const cabinetSearch=source && typeof source==='object' && 'cabinetSearch' in source && typeof source.cabinetSearch==='string' ? source.cabinetSearch : ''
+  return {staffFrom:location.search,staffKey:location.key,cabinetSearch}
+}
+
+export function staffOrigin(state:unknown) {
+  if(!state || typeof state!=='object' || !('staffFrom' in state) || typeof state.staffFrom!=='string')return null
+  const params=new URLSearchParams(state.staffFrom)
+  const tasks=params.get('view')==='tasks'
+  const cabinetSearch='cabinetSearch' in state && typeof state.cabinetSearch==='string' ? state.cabinetSearch : ''
+  const staffKey='staffKey' in state && typeof state.staffKey==='string' ? state.staffKey : ''
+  const report='staffReport' in state && typeof state.staffReport==='string' ? state.staffReport : ''
+  return {tasks,params,report,search:cabinetSearch,to:'/app/staff'+(params.size?'?'+params.toString():'')+(report?'#analytics':''),
+    state:{cabinetSearch,restoreStaffKey:staffKey,staffReport:report}}
+}

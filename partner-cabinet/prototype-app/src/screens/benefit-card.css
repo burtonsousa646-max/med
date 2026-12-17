@@ -128,6 +128,13 @@ button.catalog-offer__disclosure {
   display: inline-flex; align-items: center; gap: 8px; min-height: 46px; margin-bottom: 32px;
   padding: 0 16px; border-radius: 30px; background: #fff; color: inherit;
 }
+.market-page__partner-preview {
+  margin: 0 0 16px;
+  padding-inline: 8px;
+  font-size: .9375rem;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
 .market-page__content { background: white; border-radius: 32px; }
 .market-page__hero {
   padding: 8px; display: grid; grid-template-columns: 1fr 1fr;

@@ -2,7 +2,7 @@ import { createElement, useEffect, useRef, useState, type MouseEvent } from 'rea
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, ArrowUpRight, CalendarDays, ChevronDown, FileText, Globe, MapPin, Navigation, Ticket, X } from 'lucide-react'
-import type { MarketOffer } from '../../shared/market'
+import { partnerPreviewHash, staffPreviewHash, type MarketOffer } from '../../shared/market'
 import { normalizeOfferAddress } from '../../shared/offer-location'
 import { marketArtworkUrl } from '../../shared/beeline-benefits'
 import { analytics, type EventParams } from '../analytics'
@@ -39,7 +39,7 @@ function SourceTerms({sections}:{sections:Term[]}) {
     </details>)}</div>
 }
 
-function OfferContent({offer,selectedAddress,surface}:{offer:MarketOffer;selectedAddress?:string;surface:EventParams['surface']}) {
+function OfferContent({offer,selectedAddress,cabinetPreview,surface}:{offer:MarketOffer;selectedAddress?:string;cabinetPreview:boolean;surface:EventParams['surface']}) {
   const [revealed,setRevealed] = useState(false)
   const [copied,setCopied] = useState('')
   const recorded = useRef('')
@@ -48,12 +48,12 @@ function OfferContent({offer,selectedAddress,surface}:{offer:MarketOffer;selecte
   const {brand,benefit,condition} = summaryFor(offer)
   useEffect(()=>{
     document.title = brand+' — '+benefit+' · Лучшее рядом'
-    if (recorded.current !== offer.id) {
+    if (!cabinetPreview && recorded.current !== offer.id) {
       void recordMarketAction(offer.id,'open')
       analytics.event('market_offer_open', { surface, has_promo: !!offer.offer.promo })
       recorded.current = offer.id
     }
-  },[offer.id,brand,benefit,surface,offer.offer.promo])
+  },[offer.id,brand,benefit,cabinetPreview,surface,offer.offer.promo])
   const {source,website,online,addresses} = offer
   const selected = !online && selectedAddress
     ? addresses.find(address => normalizeOfferAddress(address) === normalizeOfferAddress(selectedAddress))
@@ -65,6 +65,7 @@ function OfferContent({offer,selectedAddress,surface}:{offer:MarketOffer;selecte
   const validity = marketValidity(offer)
   const summaryCondition = !source && (condition==='Онлайн' || addresses.includes(condition)) ? '' : condition
   function recordSelection(action: 'reveal' | 'route' | 'beeline' | 'partner') {
+    if (cabinetPreview) return
     void recordMarketAction(offer.id, action === 'beeline' || action === 'partner' ? 'site' : action)
     if (action === 'reveal') analytics.event('market_code_reveal')
     else if (action === 'route') analytics.event('market_route')
@@ -81,7 +82,7 @@ function OfferContent({offer,selectedAddress,surface}:{offer:MarketOffer;selecte
     try {
       await navigator.clipboard.writeText(promo)
       setCopied('Промокод скопирован')
-      analytics.event('market_code_copy')
+      if (!cabinetPreview) analytics.event('market_code_copy')
     } catch { setCopied('Выделите промокод и скопируйте вручную') }
   }
   return <article className="market-page__content">
@@ -135,7 +136,7 @@ function OfferContent({offer,selectedAddress,surface}:{offer:MarketOffer;selecte
       </section>}
       <button type="button" className="bl-btn market-page__terms-toggle" aria-haspopup="dialog" onClick={()=>{
         termsSheet.current?.showModal()
-        if (termsSheet.current?.open) analytics.event('market_terms_open')
+        if (!cabinetPreview && termsSheet.current?.open) analytics.event('market_terms_open')
       }}>Условия предложения</button>
       <div className="market-page__legal ym-hide-content">
         <p>Реклама · {offer.name || brand}{offer.erid && ' · erid '+offer.erid}</p>
@@ -162,6 +163,16 @@ function OfferContent({offer,selectedAddress,surface}:{offer:MarketOffer;selecte
   </article>
 }
 
+function staffReturnPath() {
+  if(document.referrer) {
+    const referrer=new URL(document.referrer)
+    if(referrer.origin===window.location.origin && /^\/app\/staff(?:\/|$)/.test(referrer.pathname)) {
+      return referrer.pathname+referrer.search
+    }
+  }
+  return '/app/staff'
+}
+
 export default function MarketOfferPage() {
   const {id=''} = useParams()
   useMarketReferral(id)
@@ -169,6 +180,9 @@ export default function MarketOfferPage() {
   const state = location.state as {
     fromLanding?: boolean
     surface?: 'brands' | 'promo' | 'day'
+    fromCampaign?: boolean
+    partnerPreview?: boolean
+    fromStaff?: boolean
     fromCatalog?: boolean
     fromAssistant?: boolean
     fromMap?: boolean
@@ -183,21 +197,33 @@ export default function MarketOfferPage() {
   const surface = fromAssistant ? 'search' : fromBookmarks ? 'bookmarks' : fromMap || fromNearby ? 'nearby'
     : state?.fromLanding ? 'landing' : state?.fromCatalog ? state.surface ?? 'catalog' : 'direct'
   const navigate = useNavigate()
+  const {hash,pathname,search}=location
+  const partnerPreview=hash===partnerPreviewHash || state?.partnerPreview===true
+  const staffPreview=hash===staffPreviewHash
+  const cabinetPreview=partnerPreview || staffPreview
+  // Фрагмент работает и в новой вкладке. Для копирования оставляем в адресной строке ссылку клиента.
+  useEffect(()=>{
+    if(hash===partnerPreviewHash)void navigate({pathname,search},{
+      replace:true,state:{partnerPreview:true,fromCampaign:state?.fromCampaign},preventScrollReset:true,
+    })
+  },[hash,pathname,search,navigate,state?.fromCampaign])
   const main = useRef<HTMLElement>(null)
   useEffect(()=>{main.current?.focus({preventScroll:true})},[id])
   const detail = useQuery({queryKey:['market-detail',id],
     queryFn:({signal})=>marketRequest<MarketOffer>('/offers/'+encodeURIComponent(id),signal),refetchInterval:15_000,staleTime:0,retry:false,gcTime:0})
   return <main className="market-page" ref={main} tabIndex={-1}>
     <div className="market-page__toolbar">
-      <Link className="market-page__back" to={fromNearby || (fromAssistant ? '/market/?view=search' : fromBookmarks ? '/market/?view=bookmarks' : fromMap ? '/market/?view=map' : '/market/')} onClick={event=>{
-        if (state?.fromCatalog && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      <Link className="market-page__back" to={staffPreview ? staffReturnPath() : partnerPreview ? '/app/campaigns' : fromNearby || (fromAssistant ? '/market/?view=search' : fromBookmarks ? '/market/?view=bookmarks' : fromMap ? '/market/?view=map' : '/market/')} onClick={event=>{
+        const fromPreviousPage=staffPreview ? state?.fromStaff : state?.fromCatalog || state?.fromCampaign
+        if (fromPreviousPage && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
           event.preventDefault(); void navigate(-1)
         }
-      }}><ArrowLeft size={18} aria-hidden="true"/>{fromNearby ? 'В раздел «Рядом»' : fromAssistant ? 'К диалогу beeGPT' : fromBookmarks ? 'В избранное' : fromMap ? 'К карте' : 'В каталог'}</Link>
-      {!detail.error && detail.data && <OfferBookmarkButton id={id}/>}
+      }}><ArrowLeft size={18} aria-hidden="true"/>{cabinetPreview ? 'В кабинет' : fromNearby ? 'В раздел «Рядом»' : fromAssistant ? 'К диалогу beeGPT' : fromBookmarks ? 'В избранное' : fromMap ? 'К карте' : 'В каталог'}</Link>
+      {!detail.error && detail.data && <OfferBookmarkButton id={id} cabinetPreview={cabinetPreview}/>}
     </div>
+    {cabinetPreview && <p className="market-page__partner-preview" role="status">{staffPreview ? 'Служебный просмотр. Просмотры и действия не попадут в статистику.' : 'Вы открыли предложение из кабинета. Этот просмотр и ваши клики не попадут в статистику.'}</p>}
     {detail.error ? <h1 className="bl-h3" role="alert">{detail.error.message}</h1> : detail.data
-      ? <OfferContent key={id} offer={detail.data} surface={surface} selectedAddress={fromNearby && typeof state?.selectedAddress === 'string' ? state.selectedAddress : undefined}/>
+      ? <OfferContent key={id} cabinetPreview={cabinetPreview} offer={detail.data} surface={surface} selectedAddress={fromNearby && typeof state?.selectedAddress === 'string' ? state.selectedAddress : undefined}/>
       : <p role="status">Загружаем предложение…</p>}
   </main>
 }

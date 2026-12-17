@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
-import { funnelCounterId } from './shared/funnel-counter'
+import { funnelCounterId } from './shared/funnel-counter.ts'
 import react from '@vitejs/plugin-react'
 import customMedia from 'postcss-custom-media'
 

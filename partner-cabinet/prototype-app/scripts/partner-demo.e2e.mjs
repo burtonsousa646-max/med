@@ -65,6 +65,7 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   await page.getByRole('button',{name:'2. Оформление'}).click()
   await page.locator('#promo-addresses:focus').waitFor()
   await page.getByRole('radio',{name:'Только онлайн',exact:true}).check()
+  await page.locator('#promo-terms').fill('Введите промокод в корзине приложения.')
   await page.getByRole('button',{name:'Перейти к оформлению'}).click()
   if (!live) {
     await page.getByRole('tab',{name:'Из файла'}).click()
@@ -106,7 +107,13 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   const next=page.getByRole('button',{name:'Перейти к оформлению',exact:true})
   for(const width of [320,2240]){
     await page.setViewportSize({width,height:900})
-    assert.ok(await next.evaluate(button=>Math.abs(button.getBoundingClientRect().right-button.parentElement.getBoundingClientRect().right)<2))
+    assert.ok(await next.evaluate(button=>{
+      const box=button.getBoundingClientRect(), panel=button.parentElement
+      const inset=Number.parseFloat(getComputedStyle(panel).paddingRight)
+      return Math.abs(box.right-panel.getBoundingClientRect().right+inset)<2 &&
+        box.top>=0 && box.bottom<=innerHeight && box.left>=0 && box.right<=innerWidth &&
+        button.contains(document.elementFromPoint(box.x+box.width/2,box.y+box.height/2))
+    }),'Кнопка видна без прокрутки, выровнена по правому отступу панели и доступна для нажатия')
   }
   await page.setViewportSize({width:1157,height:900})
   const submit=page.getByRole('button',{name:'Отправить кампанию',exact:true})
@@ -169,7 +176,7 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   await page.getByRole('heading',{name:'Реквизиты компании',exact:true}).waitFor()
   assert.equal(await page.getByRole('list',{name:'Готовность кампании'}).count(),0)
   await submit.click()
-  await page.getByRole('heading',{name:'Кампания DEMO2026'}).waitFor()
+  await page.getByRole('heading',{name:'На дегустацию по субботам',exact:true}).waitFor()
   await page.locator('details[open]').filter({has:page.getByText('Договор кампании',{exact:true})}).waitFor()
   assert.match(new URL(page.url()).pathname,/^\/app\/campaigns\/[^/]+$/)
   const receipt = page.url()
@@ -187,7 +194,8 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   await page.waitForURL(origin+'/app/campaigns')
   const row=page.getByRole('row').filter({hasText:'DEMO2026'})
   await row.getByText('Требуется подпись',{exact:true}).waitFor()
-  const link = row.getByRole('link',{name:'DEMO2026',exact:true})
+  await row.getByText('Промокод DEMO2026',{exact:true}).waitFor()
+  const link = row.getByRole('link',{name:'На дегустацию по субботам',exact:true})
   assert.equal(new URL(await link.getAttribute('href'),origin).href,receipt)
   await page.getByRole('button',{name:'Открыть профиль'}).click()
   await page.getByRole('dialog',{name:'Профиль'}).getByRole('button',{name:'выйти',exact:true}).click()
@@ -201,7 +209,7 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   assert.equal(await page.getByLabel('ИНН компании или ИП').count(),0)
   await page.getByRole('link',{name:'мои кампании'}).click()
   await link.click()
-  await page.getByRole('heading',{name:'Кампания DEMO2026'}).waitFor()
+  await page.getByRole('heading',{name:'На дегустацию по субботам',exact:true}).waitFor()
   await page.goto(origin+'/app/staff')
   await page.getByRole('heading',{name:'Рекламные кампании'}).waitFor()
   const newStaffTab = page.waitForEvent('popup')
@@ -289,8 +297,10 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   await visitor.getByRole('button',{name:'Показать промокод'}).click()
   await visitor.getByText('DEMO2026',{exact:true}).waitFor()
   if (process.env.BROWSER_REPORT_DIR) await page.screenshot({path:join(process.env.BROWSER_REPORT_DIR,'partner-campaigns-active.png')})
+  await staff.getByRole('button',{name:'Изменить проверку'}).click()
   await staff.getByLabel('Оплата подтверждена').uncheck()
   await save.click()
+  await staff.getByRole('dialog').getByRole('button',{name:'Приостановить показ'}).click()
   await row.getByText('Приостановлена').waitFor()
   await visitor.getByRole('alert').filter({hasText:'Предложение больше недоступно'}).waitFor()
   await staff.getByRole('link',{name:'Все кампании'}).click()

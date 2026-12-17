@@ -1,4 +1,5 @@
 import { Component, StrictMode, Suspense, lazy, useEffect, useLayoutEffect, type ReactNode } from 'react'
+import { partnerPreviewHash, staffPreviewHash } from '../shared/market'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, NavigationType, Route, Routes, useLocation, useNavigationType } from 'react-router'
 import { MotionConfig } from 'motion/react'
@@ -78,13 +79,20 @@ function LegacyFormats() {
 // Новый экран открывается сверху, а заголовок вкладки называет экран
 function OnRoute() {
   const location = useLocation()
-  const { pathname, search } = location
-  const fromLanding = (location.state as { fromLanding?: boolean } | null)?.fromLanding
+  const { pathname, search, hash } = location
+  const state = location.state as { fromLanding?: boolean; partnerPreview?: boolean } | null
+  const fromLanding = state?.fromLanding
+  const cabinetPreview = pathname.startsWith('/market/offer/') &&
+    (hash === staffPreviewHash || hash === partnerPreviewHash || state?.partnerPreview === true)
   const navigation = useNavigationType()
   const market = /^\/market(?:\/offer\/[^/]+)?\/?$/i.test(pathname)
   // Остановить запись публичной страницы до показа формы входа или кабинета.
-  useLayoutEffect(() => { syncCounterScope(window.location) }, [pathname, search])
+  useLayoutEffect(() => { syncCounterScope(cabinetPreview ? null : window.location) }, [pathname, search, cabinetPreview])
   useEffect(() => {
+    if (cabinetPreview) {
+      analytics.view(null)
+      return
+    }
     if (market) {
       const detail = pathname.toLowerCase().startsWith('/market/offer/') || !!new URLSearchParams(search).get('offer')
       const entered = analytics.view(detail ? '/market/offer' : '/market/', { surface: detail ? 'offer' : 'catalog' })
@@ -98,7 +106,7 @@ function OnRoute() {
     const page = pathname === '/v6/' ? '/v6' : pathname
     const tracked = Object.hasOwn(pages, page) && (pathname !== '/login' || new URLSearchParams(search).get('from') === 'v4')
     analytics.view(tracked ? page as AnalyticsPage : null)
-  }, [pathname, search, market, navigation, fromLanding])
+  }, [pathname, search, market, navigation, fromLanding, cabinetPreview])
   useEffect(() => {
     if (!/^\/market(?:\/|$)/.test(pathname)) scrollTo(0, 0)
     if (pathname === '/near-v2') { document.title = 'Лучшее рядом · версия 2 · билайн'; return }

@@ -144,8 +144,8 @@ function scopeFor({ pathname, search }: Pick<Location, 'pathname' | 'search'>): 
   return config.VITE_METRIKA_ID && counter !== 115140394 ? 'legacy' : null
 }
 
-export function syncCounterScope(location: Pick<Location, 'pathname' | 'search'>) {
-  const scope = scopeFor(location)
+export function syncCounterScope(location: Pick<Location, 'pathname' | 'search'> | null) {
+  const scope = location && scopeFor(location)
   if (active && active !== scope) {
     active = null
     try { (window as Window & { ym?: Ym }).ym?.(counter, 'destruct') } catch { /* Переход не зависит от Метрики. */ }

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { type ReactNode, useId, useRef, useState } from 'react'
 import { MapPin, MapPinCheck, Plus, SlidersHorizontal, Sparkles, X } from 'lucide-react'
 import { normalizeOfferAddress } from '../../shared/offer-location'
 import { addressError, areaOf, audienceLimits, filters, geo, modeOf, targetingErrors, whenLabel, type MvpTargeting } from '../../shared/mvp-promo'
@@ -36,7 +36,7 @@ function LocationPicker({ address, saved, id, onSave, onClose }: {
   </section>
 }
 
-export function OfferLocations({ value: t, onChange, showErrors=false }: TargetingProps) {
+export function OfferLocations({ value: t, onChange, showErrors=false, children }: TargetingProps & { children?: ReactNode }) {
   const addresses = t.addresses?.length ? t.addresses : ['']
   const errors = addresses.map((_,i)=>addressError(addresses,i))
   const firstInvalid = errors.findIndex(Boolean)
@@ -78,6 +78,7 @@ export function OfferLocations({ value: t, onChange, showErrors=false }: Targeti
           labelFor={mode=>mode==='online'?'Только онлайн':'По адресам'}/>
       </div>
     </div>
+    {t.online && children}
     {!t.online && <>
       {addresses.map((address,i)=>{
         const error = showErrors && errors[i]

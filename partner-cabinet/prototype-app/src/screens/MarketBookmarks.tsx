@@ -40,7 +40,7 @@ function subscribeToSaved(notify: () => void) {
   }
 }
 
-function toggleSaved(id: string) {
+function toggleSaved(id: string, cabinetPreview: boolean) {
   const remove = readSaved().includes(id)
   const at = Date.now()
   try {
@@ -49,14 +49,14 @@ function toggleSaved(id: string) {
     memoryChanges.delete(id)
   } catch { memoryChanges.set(id,remove ? null : at) }
   window.dispatchEvent(new Event(changed))
-  analytics.event('market_bookmark', { action: remove ? 'remove' : 'add' })
+  if (!cabinetPreview) analytics.event('market_bookmark', { action: remove ? 'remove' : 'add' })
 }
 
-export function OfferBookmarkButton({id}:{id:string}) {
+export function OfferBookmarkButton({id,cabinetPreview=false}:{id:string;cabinetPreview?:boolean}) {
   const active = useSyncExternalStore(subscribeToSaved, readSaved).includes(id)
   const label = active ? 'Убрать из избранного' : 'Добавить в избранное'
   return <button className="market-bookmark-action" type="button" aria-pressed={active}
-    aria-label={label} title={label} onClick={()=> { toggleSaved(id); }}>
+    aria-label={label} title={label} onClick={()=> { toggleSaved(id,cabinetPreview); }}>
     <Bookmark size={21} fill={active ? 'currentColor' : 'none'} aria-hidden="true"/>
   </button>
 }

@@ -101,6 +101,7 @@
 .staff-field-meta small:last-child { font-variant-numeric: tabular-nums; }
 .staff-catalog-filters { display: grid; align-items: end; grid-template-columns: minmax(0, 390px) minmax(140px, 210px); gap: 12px; margin-bottom: 16px; }
 .staff-catalog-filters .staff-search-field { width: 100%; }
+.staff-catalog-filters .bl-select-trigger { min-height: 56px; padding-block: 16px; font: var(--type-body); font-family: var(--font-primary); }
 .staff-mobile-label { display: none; }
 .staff-catalog-table td { vertical-align: top; }
 .staff-catalog-table td:first-child { width: 50%; }

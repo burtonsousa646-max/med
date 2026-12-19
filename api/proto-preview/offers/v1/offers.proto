@@ -1,0 +1,84 @@
+syntax = "proto3";
+
+package platform.offers.preview.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Черновик для обсуждения: порядок, безопасность источников и ошибки требуют
+// завершения дизайна. Не является действующим контрактом платформы.
+service OffersPreviewService {
+  rpc ListActiveOffers(ListActiveOffersRequest) returns (ListActiveOffersResponse);
+  rpc GetActiveOffer(GetActiveOfferRequest) returns (GetActiveOfferResponse);
+}
+
+message ListActiveOffersRequest {
+  optional string cursor = 1;
+  uint32 limit = 2; // От 1 до 100; нулевое значение не принимается.
+}
+
+message ListActiveOffersResponse {
+  repeated ActiveOffer offers = 1;
+  optional string next_cursor = 2;
+}
+
+message GetActiveOfferRequest {
+  string offer_id = 1;
+}
+
+message GetActiveOfferResponse {
+  ActiveOffer offer = 1;
+}
+
+message ActiveOffer {
+  string offer_id = 1;
+  string campaign_id = 2;
+  string organization_id = 3;
+  google.protobuf.Timestamp created_at = 4;
+  string title = 5;
+  optional string subtitle = 6;
+  google.protobuf.Timestamp starts_at = 7;
+  OfferEnd ends_at = 8;
+  string promo_code = 9;
+  uint32 discount_percent = 10; // Строго больше нуля.
+  string terms = 11;
+  optional string activation_url = 12;
+  OfferVisual visual = 13;
+  OfferOrganization organization = 14;
+  repeated OfferSalesPoint sales_points = 15;
+  OfferType type = 16;
+}
+
+enum OfferType {
+  OFFER_TYPE_UNSPECIFIED = 0;
+  OFFER_TYPE_PURCHASE_PROMO_CODE = 1;
+}
+
+// Конец задан либо датой в московском времени, либо точным моментом.
+message OfferEnd {
+  oneof value {
+    string date = 1; // YYYY-MM-DD; действует до конца дня по Москве.
+    google.protobuf.Timestamp instant = 2; // Не выдаётся начиная с этого момента.
+  }
+}
+
+message OfferVisual {
+  string visual_id = 1;
+  string offer_id = 2;
+  string layout = 3;
+  string background = 4;
+  string color_scheme = 5;
+  optional string logo = 6;
+}
+
+message OfferOrganization {
+  string organization_id = 1;
+  string inn = 2;
+  string name = 3;
+  optional string website = 4;
+}
+
+message OfferSalesPoint {
+  string sales_point_id = 1;
+  string name = 2;
+  string address = 3;
+}

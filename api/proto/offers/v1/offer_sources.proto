@@ -1,0 +1,119 @@
+syntax = "proto3";
+
+package platform.offers.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Gateway проверяет полномочия администратора для создания источника, чтения
+// заявок и решения по ним. Offers проверяет идентичность вызывающего сервиса.
+// VerifyOfferSourceToken доступен только конвейеру. Просроченный, погашенный
+// или неизвестный секрет возвращает NOT_FOUND. Неверный токен — UNAUTHENTICATED.
+// Недоступность реестра — UNAVAILABLE. Конфликт решений по заявке — ABORTED.
+// Некорректные входные данные — INVALID_ARGUMENT.
+message OfferSource {
+  string id = 1;
+  string name = 2;
+  bool is_active = 3;
+  google.protobuf.Timestamp created_at = 4;
+  uint32 rate_limit = 5; // Положительное число запросов источника в минуту.
+}
+
+service OfferSourcesService {
+  // Администратор меняет активность или лимит источника.
+  rpc UpdateOfferSource(UpdateOfferSourceRequest) returns (UpdateOfferSourceResponse);
+  // Администратор непосредственно создаёт источник и получает ссылку приглашения.
+  rpc CreateOfferSource(CreateOfferSourceRequest) returns (CreateOfferSourceResponse);
+  // Внешний источник подаёт заявку на подключение.
+  rpc SubmitOfferSourceApplication(SubmitOfferSourceApplicationRequest) returns (SubmitOfferSourceApplicationResponse);
+  // Администратор видит заявки, ожидающие решения.
+  rpc ListPendingOfferSourceApplications(ListPendingOfferSourceApplicationsRequest) returns (ListPendingOfferSourceApplicationsResponse);
+  // Администратор одобряет заявку: создаётся источник и ссылка приглашения.
+  rpc ApproveOfferSourceApplication(ApproveOfferSourceApplicationRequest) returns (ApproveOfferSourceApplicationResponse);
+  // Администратор отклоняет заявку; источник и токен не создаются.
+  rpc RejectOfferSourceApplication(RejectOfferSourceApplicationRequest) returns (RejectOfferSourceApplicationResponse);
+  // Предъявитель одноразового секрета получает токен источника один раз.
+  rpc RedeemOfferSourceInvitation(RedeemOfferSourceInvitationRequest) returns (RedeemOfferSourceInvitationResponse);
+  // Доверенный конвейер проверяет токен запросов внешнего источника.
+  rpc VerifyOfferSourceToken(VerifyOfferSourceTokenRequest) returns (VerifyOfferSourceTokenResponse);
+}
+
+message UpdateOfferSourceRequest {
+  string source_id = 1;
+  optional bool is_active = 2;
+  optional uint32 rate_limit = 3;
+}
+
+message UpdateOfferSourceResponse {
+  OfferSource source = 1;
+}
+
+message CreateOfferSourceRequest {
+  string name = 1; // Название источника.
+  uint32 rate_limit = 2;
+}
+
+message CreateOfferSourceResponse {
+  OfferSource source = 1;
+  // Секретная одноразовая ссылка; нельзя включать в логи и сообщения очереди.
+  string invitation_url = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message SubmitOfferSourceApplicationRequest {
+  string name = 1; // Название источника.
+}
+
+message SubmitOfferSourceApplicationResponse {
+  string application_id = 1;
+}
+
+message ApproveOfferSourceApplicationRequest {
+  string application_id = 1;
+  uint32 rate_limit = 2;
+}
+
+message ApproveOfferSourceApplicationResponse {
+  OfferSource source = 1;
+  string invitation_url = 2; // Секрет, не логируется.
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message RejectOfferSourceApplicationRequest {
+  string application_id = 1;
+}
+
+message RejectOfferSourceApplicationResponse {}
+
+message RedeemOfferSourceInvitationRequest {
+  // Предъявляется один раз, не логируется. Получение секрета должно быть
+  // атомарным: два конкурентных запроса не могут оба получить токен.
+  string invitation_secret = 1;
+}
+
+message RedeemOfferSourceInvitationResponse {
+  string token = 1; // Многоразовый токен последующих запросов, не логируется.
+}
+
+message VerifyOfferSourceTokenRequest {
+  string token = 1; // Только по защищённому каналу, не логируется и не попадает в очередь.
+}
+
+message VerifyOfferSourceTokenResponse {
+  string source_id = 1;
+  uint32 rate_limit = 2;
+}
+
+message ListPendingOfferSourceApplicationsRequest {
+  optional string cursor = 1;
+  uint32 limit = 2; // 1–100.
+}
+
+message PendingOfferSourceApplication {
+  string application_id = 1;
+  string name = 2;
+}
+
+message ListPendingOfferSourceApplicationsResponse {
+  repeated PendingOfferSourceApplication applications = 1;
+  optional string next_cursor = 2;
+}

@@ -1,0 +1,60 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/infrastructure/prisma/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Campaign {
+  id             String               @id @db.Uuid
+  organizationId String               @map("organization_id") @db.Uuid
+  salesPoints    CampaignSalesPoint[]
+  offer          Offer?
+
+  @@map("campaigns")
+}
+
+model CampaignSalesPoint {
+  campaignId   String   @map("campaign_id") @db.Uuid
+  salesPointId String   @map("sales_point_id") @db.Uuid
+  campaign     Campaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+
+  @@id([campaignId, salesPointId])
+  @@map("campaign_sales_points")
+}
+
+model Offer {
+  id              String       @id @db.Uuid
+  campaignId      String       @unique @map("campaign_id") @db.Uuid
+  campaign        Campaign     @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  sourceId        String       @map("source_id") @db.Uuid
+  type            String
+  createdAt       DateTime     @map("created_at") @db.Timestamptz(6)
+  startsAt        DateTime     @map("starts_at") @db.Timestamptz(6)
+  endDate         DateTime?    @map("end_date") @db.Date
+  endInstant      DateTime?    @map("end_instant") @db.Timestamptz(6)
+  status          String
+  title           String
+  subtitle        String?
+  promoCode       String       @map("promo_code")
+  discountPercent Int          @map("discount_percent")
+  terms           String
+  activationUrl   String?      @map("activation_url")
+  visual          OfferVisual?
+
+  @@map("offers")
+}
+
+model OfferVisual {
+  id          String @id @db.Uuid
+  offerId     String @unique @map("offer_id") @db.Uuid
+  offer       Offer  @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  layout      String
+  background  String
+  colorScheme String @map("color_scheme")
+  logo        String?
+
+  @@map("offer_visuals")
+}

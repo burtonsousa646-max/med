@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+package platform.offers.preview.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Архив обсуждения. Актуальная схема — api/proto/offers/v1/offer_sources.proto.
+service OfferSourcesPreviewService {
+  // Администратор непосредственно создаёт источник и получает ссылку приглашения.
+  rpc CreateOfferSource(CreateOfferSourceRequest) returns (CreateOfferSourceResponse);
+  // Внешний источник подаёт заявку на подключение; состав данных заявки уточняется.
+  rpc SubmitOfferSourceApplication(SubmitOfferSourceApplicationRequest) returns (SubmitOfferSourceApplicationResponse);
+  // Администратор одобряет заявку: создаётся источник и ссылка приглашения.
+  rpc ApproveOfferSourceApplication(ApproveOfferSourceApplicationRequest) returns (ApproveOfferSourceApplicationResponse);
+  // Администратор отклоняет заявку; источник и токен не создаются.
+  rpc RejectOfferSourceApplication(RejectOfferSourceApplicationRequest) returns (RejectOfferSourceApplicationResponse);
+  // Предъявитель одноразового секрета получает токен источника один раз.
+  rpc RedeemOfferSourceInvitation(RedeemOfferSourceInvitationRequest) returns (RedeemOfferSourceInvitationResponse);
+  // Доверенный конвейер проверяет токен запросов внешнего источника.
+  rpc VerifyOfferSourceToken(VerifyOfferSourceTokenRequest) returns (VerifyOfferSourceTokenResponse);
+}
+
+message CreateOfferSourceRequest {
+  string name = 1; // Предварительный состав; обязательность уточняется.
+}
+
+message CreateOfferSourceResponse {
+  string source_id = 1;
+  // Секретная одноразовая ссылка; нельзя включать в логи и сообщения очереди.
+  string invitation_url = 2;
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message SubmitOfferSourceApplicationRequest {
+  string name = 1; // Остальные данные заявки пока не определены.
+}
+
+message SubmitOfferSourceApplicationResponse {
+  string application_id = 1;
+}
+
+message ApproveOfferSourceApplicationRequest {
+  string application_id = 1;
+}
+
+message ApproveOfferSourceApplicationResponse {
+  string source_id = 1;
+  string invitation_url = 2; // Секрет, не логируется.
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message RejectOfferSourceApplicationRequest {
+  string application_id = 1;
+}
+
+message RejectOfferSourceApplicationResponse {}
+
+message RedeemOfferSourceInvitationRequest {
+  // Предъявляется один раз, не логируется. Получение секрета должно быть
+  // атомарным: два конкурентных запроса не могут оба получить токен.
+  string invitation_secret = 1;
+}
+
+message RedeemOfferSourceInvitationResponse {
+  string token = 1; // Многоразовый токен последующих запросов, не логируется.
+}
+
+message VerifyOfferSourceTokenRequest {
+  string token = 1; // Только по защищённому каналу, не логируется и не попадает в очередь.
+}
+
+message VerifyOfferSourceTokenResponse {
+  string source_id = 1;
+}

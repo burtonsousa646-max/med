@@ -3,3 +3,7 @@
 -- (pnpm env:down && docker volume rm platform_postgres-data && pnpm env:up) или создать базу вручную.
 
 CREATE DATABASE unleash;
+
+-- Базы Offers Service для локальной работы и интеграционных тестов.
+CREATE DATABASE offers_service;
+CREATE DATABASE offers_service_test;

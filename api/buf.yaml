@@ -20,6 +20,9 @@ lint:
       - proto/notifications/v1/notifications.proto
       - proto/auth/v1/auth.proto
       - proto/partners/v1/partners.proto
+      - proto/offers/v1/offers.proto
+      - proto/offers/v1/offers_exchange.proto
+      - proto/offers/v1/offer_sources.proto
 breaking:
   use:
     - FILE

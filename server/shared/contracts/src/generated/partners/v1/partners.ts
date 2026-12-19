@@ -95,6 +95,50 @@ export interface RevokeInvitationRequest {
 export interface RevokeInvitationResponse {
 }
 
+/**
+ * INVALID_ARGUMENT при неверном UUID или повторяющихся идентификаторах точек;
+ * NOT_FOUND, если организация или хотя бы одна запрошенная точка не найдена
+ * либо не принадлежит организации. Пустой список точек допустим.
+ */
+export interface GetOfferOrganizationRequest {
+  organizationId: string;
+  salesPointIds: string[];
+}
+
+export interface GetOfferOrganizationResponse {
+  organization: OfferOrganization | undefined;
+  salesPoints: OfferSalesPoint[];
+}
+
+export interface OfferOrganization {
+  organizationId: string;
+  inn: string;
+  name: string;
+  website?: string | undefined;
+}
+
+/** Поле активности не возвращается при получении данных для витрины. */
+export interface OfferSalesPoint {
+  salesPointId: string;
+  name: string;
+  address: string;
+}
+
+/**
+ * INVALID_ARGUMENT при неверном UUID; NOT_FOUND, если организация или точка
+ * не найдена либо точка принадлежит другой организации.
+ */
+export interface CheckSalesPointOrganizationRequest {
+  organizationId: string;
+  salesPointId: string;
+}
+
+export interface CheckSalesPointOrganizationResponse {
+  belongsToOrganization: boolean;
+  /** При успешном ответе оба поля true для точки, доступной новой кампании. */
+  isActive: boolean;
+}
+
 /** Идентификаторы пользователя и организации задаёт Gateway из контекста сессии. */
 export interface GetUserAccessRequest {
   userId: string;
@@ -163,6 +207,19 @@ export interface PartnersServiceClient {
   /** Создатель отзывает ожидающее приглашение. Повтор отзыва им же идемпотентен. */
 
   revokeInvitation(request: RevokeInvitationRequest): Observable<RevokeInvitationResponse>;
+
+  /**
+   * Актуальные данные организации и запрошенных точек, включая неактивные.
+   * Запрос только от доверенных сервисов; контакты представителя не выдаются.
+   */
+
+  getOfferOrganization(request: GetOfferOrganizationRequest): Observable<GetOfferOrganizationResponse>;
+
+  /** Проверяет принадлежность точки организации и активность для новой кампании. */
+
+  checkSalesPointOrganization(
+    request: CheckSalesPointOrganizationRequest,
+  ): Observable<CheckSalesPointOrganizationResponse>;
 }
 
 /**
@@ -229,6 +286,24 @@ export interface PartnersServiceController {
   revokeInvitation(
     request: RevokeInvitationRequest,
   ): Promise<RevokeInvitationResponse> | Observable<RevokeInvitationResponse> | RevokeInvitationResponse;
+
+  /**
+   * Актуальные данные организации и запрошенных точек, включая неактивные.
+   * Запрос только от доверенных сервисов; контакты представителя не выдаются.
+   */
+
+  getOfferOrganization(
+    request: GetOfferOrganizationRequest,
+  ): Promise<GetOfferOrganizationResponse> | Observable<GetOfferOrganizationResponse> | GetOfferOrganizationResponse;
+
+  /** Проверяет принадлежность точки организации и активность для новой кампании. */
+
+  checkSalesPointOrganization(
+    request: CheckSalesPointOrganizationRequest,
+  ):
+    | Promise<CheckSalesPointOrganizationResponse>
+    | Observable<CheckSalesPointOrganizationResponse>
+    | CheckSalesPointOrganizationResponse;
 }
 
 export function PartnersServiceControllerMethods() {
@@ -243,6 +318,8 @@ export function PartnersServiceControllerMethods() {
       "createInvitation",
       "acceptInvitation",
       "revokeInvitation",
+      "getOfferOrganization",
+      "checkSalesPointOrganization",
     ];
     for (const method of grpcMethods) {
       const descriptor: any = Reflect.getOwnPropertyDescriptor(constructor.prototype, method);

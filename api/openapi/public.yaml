@@ -1,0 +1,163 @@
+openapi: 3.1.0
+info:
+  title: Публичный API офферов
+  version: 1.0.0
+  description: >-
+    Публичное чтение актуальных офферов через API Gateway.
+servers:
+  - url: /api
+tags:
+  - name: offer-sources
+    description: Подключение источников офферов.
+  - name: offers
+    description: Публичный просмотр актуальных предложений.
+paths:
+  /v1/offer-source-applications:
+    $ref: ../openapi-shared/offer-sources.yaml#/pathItems/submitOfferSourceApplication
+  /v1/offer-source-invitations/redeem:
+    $ref: ../openapi-shared/offer-sources.yaml#/pathItems/redeemOfferSourceInvitation
+  /v1/offers:
+    get:
+      operationId: listOffers
+      summary: Получить актуальные офферы
+      tags: [offers]
+      security: []
+      parameters:
+        - name: cursor
+          in: query
+          description: Курсор следующей страницы.
+          schema:
+            type: string
+        - name: limit
+          in: query
+          description: Размер страницы от 1 до 100; по умолчанию 20.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        '200':
+          description: Актуальные офферы с организацией и выбранными точками.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /v1/offers/{offerId}:
+    parameters:
+      - name: offerId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getOffer
+      summary: Получить актуальный оффер
+      tags: [offers]
+      security: []
+      responses:
+        '200':
+          description: Оффер с организацией и выбранными точками.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Offer'
+        '400':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+components:
+  responses:
+    Error:
+      description: Ошибка запроса или временная недоступность данных.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }
+        details: { type: object, additionalProperties: true }
+    OfferList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Offer' }
+        nextCursor: { type: string }
+    Offer:
+      type: object
+      required: [id, campaignId, organizationId, type, createdAt, title, startsAt, endsAt, promoCode, discountPercent, terms, visual, organization, salesPoints]
+      properties:
+        id: { type: string, format: uuid }
+        campaignId: { type: string, format: uuid }
+        organizationId: { type: string, format: uuid }
+        type: { type: string, enum: [purchase_promo_code] }
+        createdAt: { type: string, format: date-time }
+        title: { type: string }
+        subtitle: { type: string }
+        startsAt: { type: string, format: date-time }
+        endsAt: { $ref: '#/components/schemas/OfferEnd' }
+        promoCode: { type: string }
+        discountPercent: { type: integer, minimum: 1 }
+        terms: { type: string }
+        activationUrl: { type: string, format: uri }
+        visual: { $ref: '#/components/schemas/OfferVisual' }
+        organization: { $ref: '#/components/schemas/Organization' }
+        salesPoints:
+          type: array
+          items: { $ref: '#/components/schemas/SalesPoint' }
+    OfferEnd:
+      description: Дата включительно по Москве или точный момент окончания в UTC.
+      oneOf:
+        - type: object
+          required: [date]
+          additionalProperties: false
+          properties:
+            date: { type: string, format: date }
+        - type: object
+          required: [instant]
+          additionalProperties: false
+          properties:
+            instant: { type: string, format: date-time }
+    OfferVisual:
+      type: object
+      required: [id, offerId, layout, background, colorScheme]
+      properties:
+        id: { type: string, format: uuid }
+        offerId: { type: string, format: uuid }
+        layout: { type: string }
+        background: { type: string }
+        colorScheme: { type: string }
+        logo: { type: string }
+    Organization:
+      type: object
+      required: [id, inn, name]
+      properties:
+        id: { type: string, format: uuid }
+        inn: { type: string }
+        name: { type: string }
+        website: { type: string }
+    SalesPoint:
+      type: object
+      required: [id, name, address]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        address: { type: string }

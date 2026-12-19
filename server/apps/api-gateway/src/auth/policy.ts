@@ -1,6 +1,6 @@
 import { status, type ServiceError } from '@grpc/grpc-js'
 import type { Request } from 'express'
-import type { Operation } from '../openapi'
+import type { Operation, OperationAccess } from '../openapi'
 import { GatewayError } from '../errors.ts'
 import type { RequestScope } from '../grpc'
 import { AuthGrpcClient } from './client.ts'
@@ -18,9 +18,10 @@ export class AuthPolicy {
     req: Request,
     operation: Operation,
     scope: RequestScope,
+    access: OperationAccess,
     userActivity?: boolean,
   ): Promise<void> {
-    if (Array.isArray(operation.security) && operation.security.length === 0) {
+    if (access === 'public') {
       if (operation.operationId === 'getFeatureFlags') {
         const accessToken = cookie(req, 'access_token')
         if (accessToken) {
@@ -40,7 +41,7 @@ export class AuthPolicy {
       return
     }
     // Refresh и выход используют отдельную cookie и проверяют её в Auth сами.
-    if (operation.operationId === 'refreshSession' || operation.operationId === 'endSession') return
+    if (access === 'refresh') return
     const scheme: unknown = Array.isArray(operation.security) ? operation.security[0] : undefined
     if (
       !Array.isArray(operation.security) ||

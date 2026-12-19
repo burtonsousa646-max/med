@@ -67,6 +67,7 @@ describe('K7: безопасные HTTP-ошибки', () => {
               path: '/v1/status/{code}',
               controller: ErrorsController,
               handler: 'raise',
+              access: 'public' as const,
             },
           ],
         },

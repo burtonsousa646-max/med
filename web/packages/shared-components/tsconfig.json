@@ -1,0 +1,4 @@
+{
+  "extends": "@platform/web-config/tsconfig/lib.json",
+  "include": ["src", ".storybook/*.ts", "playwright.visual.config.ts"]
+}

@@ -43,6 +43,23 @@ export class PartnersController {
     if (!identity) throw new GatewayError(503)
     return identity
   }
+  /** Читает права пользователя из сессии, без передачи ответа в HTTP-кеши. */
+  @Get('/v1/partners/access')
+  async getPartnerAccess(@Req() req: Request, @Res() res: Response): Promise<void> {
+    const { userId } = this.identity(req)
+    const access = await this.partners
+      .getUserAccess({ userId }, this.contexts.get(req))
+      .catch(() => {
+        throw new GatewayError(503)
+      })
+    if (!access.roleCode) throw new GatewayError(503)
+    res.setHeader('Cache-Control', 'no-store')
+    res.status(200).json({
+      role: access.roleCode,
+      permissions: access.permissions,
+    })
+  }
+
   @Get('/v1/partners/profile')
   async getOwnPartnerProfile(@Req() req: Request, @Res() res: Response): Promise<void> {
     const result = await this.partners

@@ -114,6 +114,66 @@ describe('Профиль пользователя через gRPC', () => {
     return result.userId
   }
 
+  it('R5.1 и R5.2: назначает роль новому пользователю и не меняет её при повторе регистрации', async () => {
+    const registrationId = randomUUID()
+    const request = { registrationId, verifiedEmail: registrationId + '@example.test' }
+    const { userId } = await firstValueFrom(partners.ensureUserProfile(request))
+    const read = () => firstValueFrom(partners.getUserAccess({ userId }))
+
+    try {
+      expect(await read()).toEqual({ roleCode: 'partner-employee', permissions: [] })
+      await db.userProfile.update({ where: { id: userId }, data: { roleCode: 'partner-manager' } })
+      expect(await firstValueFrom(partners.ensureUserProfile(request))).toEqual({ userId })
+      expect(await read()).toEqual({ roleCode: 'partner-manager', permissions: [] })
+      await expect(
+        firstValueFrom(partners.getUserAccess({ userId, organizationId: randomUUID() })),
+      ).rejects.toMatchObject({ code: status.NOT_FOUND })
+    } finally {
+      await db.userProfile.delete({ where: { id: userId } })
+    }
+  })
+
+  it('R5.4: читает изменения прав и исключает действие без права на раздел', async () => {
+    const userId = await newUser()
+    const roleCode = randomUUID()
+    const section = 'section-' + roleCode
+    const action = 'action-' + roleCode
+    const read = () => firstValueFrom(partners.getUserAccess({ userId }))
+
+    try {
+      await db.$transaction([
+        db.accessRole.create({ data: { code: roleCode, title: 'Временная роль' } }),
+        db.accessPermission.create({ data: { code: section, kind: 'section' } }),
+        db.accessPermission.create({
+          data: { code: action, kind: 'action', sectionCode: section },
+        }),
+        db.userProfile.update({ where: { id: userId }, data: { roleCode } }),
+        db.accessRolePermission.create({ data: { roleCode, permissionCode: action } }),
+      ])
+      expect(await read()).toEqual({ roleCode, permissions: [] })
+      await db.accessRolePermission.create({ data: { roleCode, permissionCode: section } })
+      expect(await read()).toEqual({ roleCode, permissions: [action, section] })
+      await db.accessRolePermission.delete({
+        where: { roleCode_permissionCode: { roleCode, permissionCode: section } },
+      })
+      expect(await read()).toEqual({ roleCode, permissions: [] })
+
+      await expect(
+        firstValueFrom(partners.getUserAccess({ userId: randomUUID() })),
+      ).rejects.toMatchObject({ code: status.NOT_FOUND })
+      await expect(firstValueFrom(partners.getUserAccess({ userId: 'bad' }))).rejects.toMatchObject(
+        {
+          code: status.INVALID_ARGUMENT,
+        },
+      )
+    } finally {
+      await db.userProfile.delete({ where: { id: userId } })
+      await db.accessRole.deleteMany({ where: { code: roleCode } })
+      await db.accessPermission.deleteMany({ where: { code: action } })
+      await db.accessPermission.deleteMany({ where: { code: section } })
+    }
+  })
+
   function resolve(userId: string, inn: string, customerName?: string) {
     return firstValueFrom(partners.resolveCampaignOrganization({ userId, inn, customerName }))
   }

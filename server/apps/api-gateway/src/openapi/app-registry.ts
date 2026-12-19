@@ -19,6 +19,7 @@ export function createAppRegistry(
     operationId: handler ?? '',
     method: 'POST',
     rateLimit: true,
+    access: 'public' as const,
     path: `/v1/suggestions/${kind ?? ''}`,
     controller: suggestions,
     handler: handler ?? '',
@@ -32,6 +33,7 @@ export function createAppRegistry(
         ...operations,
         ...(
           [
+            ['getPartnerAccess', 'GET', '/v1/partners/access', false],
             ['getOwnPartnerProfile', 'GET', '/v1/partners/profile', false],
             ['createPartnerInvitation', 'POST', '/v1/partners/invitations/{invitationId}', true],
             ['acceptPartnerInvitation', 'PATCH', '/v1/partners/invitations/{invitationId}', true],
@@ -42,11 +44,13 @@ export function createAppRegistry(
           method,
           path,
           userActivity,
+          access: 'session' as const,
           controller: PartnersController,
           handler: operationId,
         })),
         {
           operationId: 'authenticateByEmail',
+          access: 'public',
           method: 'POST',
           path: '/v1/auth/email',
           controller: AuthController,
@@ -54,6 +58,7 @@ export function createAppRegistry(
         },
         {
           operationId: 'refreshSession',
+          access: 'refresh',
           method: 'POST',
           path: '/v1/auth/sessions/refresh',
           controller: AuthController,
@@ -61,6 +66,7 @@ export function createAppRegistry(
         },
         {
           operationId: 'endSession',
+          access: 'refresh',
           method: 'DELETE',
           path: '/v1/auth/sessions',
           controller: AuthController,
@@ -68,6 +74,7 @@ export function createAppRegistry(
         },
         {
           operationId: 'getFeatureFlags',
+          access: 'public',
           method: 'GET',
           path: '/v1/feature-flags/{web-app}',
           controller: PlatformFeatureFlagsController,

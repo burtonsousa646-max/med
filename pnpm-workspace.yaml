@@ -8,6 +8,7 @@ packages:
   - api
 allowBuilds:
   '@bufbuild/buf': true
+  '@prisma/engines': true
   '@scarf/scarf': false
   '@swc/core': true
   bufferutil: false
@@ -16,6 +17,7 @@ allowBuilds:
   es5-ext: false
   esbuild: true
   nx: false
+  prisma: true
   protobufjs: false
   utf-8-validate: false
 # Дизайн-система — архивы .tgz в web/packages/design-system/.
@@ -30,3 +32,4 @@ overrides:
   '@carnica/themes': file:web/packages/design-system/themes-2.0.0-carnica-3830.0.tgz
   '@carnica/ui-kit': file:web/packages/design-system/ui-kit-2.0.0-carnica-3830.0.tgz
   '@carnica/utils': file:web/packages/design-system/utils-2.0.0-carnica-3830.0.tgz
+  '@carnica/layout': file:web/packages/design-system/layout-2.0.0-carnica-3830.0.tgz

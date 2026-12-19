@@ -21,6 +21,7 @@ ai/
 | Роль | Файл | Уровень | Пишет |
 |---|---|---|---|
 | Аналитик | `agents/analyst.md` | reasoning | `specs/product/`, `requirements.md` |
+| Продуктовый дизайнер | `agents/product-designer.md` | reasoning | `ui-design.md`, макеты Figma при необходимости |
 | Архитектор | `agents/architect.md` | reasoning | `design.md`, `tasks.md`, `specs/architecture/`, контракты в `api/`, общие настройки |
 | Frontend-разработчик | `agents/frontend-developer.md` | standard | `web/`, контрактные тесты web-приложений |
 | Backend-разработчик | `agents/backend-developer.md` | standard | `server/`, контрактные тесты gateway и сервисов |
@@ -54,6 +55,7 @@ ai/
 | Шаблон | Документ | Кто заполняет |
 |---|---|---|
 | `templates/requirements.md` | `specs/features/NNN-slug/requirements.md` | аналитик |
+| `templates/ui-design.md` | `specs/features/NNN-slug/ui-design.md` | продуктовый дизайнер |
 | `templates/design.md` | `specs/features/NNN-slug/design.md` | архитектор |
 | `templates/tasks.md` | `specs/features/NNN-slug/tasks.md` | архитектор |
 | `templates/test-plan.md` | `specs/features/NNN-slug/test-plan.md` | тестировщик |

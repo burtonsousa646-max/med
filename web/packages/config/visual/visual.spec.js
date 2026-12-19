@@ -14,12 +14,15 @@ if (!existsSync(indexFile)) {
   )
 }
 
-/** @type {{ entries: Record<string, { id: string, title: string, name: string, type: string, importPath: string, exportName: string }> }} */
+/** @type {{ entries: Record<string, { id: string, title: string, name: string, type: string, importPath: string, exportName: string, tags?: string[] }> }} */
 const index = JSON.parse(readFileSync(indexFile, 'utf8'))
 const stories = Object.values(index.entries).filter((entry) => entry.type === 'story')
 
 for (const story of stories) {
   test(`${story.title} › ${story.name}`, async ({ page }) => {
+    if (story.tags?.includes('mobile-visual')) {
+      await page.setViewportSize({ width: 390, height: 844 })
+    }
     await page.goto(`/iframe.html?id=${encodeURIComponent(story.id)}&viewMode=story`)
 
     // Storybook ставит на body класс sb-show-main после отрисовки story и sb-show-errordisplay при ошибке.

@@ -27,6 +27,8 @@ paths:
     $ref: ../openapi-shared/offer-sources.yaml#/pathItems/approveOfferSourceApplication
   /v1/offer-source-applications/{applicationId}/reject:
     $ref: ../openapi-shared/offer-sources.yaml#/pathItems/rejectOfferSourceApplication
+  /v1/partners/access:
+    $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1partners~1access
   /v1/partners/profile:
     $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1partners~1profile
   /v1/partners/invitations/{invitationId}:
@@ -110,6 +112,12 @@ components:
       in: cookie
       name: refresh_token
   schemas:
+    PartnerAccess:
+      $ref: ../openapi-shared/auth-partners.yaml#/components/schemas/PartnerAccess
+    SectionAccessDenied:
+      $ref: ../openapi-shared/auth-partners.yaml#/components/schemas/SectionAccessDenied
+    OperationAccessDenied:
+      $ref: ../openapi-shared/auth-partners.yaml#/components/schemas/OperationAccessDenied
     FeatureFlags:
       description: Набор флагов определяется значением web-app.
       anyOf:
@@ -125,7 +133,19 @@ components:
       type: object
       description: Белый список флагов личного кабинета.
       additionalProperties: false
-      properties: {}
+      properties:
+        app.section.dashboard:
+          description: Доступность раздела «Главная».
+          type: boolean
+        app.section.my-campaigns:
+          description: Доступность раздела «Мои кампании».
+          type: boolean
+        app.section.stats:
+          description: Доступность раздела «Статистика».
+          type: boolean
+        app.section.organization:
+          description: Доступность раздела «Организация».
+          type: boolean
     BackofficeFeatureFlags:
       type: object
       description: Белый список флагов бэкофиса.

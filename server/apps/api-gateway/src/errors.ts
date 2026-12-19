@@ -8,6 +8,20 @@ export class GatewayError extends Error {
     super('Ошибка Gateway')
   }
 }
+/** Отказ относится ко всему разделу, идентификатор берётся из реестра Gateway. */
+export class SectionAccessDeniedError extends GatewayError {
+  constructor(readonly section: string) {
+    super(403)
+  }
+}
+
+/** Права на раздел подтверждены, но для операции не хватает отдельного права. */
+export class OperationAccessDeniedError extends GatewayError {
+  constructor() {
+    super(403)
+  }
+}
+
 const errors: Record<number, readonly [string, string]> = {
   400: ['invalid_request', 'Некорректный запрос'],
   401: ['unauthenticated', 'Требуется вход'],
@@ -24,6 +38,20 @@ const errors: Record<number, readonly [string, string]> = {
 
 /** Преобразует ошибку в безопасный HTTP-статус и публичное сообщение. */
 export function normalizeError(error: unknown) {
+  if (error instanceof SectionAccessDeniedError)
+    return {
+      status: 403,
+      body: {
+        code: 'section_access_denied',
+        message: 'Нет доступа к разделу',
+        details: { section: error.section },
+      },
+    }
+  if (error instanceof OperationAccessDeniedError)
+    return {
+      status: 403,
+      body: { code: 'operation_access_denied', message: 'Недостаточно прав для операции' },
+    }
   let status = 500
   if (error instanceof GatewayError) status = error.status
   else if (error instanceof HttpException) status = error.getStatus()

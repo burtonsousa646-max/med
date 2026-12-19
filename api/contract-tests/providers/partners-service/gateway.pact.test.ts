@@ -100,6 +100,9 @@ describe('Partners выполняет контракт Gateway', () => {
           ),
         ],
         stateHandlers: {
+          'пользователю назначена роль сотрудника партнёра': async () => {
+            await reset()
+          },
           'профиль существует': async () => {
             await reset()
           },

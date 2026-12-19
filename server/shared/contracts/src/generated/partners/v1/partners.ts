@@ -139,6 +139,27 @@ export interface CheckSalesPointOrganizationResponse {
   isActive: boolean;
 }
 
+/** Идентификаторы пользователя и организации задаёт Gateway из контекста сессии. */
+export interface GetUserAccessRequest {
+  userId: string;
+  organizationId?: string | undefined;
+}
+
+export interface GetUserAccessResponse {
+  roleCode: string;
+  permissions: string[];
+}
+
+export interface CheckInvitationRequest {
+  userId: string;
+  verifiedEmail: string;
+  invitationId: string;
+}
+
+export interface CheckInvitationResponse {
+  invitation: Invitation | undefined;
+}
+
 export const PLATFORM_PARTNERS_V1_PACKAGE_NAME = "platform.partners.v1";
 
 /**
@@ -156,6 +177,14 @@ export interface PartnersServiceClient {
   /** Возвращает профиль для подтверждённого пользователя. До членства организация отсутствует. */
 
   getUserProfile(request: GetUserProfileRequest): Observable<GetUserProfileResponse>;
+
+  /** Снимок действующих прав для пользователя из подтверждённой сессии. */
+
+  getUserAccess(request: GetUserAccessRequest): Observable<GetUserAccessResponse>;
+
+  /** Проверяет ожидающее приглашение без изменения данных. */
+
+  checkInvitation(request: CheckInvitationRequest): Observable<CheckInvitationResponse>;
 
   /** Для оформления кампании. Сначала используется текущее членство, иначе регистрируется свободный ИНН. */
 
@@ -212,6 +241,18 @@ export interface PartnersServiceController {
   getUserProfile(
     request: GetUserProfileRequest,
   ): Promise<GetUserProfileResponse> | Observable<GetUserProfileResponse> | GetUserProfileResponse;
+
+  /** Снимок действующих прав для пользователя из подтверждённой сессии. */
+
+  getUserAccess(
+    request: GetUserAccessRequest,
+  ): Promise<GetUserAccessResponse> | Observable<GetUserAccessResponse> | GetUserAccessResponse;
+
+  /** Проверяет ожидающее приглашение без изменения данных. */
+
+  checkInvitation(
+    request: CheckInvitationRequest,
+  ): Promise<CheckInvitationResponse> | Observable<CheckInvitationResponse> | CheckInvitationResponse;
 
   /** Для оформления кампании. Сначала используется текущее членство, иначе регистрируется свободный ИНН. */
 
@@ -270,6 +311,8 @@ export function PartnersServiceControllerMethods() {
     const grpcMethods: string[] = [
       "ensureUserProfile",
       "getUserProfile",
+      "getUserAccess",
+      "checkInvitation",
       "resolveCampaignOrganization",
       "getRepresentative",
       "createInvitation",

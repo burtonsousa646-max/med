@@ -11,6 +11,8 @@ import {
 import { loadSync } from '@grpc/proto-loader'
 import { PROTO_LOADER_OPTIONS, protoPath } from '@platform/contracts'
 import type {
+  GetUserAccessRequest,
+  GetUserAccessResponse,
   GetUserProfileRequest,
   GetUserProfileResponse,
   CreateInvitationRequest,
@@ -29,6 +31,7 @@ type Unary<I, O> = (
   callback: (error: ServiceError | null, result?: O) => void,
 ) => ClientUnaryCall
 interface NativePartners extends Client {
+  getUserAccess: Unary<GetUserAccessRequest, GetUserAccessResponse>
   getUserProfile: Unary<GetUserProfileRequest, GetUserProfileResponse>
   createInvitation: Unary<CreateInvitationRequest, CreateInvitationResponse>
   acceptInvitation: Unary<AcceptInvitationRequest, AcceptInvitationResponse>
@@ -53,6 +56,13 @@ export class PartnersGrpcClient {
       'grpc.enable_retries': 0,
     })
     this.executor = new GrpcCallExecutor(timeoutMs)
+  }
+  getUserAccess(request: GetUserAccessRequest, scope: RequestScope) {
+    return this.executor.execute<GetUserAccessResponse>(
+      (metadata, deadline, callback) =>
+        this.client.getUserAccess(request, metadata, { deadline }, callback),
+      scope,
+    )
   }
   getUserProfile(request: GetUserProfileRequest, scope: RequestScope) {
     return this.executor.execute<GetUserProfileResponse>(

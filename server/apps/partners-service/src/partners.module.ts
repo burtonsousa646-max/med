@@ -4,6 +4,7 @@ import { HealthModule } from '@platform/health'
 import {
   Invitations,
   EnsureUserProfile,
+  GetUserAccess,
   GetUserProfile,
   ResolveCampaignOrganization,
 } from './application'
@@ -57,6 +58,11 @@ export class PartnersModule {
           provide: ResolveCampaignOrganization,
           inject: [PrismaProfileRepository],
           useFactory: (repo: PrismaProfileRepository) => new ResolveCampaignOrganization(repo),
+        },
+        {
+          provide: GetUserAccess,
+          inject: [PrismaProfileRepository],
+          useFactory: (repo: PrismaProfileRepository) => new GetUserAccess(repo),
         },
         {
           provide: GetUserProfile,

@@ -6,6 +6,30 @@
       "type": "operational",
       "description": "Новые попытки email через внешний адаптер вместо собственного почтового сервера.",
       "spec": "007-notifications"
+    },
+    {
+      "name": "app.section.dashboard",
+      "type": "operational",
+      "description": "Доступность раздела «Главная» в личном кабинете.",
+      "spec": "010-app-layout"
+    },
+    {
+      "name": "app.section.my-campaigns",
+      "type": "operational",
+      "description": "Доступность раздела «Мои кампании» в личном кабинете.",
+      "spec": "010-app-layout"
+    },
+    {
+      "name": "app.section.stats",
+      "type": "operational",
+      "description": "Доступность раздела «Статистика» в личном кабинете.",
+      "spec": "010-app-layout"
+    },
+    {
+      "name": "app.section.organization",
+      "type": "operational",
+      "description": "Доступность раздела «Организация» в личном кабинете.",
+      "spec": "010-app-layout"
     }
   ]
 }

@@ -12,6 +12,11 @@
     "@carnica/graphics": "file:./graphics-2.0.0-carnica-3830.0.tgz",
     "@carnica/themes": "file:./themes-2.0.0-carnica-3830.0.tgz",
     "@carnica/ui-kit": "file:./ui-kit-2.0.0-carnica-3830.0.tgz",
-    "@carnica/utils": "file:./utils-2.0.0-carnica-3830.0.tgz"
+    "@carnica/utils": "file:./utils-2.0.0-carnica-3830.0.tgz",
+    "@carnica/layout": "file:./layout-2.0.0-carnica-3830.0.tgz"
+  },
+  "devDependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   }
 }

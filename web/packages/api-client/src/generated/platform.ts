@@ -104,6 +104,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/partners/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Получить роль и действующие разрешения текущего пользователя
+         * @description Пользователь определяется по подтверждённой сессии. Клиент не передаёт идентификатор пользователя, организацию или роль. Пустой массив permissions означает подтверждённую роль без разрешений. Если права нельзя подтвердить, возвращается 503, а не успешный ответ с пустым массивом.
+         */
+        get: operations["getPartnerAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/partners/profile": {
         parameters: {
             query?: never;
@@ -300,12 +320,45 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        PartnerAccess: {
+            /** @description Код назначенной пользователю роли. */
+            role: string;
+            /** @description Уникальные коды действующих разрешений текущего пользователя. */
+            permissions: string[];
+        };
+        /** @description Ответ 403 при подтверждённом запрете доступа ко всему разделу. */
+        SectionAccessDenied: {
+            /** @constant */
+            code: "section_access_denied";
+            /** @description Сообщение «Нет доступа к разделу». */
+            message: string;
+            details: {
+                /** @description Идентификатор раздела из политики операции Gateway, совпадающий с ключом раздела в реестре host. Host скрывает текущий раздел, только если ответ относится к нему и к текущей сессии. */
+                section: string;
+            };
+        };
+        /** @description Ответ 403 при запрете отдельного действия в доступном разделе. */
+        OperationAccessDenied: {
+            /** @constant */
+            code: "operation_access_denied";
+            /** @description Сообщение о запрете действия. Host оставляет раздел открытым и показывает уведомление с предложением обновить страницу. */
+            message: string;
+        };
         /** @description Набор флагов определяется значением web-app. */
         FeatureFlags: components["schemas"]["LandingFeatureFlags"] | components["schemas"]["AppFeatureFlags"] | components["schemas"]["BackofficeFeatureFlags"];
         /** @description Белый список флагов лендинга. */
         LandingFeatureFlags: Record<string, never>;
         /** @description Белый список флагов личного кабинета. */
-        AppFeatureFlags: Record<string, never>;
+        AppFeatureFlags: {
+            /** @description Доступность раздела «Главная». */
+            "app.section.dashboard"?: boolean;
+            /** @description Доступность раздела «Мои кампании». */
+            "app.section.my-campaigns"?: boolean;
+            /** @description Доступность раздела «Статистика». */
+            "app.section.stats"?: boolean;
+            /** @description Доступность раздела «Организация». */
+            "app.section.organization"?: boolean;
+        };
         /** @description Белый список флагов бэкофиса. */
         BackofficeFeatureFlags: Record<string, never>;
         OfferSourceCreateSource: {
@@ -846,6 +899,30 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getPartnerAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Права из подтверждённого контекста сессии. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PartnerAccess"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
         };

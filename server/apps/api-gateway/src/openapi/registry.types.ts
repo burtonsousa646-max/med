@@ -1,4 +1,5 @@
 import type { Type } from '@nestjs/common'
+import type { sectionFlags } from '../auth/feature-flags.ts'
 
 /** Операция из OpenAPI с параметрами доступа и ограничений. */
 export interface Operation {
@@ -17,8 +18,19 @@ export interface ApiDocument {
   components?: { schemas?: Record<string, { properties?: Record<string, unknown> }> }
 }
 
+/** Допуск к разделу и дополнительные права конкретной операции. */
+export interface SectionOperationAccess {
+  section: string
+  sectionPermission: string
+  actionPermissions?: readonly string[]
+  flag?: (typeof sectionFlags)[number]
+}
+
+export type OperationAccess = 'public' | 'session' | 'refresh' | SectionOperationAccess
+
 /** Связывает операцию контракта с обработчиком Gateway. */
 export interface OperationBinding {
+  access: OperationAccess
   rateLimit?: boolean
   userActivity?: boolean
   operationId: string

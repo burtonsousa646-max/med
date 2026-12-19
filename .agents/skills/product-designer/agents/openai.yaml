@@ -1,0 +1,4 @@
+# Сгенерировано ai/adapters/generate.mjs из ai/agents/product-designer.md — не править руками.
+# Роль вызывается только явно: $product-designer
+policy:
+  allow_implicit_invocation: false

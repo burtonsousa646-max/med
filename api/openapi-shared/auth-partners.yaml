@@ -156,6 +156,34 @@ paths:
           $ref: '#/components/responses/Internal'
         '503':
           $ref: '#/components/responses/Unavailable'
+  /v1/partners/access:
+    get:
+      operationId: getPartnerAccess
+      summary: Получить роль и действующие разрешения текущего пользователя
+      description: >
+        Пользователь определяется по подтверждённой сессии. Клиент не передаёт
+        идентификатор пользователя, организацию или роль. Пустой массив permissions
+        означает подтверждённую роль без разрешений. Если права нельзя подтвердить,
+        возвращается 503, а не успешный ответ с пустым массивом.
+      tags: [partners]
+      security:
+        - Access: []
+      responses:
+        '200':
+          description: Права из подтверждённого контекста сессии.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PartnerAccess'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
   /v1/partners/invitations/{invitationId}:
     parameters:
       - name: invitationId
@@ -369,6 +397,60 @@ components:
         expiresAt:
           type: string
           format: date-time
+    PartnerAccess:
+      type: object
+      additionalProperties: false
+      required: [role, permissions]
+      properties:
+        role:
+          description: Код назначенной пользователю роли.
+          type: string
+          minLength: 1
+        permissions:
+          description: Уникальные коды действующих разрешений текущего пользователя.
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            minLength: 1
+    SectionAccessDenied:
+      description: Ответ 403 при подтверждённом запрете доступа ко всему разделу.
+      type: object
+      additionalProperties: false
+      required: [code, message, details]
+      properties:
+        code:
+          type: string
+          const: section_access_denied
+        message:
+          type: string
+          description: Сообщение «Нет доступа к разделу».
+        details:
+          type: object
+          additionalProperties: false
+          required: [section]
+          properties:
+            section:
+              type: string
+              minLength: 1
+              description: >
+                Идентификатор раздела из политики операции Gateway, совпадающий
+                с ключом раздела в реестре host. Host скрывает текущий раздел, только
+                если ответ относится к нему и к текущей сессии.
+    OperationAccessDenied:
+      description: Ответ 403 при запрете отдельного действия в доступном разделе.
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          const: operation_access_denied
+        message:
+          type: string
+          description: >
+            Сообщение о запрете действия. Host оставляет раздел открытым и показывает
+            уведомление с предложением обновить страницу.
     AuthPartnersError:
       type: object
       additionalProperties: false

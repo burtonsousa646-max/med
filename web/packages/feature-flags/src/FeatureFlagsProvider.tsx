@@ -8,7 +8,7 @@ export const featureFlagsQueryKey = ['feature-flags'] as const
 
 const NO_FLAGS: FlagValues = {}
 
-export interface FeatureFlagsProviderProps<Flags extends object> {
+interface FeatureFlagsQueryProps<Flags extends object> {
   /** Загрузка флагов от gateway: async (signal) => unwrap(await api.GET('/v1/feature-flags/{web-app}', { params: { path: { 'web-app': 'app' } }, signal })) */
   load: (signal: AbortSignal) => Promise<Flags>
   /** Что показывать, пока флаги не пришли. По умолчанию — ничего. */
@@ -16,15 +16,28 @@ export interface FeatureFlagsProviderProps<Flags extends object> {
   children: ReactNode
 }
 
+export type FeatureFlagsProviderProps<Flags extends object> =
+  { flags: Flags; children: ReactNode } | FeatureFlagsQueryProps<Flags>
+
 /**
- * Загружает флаги от gateway и передаёт их всем module приложения.
- * Подключается только в host, внутри QueryClientProvider.
+ * Передаёт модулям готовые флаги host или загружает их через TanStack Query,
+ * если передана функция load.
  */
-export function FeatureFlagsProvider<Flags extends object>({
+export function FeatureFlagsProvider<Flags extends object>(
+  props: FeatureFlagsProviderProps<Flags>,
+) {
+  const flags = ('flags' in props && props.flags) || NO_FLAGS
+  const values = useMemo(() => toFlagValues(flags), [flags])
+
+  if ('load' in props) return <FeatureFlagsLoader {...props} />
+  return <FeatureFlagsContext value={values}>{props.children}</FeatureFlagsContext>
+}
+
+function FeatureFlagsLoader<Flags extends object>({
   load,
   fallback = null,
   children,
-}: FeatureFlagsProviderProps<Flags>): ReactNode {
+}: FeatureFlagsQueryProps<Flags>): ReactNode {
   const { data, isError } = useQuery({
     queryKey: featureFlagsQueryKey,
     queryFn: ({ signal }) => load(signal),

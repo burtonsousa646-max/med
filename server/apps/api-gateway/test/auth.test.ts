@@ -361,6 +361,7 @@ describe('005: защита маршрута', () => {
               operationId: 'protectedTest',
               controller: ProtectedController,
               handler: 'get',
+              access: 'session' as const,
               userActivity: true,
             },
           ],

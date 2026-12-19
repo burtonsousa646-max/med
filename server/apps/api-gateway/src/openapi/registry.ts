@@ -1,12 +1,53 @@
 import { RequestMethod, Type } from '@nestjs/common'
 import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants.js'
 import { readFileSync } from 'node:fs'
-import type { ApiDocument, AppDefinition, ResolvedOperation } from './registry.types.ts'
+import { sectionFlags } from '../auth/feature-flags.ts'
+import type {
+  ApiDocument,
+  AppDefinition,
+  Operation,
+  OperationAccess,
+  ResolvedOperation,
+} from './registry.types.ts'
 
 /** Читает метаданные NestJS, используемые для сверки маршрутов. */
 function metadata(key: string, target: object): unknown {
   const value: unknown = Reflect.getMetadata(key, target)
   return value
+}
+
+/** Не позволяет опубликовать маршрут без явной и согласованной политики. */
+function assertAccess(operation: Operation, access: OperationAccess | undefined): void {
+  const security: unknown[] = Array.isArray(operation.security) ? operation.security : []
+  const publicOperation = Array.isArray(operation.security) && security.length === 0
+  if (!access || (access === 'public') !== publicOperation)
+    throw new Error('Несоответствие политики доступа операции')
+
+  if (access === 'refresh') {
+    const refresh = security[0]
+    if (
+      !['refreshSession', 'endSession'].includes(operation.operationId) ||
+      security.length !== 1 ||
+      !refresh ||
+      typeof refresh !== 'object' ||
+      !Object.hasOwn(refresh, 'Refresh')
+    )
+      throw new Error('Операция требует контекст обновления сессии')
+  } else if (typeof access === 'object') {
+    const session = security[0]
+    if (
+      security.length !== 1 ||
+      !session ||
+      typeof session !== 'object' ||
+      !Object.hasOwn(session, 'Access') ||
+      !access.section.trim() ||
+      !access.sectionPermission.trim() ||
+      access.actionPermissions?.some((permission) => !permission.trim()) ||
+      (access.flag !== undefined && !sectionFlags.includes(access.flag))
+    ) {
+      throw new Error('Некорректная политика раздела')
+    }
+  }
 }
 
 /** Проверяет и хранит маршруты приложений и их привязку к контрактам. */
@@ -38,6 +79,7 @@ export class OpenApiRegistry {
           )
           if (!binding || !operation.operationId || found.has(operation.operationId))
             throw new Error('Несоответствие операции и обработчика')
+          assertAccess(operation, binding.access)
           if ((operation['x-suggestion-rate-limit'] === true) !== (binding.rateLimit === true))
             throw new Error('Несоответствие политики ограничения')
           found.add(operation.operationId)

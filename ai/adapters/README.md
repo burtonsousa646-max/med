@@ -11,6 +11,7 @@
 | Роль | Claude Code | Gemini CLI | Kimi Code | Codex |
 |---|---|---|---|---|
 | Аналитик | `/analyst` | `/analyst` | `/skill:analyst` | `$analyst` |
+| Продуктовый дизайнер | `/product-designer` | `/product-designer` | `/skill:product-designer` | `$product-designer` |
 | Архитектор | `/architect` | `/architect` | `/skill:architect` | `$architect` |
 | Frontend-разработчик | `/frontend-developer` | `/frontend-developer` | `/skill:frontend-developer` | `$frontend-developer` |
 | Backend-разработчик | `/backend-developer` | `/backend-developer` | `/skill:backend-developer` | `$backend-developer` |
@@ -41,7 +42,7 @@ Gemini CLI тоже видит навыки в `.agents/skills/` и может �
 
 Уровень роли — поле `tier`: `reasoning`, `standard` или `fast`. Соответствие уровня модели — `ai/config/models.yaml`.
 
-- **Claude Code** — модель записывается в команду, роль запускается на ней автоматически: аналитик и архитектор — `opus`, разработчики и тестировщик — `sonnet`.
+- **Claude Code** — модель записывается в команду, роль запускается на ней автоматически: аналитик, продуктовый дизайнер и архитектор — `opus`, разработчики и тестировщик — `sonnet`.
 - **Codex, Kimi Code, Gemini CLI** не умеют задавать модель в навыке или команде. Модель выбирается в инструменте перед вызовом роли; `models.yaml` подсказывает, какую.
 
 ## Где работает роль

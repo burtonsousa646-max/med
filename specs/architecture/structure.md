@@ -305,23 +305,32 @@ web/
 ```
 
 Термины:
-- **web-приложение** — отдельный продукт для своих пользователей. У каждого свой файл OpenAPI `api/openapi/platform.yaml` и один экземпляр клиента API; клиент ходит только в API Gateway.
+- **web-приложение** — отдельный продукт для своих пользователей. Все используют единый OpenAPI `api/openapi/platform.yaml`, у каждого один экземпляр клиента API; клиент ходит только в API Gateway.
 - **host** — оболочка web-приложения, по одному на приложение. Инициализирует общее для приложения: клиент API, `QueryClient`, общий store, провайдер feature toggles и другие провайдеры, — и загружает module.
 - **module** — функциональная часть web-приложения: кампании, баланс, документы. Получает клиент API, `QueryClient`, store и провайдеры от host и не создаёт своих.
 
-Пакеты: `@platform/<app>-host`, `@platform/<app>-<module>`. Подробные правила — `ai/rules/frontend.md`.
+Host использует имя `@platform/<app>-host`. Модули кабинета используют `@partners-app/<module-name>`, модули витрины — `@partners-showcase/<module-name>` по [ADR 0013](adr/0013-partner-spa-routing.md). Для прочих приложений действует `@platform/<app>-<module>`. В `ai/rules/frontend.md` сохраняется старый общий шаблон имени; необходимо обновить правило под эти исключения отдельным изменением `ai/`.
+
+### Кабинет партнёра
+
+`web/apps/partners-app/host` — `@platform/partners-app-host`. Первый модуль — `web/apps/partners-app/modules/auth`, пакет `@partners-app/auth-module`. Host создаёт общий store, API-клиент, QueryClient и роутер, подключает провайдеры и управляет layout. `/app/auth` открывает layout авторизации с модулем входа, `/app/dashboard` и вложенные маршруты — layout кабинета с сайдбаром и соответствующим маршруту модулем. Модули получают данные через consumer общих провайдеров. Неизвестные маршруты показывают Empty State. Старые ссылки приглашений `/app/invitations/<invitationId>` переходят на `/app/dashboard/invitations/<invitationId>`. Модель сессии и интеграция — в [дизайне 005](../features/005-email-auth/design.md#интеграция-входа-в-spa-кабинета).
+
+Целевая схема App Layout по ADR 0015 заменяет маршруты кабинета из приведённого выше описания при поставке фичи 010. Host владеет Sidebar, Top App Bar и реестром разделов. `/app` открывает каркас, `/app/auth` — вход, разделы открываются по `/app/<chapter>`, Dashboard — по `/app/dashboard`, приглашение — по `/app/invitations/<id>`. Проверка интерфейса использует права Partners и флаги, а серверный допуск — правила ADR 0014.
 
 ### Host
 
 ```
 web/apps/<app>/host/
   src/
-    providers/                QueryClientProvider, ApiProvider, общий store, feature toggles, граница ошибок
+    providers/                QueryClientProvider, ApiProvider, общий store, feature toggles
+      RouterProvider/         провайдер и экземпляр роутера, публичный index.ts
     routes/                   маршруты host — файловый роутинг
     routeTree.gen.ts          дерево маршрутов — генерируется плагином роутера, руками не правится
-    components/               общие компоненты приложения: оболочка, навигация, ошибки — у каждого stories
-    store/                    общий store приложения
-    api.ts                    единственный экземпляр клиента API приложения
+    components/               папка компонента с реализацией, типами, локальными хуками, stories, тестами и index.ts
+    HOC/                      общие HOC host, каждый в отдельной папке с типами и index.ts
+    hooks/                    общие хуки SPA, папка на набор с типами, тестами и index.ts
+    store/                    общий store SPA и файлы его логических частей, отдельно состояние сессии
+    api/                      клиент API приложения, функции запросов к серверу и публичный index.ts
     main.tsx                  точка монтирования
   index.html
   tsconfig.json
@@ -338,8 +347,8 @@ web/apps/<app>/modules/<module>/
     routes/                   маршруты module — файловый роутинг
     routeTree.gen.ts
     components/               компоненты module — у каждого stories
-    hooks/
-    api/                      запросы и мутации TanStack Query: keys.ts, <entity>Queries.ts, useXxxMutation.ts
+    hooks/                    хуки, используемые несколькими компонентами module
+    api/                      запросы и типы по предметным областям; keys.ts и фабрики queryOptions
     store/                    состояние module, если оно не общее
     model/                    типы и чистые функции
   tsconfig.json
@@ -349,7 +358,7 @@ web/apps/<app>/modules/<module>/
 ```
 
 ```ts
-// host: src/api.ts
+// host: src/api/client.ts
 import { createApi } from '@platform/api-client'
 import type { paths } from '@platform/api-client/generated/platform'
 export const api = createApi<paths>()
@@ -375,14 +384,21 @@ Module встраивается в host через Module Federation: module о�
 
 ```
 components/CampaignCard/
+  index.ts                    публичные именованные экспорты компонента
   CampaignCard.tsx            компонент
+  CampaignCard.types.ts       типы компонента и его локальных хуков, если нужны
+  useCampaignCard.ts          хук компонента, если нужен
   CampaignCard.css.ts         стили — Vanilla Extract
   CampaignCard.stories.tsx    stories — разработка в Storybook и визуальные тесты
   CampaignCard.test.tsx       модульные тесты
   snapshots/                  эталонные скриншоты stories: <имя экспорта story>.png
 ```
 
-Компоненты разрабатываются в Storybook. Визуальные тесты: Playwright открывает каждую story собранного Storybook, снимает скриншот и сравнивает с эталоном в `snapshots/` папки компонента.
+Импорт извне папки компонента идёт через её `index.ts`. Каждая логически самостоятельная часть составного интерфейса размещается в собственной папке со своими файлами; внутренние папки могут находиться в папке родителя. Хуки компонента размещаются рядом с ним или в его `hooks/`, а типы компонента и его хуков — вместе в `<Component>.types.ts`. Корневой `src/hooks/` предназначен для хуков, которые используют несколько компонентов. Родитель управляет общей последовательностью и передаёт дочерним компонентам необходимые данные и обработчики; самостоятельные компоненты владеют собственным поведением.
+
+В `src/api/` функции запросов группируются по предметным областям; типы параметров операции находятся в том же файле рядом с запросом. Клиент API из провайдера host получают в React-хуке и передают в обычную функцию запроса. Запрос выполняется через TanStack Query: мутация одного компонента создаётся в его хуке, переиспользуемая несколькими компонентами — в общем хуке. Фабрики `queryOptions` и ключи кеша остаются в `src/api/`.
+
+Компоненты разрабатываются в Storybook. При наличии визуального образца соответствие на предусмотренных размерах и состояниях проверяется в браузере; успешной сборки для этого недостаточно. Визуальные тесты: Playwright открывает каждую story собранного Storybook, снимает скриншот и сравнивает с эталоном в `snapshots/` папки компонента.
 
 Настройки Storybook и визуальных тестов в host и module — из пресетов `@platform/web-config`:
 
@@ -418,6 +434,7 @@ tsconfig.json                 "include": ["src", ".storybook/*.ts", "playwright.
 | Пакет | Что в нём |
 |---|---|
 | `design-system` | токены и компоненты на Vanilla Extract — пока вне рамок |
+| `shared-components` | `@platform/shared-components` — общие продуктовые UI-компоненты для разных SPA на Carnica; первая общая часть — `Logo`. Не зависит от host, module, маршрутов, API и состояния конкретного приложения. Тему и провайдеры подключает потребитель; экспорт — через `src/index.ts`, зависимость потребителя — `workspace:*`. Компоненты имеют свои папки, stories и визуальные проверки |
 | `api-client` | клиент на openapi-fetch: `createApi<paths>()` для host, `ApiProvider` и `useApi<paths>()` для module, `unwrap`, `ApiRequestError`; типы — `@platform/api-client/generated/platform` из `api/openapi/platform.yaml` |
 | `feature-flags` | `@platform/web-feature-flags` — флаги для React: `FeatureFlagsProvider` для host, `useFeatureFlag` для module, тестовый провайдер — см. ниже |
 | `observability` | Grafana Faro |
@@ -435,7 +452,7 @@ SDK Unleash в браузере нет: флаги приходят от gateway
 // host: после входа и выхода — перезапросить флаги
 queryClient.invalidateQueries({ queryKey: featureFlagsQueryKey })
 
-// module: src/model/featureFlags.ts — реестр флагов module
+// module: src/model/feature-flags.ts — реестр флагов module
 import type { components } from '@platform/api-client/generated/platform'
 export type FeatureFlags = components['schemas']['FeatureFlags']
 export const FLAGS = {

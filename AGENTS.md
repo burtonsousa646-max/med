@@ -19,6 +19,7 @@
 | Роль | Claude Code, Gemini CLI | Kimi Code | Codex | Файл роли |
 |---|---|---|---|---|
 | Аналитик | `/analyst` | `/skill:analyst` | `$analyst` | `ai/agents/analyst.md` |
+| Продуктовый дизайнер | `/product-designer` | `/skill:product-designer` | `$product-designer` | `ai/agents/product-designer.md` |
 | Архитектор | `/architect` | `/skill:architect` | `$architect` | `ai/agents/architect.md` |
 | Frontend-разработчик | `/frontend-developer` | `/skill:frontend-developer` | `$frontend-developer` | `ai/agents/frontend-developer.md` |
 | Backend-разработчик | `/backend-developer` | `/skill:backend-developer` | `$backend-developer` | `ai/agents/backend-developer.md` |

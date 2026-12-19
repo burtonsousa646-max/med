@@ -60,6 +60,7 @@ const gateway = await createGateway({
           path: '/v1/hold',
           controller: HoldController,
           handler: 'hold',
+          access: 'public',
         },
       ],
     },

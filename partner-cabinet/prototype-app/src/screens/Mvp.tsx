@@ -17,7 +17,7 @@ import { maxCreativeDescription } from '../../shared/offer-image'
 import type { OfferAiInput, OfferAiResponse } from '../../shared/offer-ai'
 import { emptyOffer } from '../../shared/campaign-offer'
 import { MvpAudience, OfferLocations } from './MvpAudience'
-import { audiencePlace, offerDetails, offerForCustomer, audienceText, invalidAudienceFields, submittedTargeting, promoDay, promoErrors, validPromoImage, type MvpSession, type Profile, type Promo, type Receipt } from '../../shared/mvp-promo'
+import { areaOf, geo, audiencePlace, offerDetails, offerForCustomer, audienceText, invalidAudienceFields, submittedTargeting, promoDay, promoErrors, validPromoImage, type MvpSession, type Profile, type Promo, type Receipt } from '../../shared/mvp-promo'
 import { CompanyInnForm, savePartnerCompany, LogoutButton, useMvpSession, mvpRequest, errorMessage, draftKey } from './MvpSession'
 import { demoSiteProfile, partnerDemo } from './mvp-demo'
 import { campaignProgress } from '../../shared/cabinet-dashboard'
@@ -709,6 +709,8 @@ export function MvpDone() {
           <dl className="kv kv--narrow mvp-kv">
             {p.redeemAt&&<><dt>где применить промокод</dt><dd className="mvp-terms-copy">{p.redeemAt}</dd></>}
             {p.terms&&<><dt>условия акции</dt><dd className="mvp-terms-copy">{p.terms}</dd></>}{p.site&&<><dt>сайт</dt><dd>{p.site}</dd></>}{p.check && <><dt>средний чек</dt><dd>{rub(+p.check)}</dd></>}{p.fee && <><dt>комиссия</dt><dd>{p.fee} %</dd></>}{p.via && <><dt>передача заказов</dt><dd>{p.via}</dd></>}<dt>аудитория</dt><dd>{audienceText(p)}</dd>
+            {areaOf(p)===geo.choices[0] && <><dt>радиус показа</dt><dd>Не задан</dd></>}
+            {submittedTargeting(p).wishes && <><dt>пожелания к показу</dt><dd>{p.wishes}</dd></>}
             {p.online ? <><dt>точки продаж</dt><dd>только онлайн</dd></> : !!p.addresses?.length && <><dt>точки продаж</dt><dd><ul className="mvp-submitted-points">{p.addresses.map(a => <li key={a}>{a}</li>)}</ul></dd></>}
           </dl>
         </aside>

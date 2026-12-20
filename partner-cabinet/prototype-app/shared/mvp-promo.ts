@@ -105,7 +105,7 @@ export function audienceText(t: MvpTargeting) {
   if (modeOf(t) === 'auto') return 'Автоматически · ' + place + ' · широкая аудитория · в любой момент'
   const portrait = filters.slice(0, 3).filter(({key, group}) => t[key] && t[key] !== group.choices[0])
     .map(({key, group}) => group.title + ' — ' + (t[key] ?? ''))
-  return [place, ...portrait, whenLabel(t.moment ?? moment.choices[0]), t.wishes?.trim()].filter(Boolean).join(' · ')
+  return [place, ...portrait, whenLabel(t.moment ?? moment.choices[0])].filter(Boolean).join(' · ')
 }
 
 const moscowDay = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Moscow', year:'numeric', month:'2-digit', day:'2-digit'})

@@ -232,6 +232,7 @@ function StaffInformation({value}:{value:V4Submission}) {
           <Fields rows={[
             ...(value.mvp ? [['Настройка аудитории', value.mvp.mode === 'manual' ? 'Вручную' : 'Автоматически'] as [string,string]] : []),
             ['География', audienceGroups[0].choices[value.audience[0]]],
+            ...(value.audience[0] === 0 && !value.online ? [['Радиус показа', 'Не задан'] as [string,string]] : []),
             ...(value.audience[0] === 1 ? [['Город показа', value.audienceCity ?? business.city] as [string, string]] : []),
             ...audienceGroups.slice(1).map((group, i): [string, string] => [group.title[0].toUpperCase() + group.title.slice(1), group.choices[value.audience[i + 1]]]),
             ['Пожелания', value.triggers],

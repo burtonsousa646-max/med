@@ -17,7 +17,7 @@ import type { IntakeData } from './campaign-intake.ts'
 import { responseJson } from './test-response.ts'
 import type { MarketNearbyResponse, MarketOffer } from '../shared/market.ts'
 import { promoMarketCard } from '../shared/campaign-market.ts'
-import { addressError, areaOf, offerForCustomer, modeOf, promoDay, submittedTargeting, targetingErrors, validPromo } from '../shared/mvp-promo.ts'
+import { addressError, areaOf, audienceText, offerForCustomer, modeOf, promoDay, submittedTargeting, targetingErrors, validPromo } from '../shared/mvp-promo.ts'
 import { periodStart, type BoardCard, type DashboardList, type DashboardOverview, type MarketResponseReport } from '../shared/cabinet-dashboard.ts'
 import { PreviewInbox } from './preview-inbox.ts'
 
@@ -250,7 +250,7 @@ void test('Ручные настройки восстанавливаются б
   }
 })
 
-void test('Бренд и инструкция зависят от явно выбранных настроек',()=>{
+void test('Бренд, инструкция и пожелания зависят от явно выбранных настроек',()=>{
   const online={...promo,online:true,terms:'Скидка не суммируется',redeemAt:' В корзине приложения '}
   const offer=offerForCustomer(online,'','Утро')
   assert.equal(offer.brandName,'Утро')
@@ -260,6 +260,9 @@ void test('Бренд и инструкция зависят от явно вы�
   assert.equal(offerForCustomer(online,'shop.example.test').redeemAt,undefined)
   assert.equal(offerForCustomer({...online,online:false},'').redeemAt,undefined)
   assert.equal(online.redeemAt,' В корзине приложения ')
+  assert.doesNotMatch(audienceText(offer),/По выходным/)
+  assert.equal(submittedTargeting(offer).wishes,'По выходным')
+  assert.equal(submittedTargeting({...offer,mode:'auto'}).wishes,undefined)
 })
 
 void test('Город обязателен только при показе в городе, а длина пожеланий проверяется до отправки',()=>{

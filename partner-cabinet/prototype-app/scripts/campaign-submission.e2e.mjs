@@ -132,6 +132,7 @@ test('Повторная отправка из черновика до и пос
   await page.waitForURL(url=>/^\/app\/campaigns\/[a-f0-9-]{36}$/i.test(url.pathname))
   const repeat=new URL(page.url()).pathname.split('/').pop()
   assert.notEqual(repeat,responseId)
+  await page.getByText('Кампания принята. Началась модерация.',{exact:true}).waitFor()
   assert.equal(db.prepare('select contract_id from campaign_contract_reuses where submission_id=?').get(repeat).contract_id,id)
   // Совпадение промокода не связывает самостоятельные черновики.
   assert.equal(count(),2)

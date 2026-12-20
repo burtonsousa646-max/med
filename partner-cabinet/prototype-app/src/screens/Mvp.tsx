@@ -528,7 +528,10 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
       if (!result?.id || typeof result.created !== 'boolean') throw new Error('Не удалось подтвердить отправку кампании')
       if(result.created)confirmAttempt.current()
       confirmAttempt.current=null
-      openSubmitted(result.id,'Кампания «'+promoOffer(p).title+'» отправлена')
+      openSubmitted(result.id,!result.created ? 'Кампания уже принята' : prepared.signedAt
+        ? 'Кампания принята. Началась модерация.'
+        : partnerDemo ? 'Кампания принята. Подпишите договор и отправьте его по почте.'
+        : 'Кампания принята. Подпишите договор и загрузите его в карточке кампании.')
     } catch (e) { await submissionFailed(e,'campaign') }
     finally { pending.current=false }
   }
@@ -689,7 +692,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
               {legalName=><>
                 <PromoSummary offer={offer} company={legalName} category={company?.category} inn={inn}/>
                 <div className="mvp-submit">
-                  <div><p>{record?.signedAt?'После отправки начнётся модерация.':'После отправки скачайте договор, подпишите его и загрузите в карточке кампании.'}</p></div>
+                  <div><p>{record?.signedAt?'После отправки начнётся модерация.':partnerDemo?'После отправки скачайте договор, подпишите и отправьте по почте.':'После отправки скачайте договор, подпишите его и загрузите в карточке кампании.'}</p></div>
                   <button className="bl-btn bl-btn--primary" type="submit" form="campaign-requisites" value="send"
                     disabled={sending||uploading||save.conflict||needsCheck}
                     onClick={e=>{
@@ -731,12 +734,12 @@ export function MvpDone() {
   }
   const note = {
     authorization:'Проверяем данные компании и контакт для связи.',
-    signature:'Кампания отправлена. Для начала модерации нужен подписанный договор.',
-    signature_review:'Подписанный договор у менеджера. После подтверждения начнётся модерация.',
+    signature:partnerDemo?'Заявка получена. Подпишите договор и отправьте его по почте.':'Заявка получена. Загрузите подписанный договор. После подтверждения менеджером начнётся модерация.',
+    signature_review:'Договор у менеджера. После подтверждения подписи начнётся модерация. Пока от вас ничего не требуется.',
     preparing:'Оплата подтверждена. Готовим предложение к публикации.',
     awaiting_payment:'Предложение прошло проверку. Для публикации нужна оплата.',
     contract:'Менеджер проверяет документы по кампании.',
-    review:'Проверяем условия предложения и маркировку.',
+    review:'Кампания на модерации. Проверяем условия предложения и маркировку.',
     published:'Предложение опубликовано на витрине «Лучшее рядом».',
     archived:'Кампания в архиве. Вы можете создать новую на её основе.',
     stopped:'Показы остановлены. Предложение снято с витрины.',

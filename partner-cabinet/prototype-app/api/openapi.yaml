@@ -582,7 +582,7 @@ paths:
     post:
       security: [{ mvpSession: [] }]
       operationId: submitMvpCampaign
-      description: Отправка на модерацию. Сервер проверяет подписанный договор, привязанный к ключу кампании, компании и партнёру.
+      description: Приём кампании. При наличии подтверждённого договора начинается модерация. С awaitSignature без подтверждения кампания остаётся на этапе договора.
       requestBody:
         required: true
         content:

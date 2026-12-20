@@ -574,7 +574,7 @@ export interface paths {
         };
         get: operations["listMvpCampaigns"];
         put?: never;
-        /** @description Отправка на модерацию. Сервер проверяет подписанный договор, привязанный к ключу кампании, компании и партнёру. */
+        /** @description Приём кампании. При наличии подтверждённого договора начинается модерация. С awaitSignature без подтверждения кампания остаётся на этапе договора. */
         post: operations["submitMvpCampaign"];
         delete?: never;
         options?: never;

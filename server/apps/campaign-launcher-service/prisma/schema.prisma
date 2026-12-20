@@ -1,0 +1,133 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/infrastructure/prisma/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum CampaignStatus {
+  draft
+  pending
+  changes_required
+  approved
+  signature_required
+  signature_review
+  moderation
+  awaiting_publication
+  dispatched
+  published
+  delivery_rejected
+
+  @@map("campaign_status")
+}
+
+enum ProfileField {
+  inn
+  phone
+  email
+  customer_name
+
+  @@map("profile_field")
+}
+
+model Campaign {
+  id               String             @id @db.Uuid
+  authorId         String             @map("author_id") @db.Uuid
+  editorId         String             @map("editor_id") @db.Uuid
+  organizationId   String?            @map("organization_id") @db.Uuid
+  branchId         String?            @map("branch_id")
+  status           CampaignStatus     @default(draft)
+  revision         Int                @default(1)
+  // Служебный переход увеличивает только revision.
+  contentRevision  Int                @default(1) @map("content_revision")
+  approvedRevision Int?               @map("approved_revision")
+  updatedAt        DateTime           @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  snapshot         BusinessSnapshot?
+  proposal         Proposal?
+  locations        CampaignLocation[]
+  decisions        Decision[]
+
+  @@index([authorId, updatedAt(sort: Desc), id(sort: Desc)])
+  @@index([organizationId, updatedAt(sort: Desc), id(sort: Desc)])
+  @@map("campaigns")
+}
+
+model BusinessSnapshot {
+  campaignId      String         @id @map("campaign_id") @db.Uuid
+  campaign        Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lockedFields    ProfileField[] @default([]) @map("locked_fields")
+  inn             String?
+  phone           String?
+  email           String?
+  offerAccepted   Boolean?       @map("offer_accepted")
+  customerName    String?        @map("customer_name")
+  businessName    String?        @map("business_name")
+  industry        String?
+  city            String?
+  website         String?
+  kpp             String?
+  ogrn            String?
+  okved           String?
+  registryAddress String?        @map("registry_address")
+
+  @@map("business_snapshots")
+}
+
+model Proposal {
+  campaignId      String    @id @map("campaign_id") @db.Uuid
+  campaign        Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  offerId         String?   @unique @map("offer_id") @db.Uuid
+  title           String?
+  terms           String?
+  promoCode       String?   @map("promo_code")
+  discountPercent Int?      @map("discount_percent")
+  activationUrl   String?   @map("activation_url")
+  channel         String?
+  startsOn        DateTime? @map("starts_on") @db.Date
+  endsOn          DateTime? @map("ends_on") @db.Date
+  regionIds       String[]  @default([]) @map("region_ids")
+
+  @@map("proposals")
+}
+
+model CampaignLocation {
+  campaignId   String   @map("campaign_id") @db.Uuid
+  campaign     Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  position     Int
+  salesPointId String?  @map("sales_point_id") @db.Uuid
+  name         String?
+  address      String?
+
+  @@id([campaignId, position])
+  @@unique([campaignId, salesPointId])
+  @@map("campaign_locations")
+}
+
+model Decision {
+  id              String   @id @db.Uuid
+  campaignId      String   @map("campaign_id") @db.Uuid
+  campaign        Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contentRevision Int      @map("content_revision")
+  action          String
+  actorId         String   @map("actor_id") @db.Uuid
+  decidedAt       DateTime @default(now()) @map("decided_at") @db.Timestamptz(3)
+  reason          String?
+
+  @@index([campaignId, contentRevision, decidedAt])
+  @@map("decisions")
+}
+
+// Метаданные повтора переживают удаление черновика. Тело запроса здесь не хранится.
+model CommandReceipt {
+  actorId        String @map("actor_id") @db.Uuid
+  operation      String
+  key            String @db.Uuid
+  campaignId     String @map("campaign_id") @db.Uuid
+  requestHash    String @map("request_hash")
+  resultRevision Int    @map("result_revision")
+
+  @@id([actorId, operation, key])
+  @@map("command_receipts")
+}

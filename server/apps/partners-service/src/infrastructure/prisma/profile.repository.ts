@@ -90,7 +90,16 @@ export class PrismaProfileRepository implements ProfileRepository {
           },
         })
         if (!profile) return null
+        const assignment =
+          profile.role.code === 'platform-branch-employee'
+            ? await tx.employeeBranchAssignment.findFirst({
+                where: { employeeId: userId },
+                orderBy: { revision: 'desc' },
+                select: { branchId: true },
+              })
+            : null
         return {
+          ...(assignment && { branchId: assignment.branchId }),
           hasMembership: profile.organization !== null,
           isFirstRepresentative: profile.organization?.firstRepresentativeId === userId,
           role: {

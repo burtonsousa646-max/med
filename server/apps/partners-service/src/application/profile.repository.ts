@@ -26,6 +26,7 @@ export interface ProfileRepository {
     userId: string,
     organizationId?: string,
   ): Promise<{
+    branchId?: string
     hasMembership: boolean
     isFirstRepresentative: boolean
     role: { code: string; permissions: { code: string; sectionCode: string | null }[] }

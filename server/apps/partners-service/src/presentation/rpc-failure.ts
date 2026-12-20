@@ -14,6 +14,10 @@ export function rpcFailure(error: unknown): never {
       invitation_required: { code: status.ALREADY_EXISTS, message: 'invitation_required' },
       forbidden: { code: status.PERMISSION_DENIED, message: 'Недостаточно полномочий' },
       invitation_conflict: { code: status.ABORTED, message: 'Конфликт приглашения' },
+      branch_conflict: {
+        code: status.ABORTED,
+        message: 'Конфликт ключа или ревизии назначения филиала',
+      },
       not_found: { code: status.NOT_FOUND, message: 'Ресурс не найден' },
     }
     throw new RpcException(errors[error.reason])

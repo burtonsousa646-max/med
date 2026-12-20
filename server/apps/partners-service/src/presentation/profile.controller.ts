@@ -1,6 +1,7 @@
 import { Controller, Inject } from '@nestjs/common'
 import { GrpcMethod } from '@nestjs/microservices'
 import type {
+  AssignEmployeeBranchRequest,
   EnsureUserProfileRequest,
   GetUserAccessRequest,
   GetUserProfileRequest,
@@ -9,6 +10,7 @@ import type {
   PartnersServiceController,
 } from '@platform/contracts/partners/v1/partners'
 import {
+  AssignEmployeeBranch,
   EnsureUserProfile,
   GetUserAccess,
   GetUserProfile,
@@ -20,6 +22,7 @@ import { rpcFailure } from './rpc-failure.ts'
 @Controller()
 export class ProfileController implements Pick<
   PartnersServiceController,
+  | 'assignEmployeeBranch'
   | 'ensureUserProfile'
   | 'getUserProfile'
   | 'getUserAccess'
@@ -27,11 +30,18 @@ export class ProfileController implements Pick<
   | 'getRepresentative'
 > {
   constructor(
+    @Inject(AssignEmployeeBranch) private readonly assign: AssignEmployeeBranch,
     @Inject(EnsureUserProfile) private readonly ensure: EnsureUserProfile,
     @Inject(GetUserProfile) private readonly get: GetUserProfile,
     @Inject(GetUserAccess) private readonly access: GetUserAccess,
     @Inject(ResolveCampaignOrganization) private readonly resolve: ResolveCampaignOrganization,
   ) {}
+
+  /** Получает ID менеджера из подтверждённой Gateway сессии. */
+  @GrpcMethod('PartnersService', 'AssignEmployeeBranch')
+  assignEmployeeBranch(request: AssignEmployeeBranchRequest) {
+    return this.assign.execute(request).catch(rpcFailure)
+  }
 
   /** Обрабатывает команду регистрации от Auth. */
   @GrpcMethod('PartnersService', 'EnsureUserProfile')

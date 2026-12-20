@@ -192,7 +192,7 @@ Gateway добавляет `src/suggestions/`, `src/clients/suggestion/`, `src/r
 
 ### Campaign Launcher
 
-По [ADR 0005](adr/0005-campaign-launcher.md) `server/apps/campaign-launcher-service/` владеет черновиками рекламных кампаний и их данными. На первом этапе сервис хранит данные бизнеса и точки приёма клиентов в собственной PostgreSQL через Prisma. Схема и миграции находятся в `prisma/` сервиса. Оффер и выбор аудитории добавляются как части черновика после согласования требований к этим шагам. Gateway вызывает Campaign Launcher по gRPC. Справочные данные поступают клиенту через Suggestion. Подробности — в [дизайне фичи](../features/004-campaign-launcher/design.md).
+По [ADR 0019](adr/0019-authenticated-campaign-drafts.md), [0020](adr/0020-campaign-contracts.md) и [0021](adr/0021-cabinet-offer-publication.md) целевой `server/apps/campaign-launcher-service/` владеет авторизованными черновиками, согласованием, договорами и отправкой в Offers. До подтверждения хранит комплект в собственной PostgreSQL. Partners владеет организациями, первым представительством и справочником точек. Gateway вызывает Launcher по gRPC. Подробности в [дизайне 004](../features/004-campaign-launcher/design.md).
 
 ### Offers
 
@@ -313,7 +313,7 @@ Host использует имя `@platform/<app>-host`. Модули кабин
 
 ### Кабинет партнёра
 
-`web/apps/partners-app/host` — `@platform/partners-app-host`. Первый модуль — `web/apps/partners-app/modules/auth`, пакет `@partners-app/auth-module`. Host создаёт общий store, API-клиент, QueryClient и роутер, подключает провайдеры и управляет layout. `/app/auth` открывает layout авторизации с модулем входа, `/app/dashboard` и вложенные маршруты — layout кабинета с сайдбаром и соответствующим маршруту модулем. Модули получают данные через consumer общих провайдеров. Неизвестные маршруты показывают Empty State. Старые ссылки приглашений `/app/invitations/<invitationId>` переходят на `/app/dashboard/invitations/<invitationId>`. Модель сессии и интеграция — в [дизайне 005](../features/005-email-auth/design.md#интеграция-входа-в-spa-кабинета).
+`web/apps/partners-app/host` — `@platform/partners-app-host`. Host предоставляет общие провайдеры, роутер, сессию и загрузчики разделов. Модуль входа — `web/apps/partners-app/modules/auth`, пакет `@partners-app/auth-module`. Приглашение открывается на `/app/invitations/<invitationId>` по [0015](adr/0015-app-layout-routing.md). Стартовый переход и разделы по [0022](adr/0022-cabinet-section-routes.md). Новые сборки размещаются в `web/apps/partners-app/modules/<remote>` с именем `@partners-app/<remote>-module`. Для первой очереди это organization, my-campaigns и campaign-editor. Сотрудники используют тот же host.
 
 Целевая схема App Layout по ADR 0015 заменяет маршруты кабинета из приведённого выше описания при поставке фичи 010. Host владеет Sidebar, Top App Bar и реестром разделов. `/app` открывает каркас, `/app/auth` — вход, разделы открываются по `/app/<chapter>`, Dashboard — по `/app/dashboard`, приглашение — по `/app/invitations/<id>`. Проверка интерфейса использует права Partners и флаги, а серверный допуск — правила ADR 0014.
 

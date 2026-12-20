@@ -1,121 +1,63 @@
 openapi: 3.1.0
 info:
-  title: Единый API платформы
+  title: Кабинет партнёра
   version: 1.0.0
-  description: Кандидат общего контракта для веб-приложений платформы.
+  description: Дополнение к основному API. Публиковать операции вместе с обработчиками Gateway.
 servers:
   - url: /api
 tags:
-  - name: suggestions
-    description: Справочные подсказки.
   - name: campaign-launcher
-    description: Черновики рекламных кампаний.
-  - name: feature-flags
-    description: Флаги приложения.
+  - name: partners
 paths:
-  /v1/campaign/draft-sessions:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/visitorSession
-  /v1/campaign/drafts/current:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/visitorDraft
-  /v1/campaign/drafts/current/business-data:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/visitorBusiness
   /v1/campaign/drafts:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/authenticatedCreate
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/drafts
   /v1/campaign/drafts/{draftId}:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/authenticatedDraft
-  /v1/campaign/drafts/{draftId}/business-data:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/authenticatedBusiness
-  /v1/suggestions/parties:
-    $ref: ../openapi-shared/suggestions.yaml#/pathItems/parties
-  /v1/suggestions/addresses:
-    $ref: ../openapi-shared/suggestions.yaml#/pathItems/addresses
-  /v1/suggestions/banks:
-    $ref: ../openapi-shared/suggestions.yaml#/pathItems/banks
-  /v1/suggestions/emails:
-    $ref: ../openapi-shared/suggestions.yaml#/pathItems/emails
-  /v1/feature-flags/{web-app}:
-    get:
-      operationId: getFeatureFlags
-      parameters:
-        - name: web-app
-          in: path
-          required: true
-          description: Идентификатор веб-приложения. Поддерживаются landing, app и backoffice.
-          schema:
-            type: string
-            pattern: '^[a-z][a-z0-9-]*$'
-      x-web-app-feature-flags:
-        landing: LandingFeatureFlags
-        app: AppFeatureFlags
-        backoffice: BackofficeFeatureFlags
-      summary: Флаги функциональности приложения
-      tags:
-        - feature-flags
-      security: []
-      responses:
-        '200':
-          description: Флаги из белого списка запрошенного веб-приложения.
-          headers:
-            Cache-Control:
-              description: Ответ не хранится в HTTP-кешах.
-              schema:
-                type: string
-                const: no-store
-            X-Request-Id:
-              description: Идентификатор запроса, созданный Gateway.
-              schema:
-                type: string
-                format: uuid
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FeatureFlags'
-        '400':
-          $ref: ../openapi-shared/suggestions.yaml#/components/responses/InvalidRequest
-        '404':
-          description: Веб-приложение с указанным идентификатором не зарегистрировано.
-          headers:
-            Cache-Control:
-              schema:
-                type: string
-                const: no-store
-          content:
-            application/json:
-              schema:
-                $ref: ../openapi-shared/campaign-launcher.yaml#/components/schemas/CampaignError
-        '500':
-          $ref: ../openapi-shared/suggestions.yaml#/components/responses/InternalError
-        '503':
-          $ref: ../openapi-shared/suggestions.yaml#/components/responses/ServiceUnavailable
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/draft
+  /v1/campaign/drafts/{draftId}/bind-organization:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/bindOrganization
+  /v1/campaign/drafts/{draftId}/submit:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/submit
+  /v1/campaign/drafts/{draftId}/approve:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/approve
+  /v1/campaign/drafts/{draftId}/reject:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/reject
+  /v1/campaign/drafts/{draftId}/launch:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/launch
+  /v1/partners/organizations:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/registerOrganization
+  /v2/partners/invitations/{invitationId}:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/roleInvitation
+  /v1/campaign/drafts/{draftId}/contracts/{contractVersionId}:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/getCampaignContract
+  /v1/campaign/drafts/{draftId}/contracts/{contractVersionId}/copies:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/uploadSignedCopy
+  /v1/campaign/drafts/{draftId}/contracts/{contractVersionId}/copies/{copyId}:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/getSignedCopy
+  /v1/staff/campaigns/{draftId}/confirm-signature:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/confirmSignature
+  /v1/staff/campaigns/{draftId}/allow-reuse:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/allowContractReuse
+  /v1/staff/campaigns/{draftId}/approve-moderation:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/approveModeration
+  /v1/staff/campaigns/{draftId}/reject-moderation:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/rejectModeration
+  /v1/staff/campaigns/{draftId}/set-erid:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/setCampaignErid
+  /v1/staff/campaigns/{draftId}/confirm-payment:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/confirmCampaignPayment
+  /v1/staff/campaigns/{draftId}/assign-branch:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/assignCampaignBranch
+  /v1/staff/campaigns/{draftId}:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/getStaffCampaign
+  /v1/staff/campaigns/{draftId}/contracts/{contractVersionId}:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/getStaffCampaignContract
+  /v1/staff/campaigns/{draftId}/contracts/{contractVersionId}/copies/{copyId}:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/getStaffSignedCopy
+  /v1/staff/employees/{employeeId}/branch:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/employeeBranch
 components:
   securitySchemes:
-    campaignVisitorCookie:
+    Access:
       type: apiKey
       in: cookie
-      name: campaign_visitor
-    platformSession:
-      type: apiKey
-      in: cookie
-      name: session
-  schemas:
-    FeatureFlags:
-      description: Набор флагов определяется значением web-app.
-      anyOf:
-        - $ref: '#/components/schemas/LandingFeatureFlags'
-        - $ref: '#/components/schemas/AppFeatureFlags'
-        - $ref: '#/components/schemas/BackofficeFeatureFlags'
-    LandingFeatureFlags:
-      type: object
-      description: Белый список флагов лендинга.
-      additionalProperties: false
-      properties: {}
-    AppFeatureFlags:
-      type: object
-      description: Белый список флагов личного кабинета.
-      additionalProperties: false
-      properties: {}
-    BackofficeFeatureFlags:
-      type: object
-      description: Белый список флагов бэкофиса.
-      additionalProperties: false
-      properties: {}
+      name: access_token

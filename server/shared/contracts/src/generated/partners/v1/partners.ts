@@ -78,6 +78,18 @@ export interface CreateInvitationResponse {
   invitation: Invitation | undefined;
 }
 
+export interface CreateRoleInvitationRequest {
+  actorUserId: string;
+  recipientEmail: string;
+  idempotencyKey: string;
+  /** Только partner-manager или partner-employee. */
+  roleCode: string;
+}
+
+export interface CreateRoleInvitationResponse {
+  invitation: Invitation | undefined;
+}
+
 export interface AcceptInvitationRequest {
   actorUserId: string;
   verifiedEmail: string;
@@ -148,6 +160,8 @@ export interface GetUserAccessRequest {
 export interface GetUserAccessResponse {
   roleCode: string;
   permissions: string[];
+  /** Без филиала сотруднику филиала недоступны кампании. */
+  branchId?: string | undefined;
 }
 
 export interface CheckInvitationRequest {
@@ -160,6 +174,29 @@ export interface CheckInvitationResponse {
   invitation: Invitation | undefined;
 }
 
+export interface ResolvePlacementBranchRequest {
+  regionIds: string[];
+}
+
+export interface ResolvePlacementBranchResponse {
+  /** Нет значения — требуется распределение менеджером. Сбой справочника — UNAVAILABLE. */
+  branchId?: string | undefined;
+}
+
+export interface AssignEmployeeBranchRequest {
+  actorUserId: string;
+  employeeId: string;
+  branchId: string;
+  /** 0 для первого назначения. */
+  expectedRevision: number;
+  idempotencyKey: string;
+}
+
+export interface AssignEmployeeBranchResponse {
+  branchId: string;
+  revision: number;
+}
+
 export const PLATFORM_PARTNERS_V1_PACKAGE_NAME = "platform.partners.v1";
 
 /**
@@ -170,6 +207,14 @@ export const PLATFORM_PARTNERS_V1_PACKAGE_NAME = "platform.partners.v1";
  */
 
 export interface PartnersServiceClient {
+  /** Только Launcher. Возвращает филиал, когда все регионы однозначно указывают на него. */
+
+  resolvePlacementBranch(request: ResolvePlacementBranchRequest): Observable<ResolvePlacementBranchResponse>;
+
+  /** Только менеджер платформы. Повтор и конфликт проверяются по ключу и ревизии. */
+
+  assignEmployeeBranch(request: AssignEmployeeBranchRequest): Observable<AssignEmployeeBranchResponse>;
+
   /** Auth передаёт стабильный UUID регистрации. Повтор возвращает прежний user_id. */
 
   ensureUserProfile(request: EnsureUserProfileRequest): Observable<EnsureUserProfileResponse>;
@@ -186,7 +231,7 @@ export interface PartnersServiceClient {
 
   checkInvitation(request: CheckInvitationRequest): Observable<CheckInvitationResponse>;
 
-  /** Для оформления кампании. Сначала используется текущее членство, иначе регистрируется свободный ИНН. */
+  /** Для кабинета и оформления кампании. Первому представителю атомарно назначается partner-manager. Сначала используется текущее членство, иначе регистрируется свободный ИНН. */
 
   resolveCampaignOrganization(
     request: ResolveCampaignOrganizationRequest,
@@ -199,6 +244,10 @@ export interface PartnersServiceClient {
   /** Новый ключ заменяет приглашение для той же организации и адреса. Повтор ключа возвращает тот же результат. */
 
   createInvitation(request: CreateInvitationRequest): Observable<CreateInvitationResponse>;
+
+  /** Новые приглашения. Роль обязательна, прежний RPC выводится после перехода потребителей. */
+
+  createRoleInvitation(request: CreateRoleInvitationRequest): Observable<CreateRoleInvitationResponse>;
 
   /** Подтверждённый адрес берётся из сессии Auth. Повтор тем же получателем идемпотентен. */
 
@@ -230,6 +279,21 @@ export interface PartnersServiceClient {
  */
 
 export interface PartnersServiceController {
+  /** Только Launcher. Возвращает филиал, когда все регионы однозначно указывают на него. */
+
+  resolvePlacementBranch(
+    request: ResolvePlacementBranchRequest,
+  ):
+    | Promise<ResolvePlacementBranchResponse>
+    | Observable<ResolvePlacementBranchResponse>
+    | ResolvePlacementBranchResponse;
+
+  /** Только менеджер платформы. Повтор и конфликт проверяются по ключу и ревизии. */
+
+  assignEmployeeBranch(
+    request: AssignEmployeeBranchRequest,
+  ): Promise<AssignEmployeeBranchResponse> | Observable<AssignEmployeeBranchResponse> | AssignEmployeeBranchResponse;
+
   /** Auth передаёт стабильный UUID регистрации. Повтор возвращает прежний user_id. */
 
   ensureUserProfile(
@@ -254,7 +318,7 @@ export interface PartnersServiceController {
     request: CheckInvitationRequest,
   ): Promise<CheckInvitationResponse> | Observable<CheckInvitationResponse> | CheckInvitationResponse;
 
-  /** Для оформления кампании. Сначала используется текущее членство, иначе регистрируется свободный ИНН. */
+  /** Для кабинета и оформления кампании. Первому представителю атомарно назначается partner-manager. Сначала используется текущее членство, иначе регистрируется свободный ИНН. */
 
   resolveCampaignOrganization(
     request: ResolveCampaignOrganizationRequest,
@@ -274,6 +338,12 @@ export interface PartnersServiceController {
   createInvitation(
     request: CreateInvitationRequest,
   ): Promise<CreateInvitationResponse> | Observable<CreateInvitationResponse> | CreateInvitationResponse;
+
+  /** Новые приглашения. Роль обязательна, прежний RPC выводится после перехода потребителей. */
+
+  createRoleInvitation(
+    request: CreateRoleInvitationRequest,
+  ): Promise<CreateRoleInvitationResponse> | Observable<CreateRoleInvitationResponse> | CreateRoleInvitationResponse;
 
   /** Подтверждённый адрес берётся из сессии Auth. Повтор тем же получателем идемпотентен. */
 
@@ -309,6 +379,8 @@ export interface PartnersServiceController {
 export function PartnersServiceControllerMethods() {
   return function (constructor: Function) {
     const grpcMethods: string[] = [
+      "resolvePlacementBranch",
+      "assignEmployeeBranch",
       "ensureUserProfile",
       "getUserProfile",
       "getUserAccess",
@@ -316,6 +388,7 @@ export function PartnersServiceControllerMethods() {
       "resolveCampaignOrganization",
       "getRepresentative",
       "createInvitation",
+      "createRoleInvitation",
       "acceptInvitation",
       "revokeInvitation",
       "getOfferOrganization",

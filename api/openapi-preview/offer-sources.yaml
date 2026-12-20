@@ -1,0 +1,27 @@
+openapi: 3.1.0
+info:
+  title: Управление источниками офферов
+  version: 1.0.0
+  description: Подключить к platform.yaml одновременно с регистрацией обработчиков Gateway по фиче 008.
+servers:
+  - url: /api
+tags:
+  - name: offer-sources
+    description: Подключение источников офферов.
+paths:
+  /v1/offer-sources:
+    $ref: ../openapi-shared/offer-sources.yaml#/pathItems/createOfferSource
+  /v1/offer-sources/{sourceId}:
+    $ref: ../openapi-shared/offer-sources.yaml#/pathItems/updateOfferSource
+  /v1/offer-source-applications:
+    $ref: ../openapi-shared/offer-sources.yaml#/pathItems/listPendingOfferSourceApplications
+  /v1/offer-source-applications/{applicationId}/approve:
+    $ref: ../openapi-shared/offer-sources.yaml#/pathItems/approveOfferSourceApplication
+  /v1/offer-source-applications/{applicationId}/reject:
+    $ref: ../openapi-shared/offer-sources.yaml#/pathItems/rejectOfferSourceApplication
+components:
+  securitySchemes:
+    Access:
+      type: apiKey
+      in: cookie
+      name: access_token

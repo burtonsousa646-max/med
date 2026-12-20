@@ -92,6 +92,46 @@ export interface OfferSalesPoint {
   address: string;
 }
 
+/**
+ * Проверить принадлежность каждой тройки внутреннему источнику Launcher.
+ * Ошибочная пара или чужая организация дают NOT_FOUND для запроса целиком.
+ */
+export interface CampaignOfferKey {
+  organizationId: string;
+  campaignId: string;
+  offerId: string;
+}
+
+export interface BatchGetCampaignOffersRequest {
+  /** 1–100 уникальных троек. */
+  keys: CampaignOfferKey[];
+}
+
+export interface BatchGetCampaignOffersResponse {
+  /** В порядке запроса. */
+  items: CampaignOffer[];
+}
+
+/** Статус хранения не определяет фактический показ без проверки срока. */
+export interface CampaignOffer {
+  key:
+    | CampaignOfferKey
+    | undefined;
+  /** active или stopped. */
+  status: string;
+  title: string;
+  subtitle?: string | undefined;
+  startsAt: Timestamp | undefined;
+  endsAt: OfferEnd | undefined;
+  promoCode: string;
+  discountPercent: number;
+  terms: string;
+  activationUrl?: string | undefined;
+  visual: OfferVisual | undefined;
+  salesPointIds: string[];
+  type: OfferType;
+}
+
 export const PLATFORM_OFFERS_V1_PACKAGE_NAME = "platform.offers.v1";
 
 /**
@@ -101,6 +141,10 @@ export const PLATFORM_OFFERS_V1_PACKAGE_NAME = "platform.offers.v1";
  */
 
 export interface OffersServiceClient {
+  /** Только Launcher. Возвращает и будущие, остановленные и истёкшие офферы. */
+
+  batchGetCampaignOffers(request: BatchGetCampaignOffersRequest): Observable<BatchGetCampaignOffersResponse>;
+
   listActiveOffers(request: ListActiveOffersRequest): Observable<ListActiveOffersResponse>;
 
   getActiveOffer(request: GetActiveOfferRequest): Observable<GetActiveOfferResponse>;
@@ -113,6 +157,15 @@ export interface OffersServiceClient {
  */
 
 export interface OffersServiceController {
+  /** Только Launcher. Возвращает и будущие, остановленные и истёкшие офферы. */
+
+  batchGetCampaignOffers(
+    request: BatchGetCampaignOffersRequest,
+  ):
+    | Promise<BatchGetCampaignOffersResponse>
+    | Observable<BatchGetCampaignOffersResponse>
+    | BatchGetCampaignOffersResponse;
+
   listActiveOffers(
     request: ListActiveOffersRequest,
   ): Promise<ListActiveOffersResponse> | Observable<ListActiveOffersResponse> | ListActiveOffersResponse;
@@ -124,7 +177,7 @@ export interface OffersServiceController {
 
 export function OffersServiceControllerMethods() {
   return function (constructor: Function) {
-    const grpcMethods: string[] = ["listActiveOffers", "getActiveOffer"];
+    const grpcMethods: string[] = ["batchGetCampaignOffers", "listActiveOffers", "getActiveOffer"];
     for (const method of grpcMethods) {
       const descriptor: any = Reflect.getOwnPropertyDescriptor(constructor.prototype, method);
       GrpcMethod("OffersService", method)(constructor.prototype[method], method, descriptor);

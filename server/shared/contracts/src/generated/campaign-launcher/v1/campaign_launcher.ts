@@ -15,6 +15,16 @@ export const protobufFileName = "campaign-launcher/v1/campaign_launcher.proto";
 export enum DraftStatus {
   DRAFT_STATUS_UNSPECIFIED = "DRAFT_STATUS_UNSPECIFIED",
   DRAFT_STATUS_DRAFT = "DRAFT_STATUS_DRAFT",
+  DRAFT_STATUS_PENDING = "DRAFT_STATUS_PENDING",
+  DRAFT_STATUS_CHANGES_REQUIRED = "DRAFT_STATUS_CHANGES_REQUIRED",
+  DRAFT_STATUS_APPROVED = "DRAFT_STATUS_APPROVED",
+  DRAFT_STATUS_SIGNATURE_REQUIRED = "DRAFT_STATUS_SIGNATURE_REQUIRED",
+  DRAFT_STATUS_SIGNATURE_REVIEW = "DRAFT_STATUS_SIGNATURE_REVIEW",
+  DRAFT_STATUS_MODERATION = "DRAFT_STATUS_MODERATION",
+  DRAFT_STATUS_AWAITING_PUBLICATION = "DRAFT_STATUS_AWAITING_PUBLICATION",
+  DRAFT_STATUS_DISPATCHED = "DRAFT_STATUS_DISPATCHED",
+  DRAFT_STATUS_PUBLISHED = "DRAFT_STATUS_PUBLISHED",
+  DRAFT_STATUS_DELIVERY_REJECTED = "DRAFT_STATUS_DELIVERY_REJECTED",
   UNRECOGNIZED = "UNRECOGNIZED",
 }
 
@@ -27,13 +37,31 @@ export enum ProfileField {
   UNRECOGNIZED = "UNRECOGNIZED",
 }
 
+export enum CampaignDecision {
+  CAMPAIGN_DECISION_UNSPECIFIED = "CAMPAIGN_DECISION_UNSPECIFIED",
+  CAMPAIGN_DECISION_SUBMIT = "CAMPAIGN_DECISION_SUBMIT",
+  CAMPAIGN_DECISION_APPROVE = "CAMPAIGN_DECISION_APPROVE",
+  CAMPAIGN_DECISION_REJECT = "CAMPAIGN_DECISION_REJECT",
+  CAMPAIGN_DECISION_LAUNCH = "CAMPAIGN_DECISION_LAUNCH",
+  UNRECOGNIZED = "UNRECOGNIZED",
+}
+
+export enum DocumentKind {
+  DOCUMENT_KIND_UNSPECIFIED = "DOCUMENT_KIND_UNSPECIFIED",
+  DOCUMENT_KIND_ORIGINAL = "DOCUMENT_KIND_ORIGINAL",
+  DOCUMENT_KIND_SIGNED = "DOCUMENT_KIND_SIGNED",
+  UNRECOGNIZED = "UNRECOGNIZED",
+}
+
 export interface DraftOwner {
+  /** Сохранено для совместимости. В кабинете отклоняется. */
   visitorId?: string | undefined;
   authenticated?: AuthenticatedOwner | undefined;
 }
 
 export interface AuthenticatedOwner {
   userId: string;
+  /** Пустое до членства. Только серверный контекст, сверяется с Partners. */
   companyId: string;
 }
 
@@ -47,6 +75,9 @@ export interface CreateDraftRequest {
   owner: DraftOwner | undefined;
   business: BusinessData | undefined;
   idempotencyKey: string;
+  /** Снимок из Partners, не является основанием доступа. */
+  profile: ProfileSnapshot | undefined;
+  proposal: Proposal | undefined;
 }
 
 export interface CreateDraftResponse {
@@ -73,6 +104,8 @@ export interface UpdateDraftBusinessResponse {
 
 export interface DeleteDraftRequest {
   target: DraftTarget | undefined;
+  revision?: number | undefined;
+  idempotencyKey?: string | undefined;
 }
 
 export interface DeleteDraftResponse {
@@ -84,6 +117,13 @@ export interface Draft {
   revision: number;
   business: BusinessData | undefined;
   lockedFields: ProfileField[];
+  proposal: Proposal | undefined;
+  authorId: string;
+  organizationId?: string | undefined;
+  rejectionReason?: string | undefined;
+  offerId?: string | undefined;
+  contractVersionId?: string | undefined;
+  signedCopyId?: string | undefined;
 }
 
 /** Полный снимок шага. Отсутствующий атрибут очищает редактируемое поле. */
@@ -107,6 +147,134 @@ export interface BusinessData {
 export interface CustomerLocation {
   name: string;
   address: string;
+  salesPointId?: string | undefined;
+}
+
+export interface ProfileSnapshot {
+  inn?: string | undefined;
+  phone?: string | undefined;
+  email?: string | undefined;
+  customerName?: string | undefined;
+}
+
+/** Частичный ввод допускается до отправки. Даты в формате YYYY-MM-DD. */
+export interface Proposal {
+  title?: string | undefined;
+  terms?: string | undefined;
+  promoCode?: string | undefined;
+  discountPercent?: number | undefined;
+  activationUrl?:
+    | string
+    | undefined;
+  /** online или offline. */
+  channel?: string | undefined;
+  startsOn?: string | undefined;
+  endsOn?: string | undefined;
+  regionIds: string[];
+}
+
+export interface ListCampaignsRequest {
+  actor: AuthenticatedOwner | undefined;
+  cursor?: string | undefined;
+  limit: number;
+}
+
+export interface ListCampaignsResponse {
+  items: Draft[];
+  nextCursor?: string | undefined;
+}
+
+/** Полная замена редактируемых полей, пропущенные значения очищаются. */
+export interface SaveDraftRequest {
+  target: DraftTarget | undefined;
+  revision: number;
+  idempotencyKey: string;
+  business: BusinessData | undefined;
+  proposal: Proposal | undefined;
+}
+
+export interface SaveDraftResponse {
+  draft: Draft | undefined;
+}
+
+export interface BindOrganizationRequest {
+  target: DraftTarget | undefined;
+  revision: number;
+  idempotencyKey: string;
+  inn: string;
+}
+
+export interface BindOrganizationResponse {
+  draft: Draft | undefined;
+}
+
+export interface DecideCampaignRequest {
+  target: DraftTarget | undefined;
+  revision: number;
+  idempotencyKey: string;
+  decision: CampaignDecision;
+  /** Обязательна для REJECT. */
+  reason?: string | undefined;
+}
+
+export interface DecideCampaignResponse {
+  draft: Draft | undefined;
+}
+
+/** UUID версии неизменяем. Скачивание подписанной копии требует её точного ID. */
+export interface GetCampaignDocumentRequest {
+  target: DraftTarget | undefined;
+  contractVersionId: string;
+  kind: DocumentKind;
+  copyId?: string | undefined;
+}
+
+export interface GetCampaignDocumentResponse {
+  mediaType: string;
+  content: Uint8Array;
+}
+
+export interface UploadSignedCopyRequest {
+  target: DraftTarget | undefined;
+  contractVersionId: string;
+  revision: number;
+  idempotencyKey: string;
+  mediaType: string;
+  /** 1–3145728 байт. Только PDF, PNG и JPEG. */
+  content: Uint8Array;
+}
+
+export interface UploadSignedCopyResponse {
+  draft: Draft | undefined;
+}
+
+export interface ReviewedCopy {
+  contractVersionId: string;
+  copyId: string;
+}
+
+export interface ConfirmModeration {
+}
+
+export interface ConfirmPayment {
+}
+
+/** Только сотрудник платформы в своей области. Нельзя применять к устаревшей версии. */
+export interface ReviewCampaignRequest {
+  target: DraftTarget | undefined;
+  revision: number;
+  idempotencyKey: string;
+  confirmSignature?: ReviewedCopy | undefined;
+  allowReuse?: ReviewedCopy | undefined;
+  approveModeration?: ConfirmModeration | undefined;
+  rejectReason?: string | undefined;
+  erid?: string | undefined;
+  confirmPayment?: ConfirmPayment | undefined;
+  assignBranchId?: string | undefined;
+}
+
+export interface ReviewCampaignResponse {
+  draft: Draft | undefined;
 }
 
 export const PLATFORM_CAMPAIGN_LAUNCHER_V1_PACKAGE_NAME = "platform.campaign_launcher.v1";
@@ -114,6 +282,20 @@ export const PLATFORM_CAMPAIGN_LAUNCHER_V1_PACKAGE_NAME = "platform.campaign_lau
 /** Внутренний контракт API Gateway. Идентичность берётся из подтверждённого контекста. */
 
 export interface CampaignLauncherServiceClient {
+  getCampaignDocument(request: GetCampaignDocumentRequest): Observable<GetCampaignDocumentResponse>;
+
+  uploadSignedCopy(request: UploadSignedCopyRequest): Observable<UploadSignedCopyResponse>;
+
+  reviewCampaign(request: ReviewCampaignRequest): Observable<ReviewCampaignResponse>;
+
+  listCampaigns(request: ListCampaignsRequest): Observable<ListCampaignsResponse>;
+
+  saveDraft(request: SaveDraftRequest): Observable<SaveDraftResponse>;
+
+  bindOrganization(request: BindOrganizationRequest): Observable<BindOrganizationResponse>;
+
+  decideCampaign(request: DecideCampaignRequest): Observable<DecideCampaignResponse>;
+
   createDraft(request: CreateDraftRequest): Observable<CreateDraftResponse>;
 
   getDraft(request: GetDraftRequest): Observable<GetDraftResponse>;
@@ -126,6 +308,32 @@ export interface CampaignLauncherServiceClient {
 /** Внутренний контракт API Gateway. Идентичность берётся из подтверждённого контекста. */
 
 export interface CampaignLauncherServiceController {
+  getCampaignDocument(
+    request: GetCampaignDocumentRequest,
+  ): Promise<GetCampaignDocumentResponse> | Observable<GetCampaignDocumentResponse> | GetCampaignDocumentResponse;
+
+  uploadSignedCopy(
+    request: UploadSignedCopyRequest,
+  ): Promise<UploadSignedCopyResponse> | Observable<UploadSignedCopyResponse> | UploadSignedCopyResponse;
+
+  reviewCampaign(
+    request: ReviewCampaignRequest,
+  ): Promise<ReviewCampaignResponse> | Observable<ReviewCampaignResponse> | ReviewCampaignResponse;
+
+  listCampaigns(
+    request: ListCampaignsRequest,
+  ): Promise<ListCampaignsResponse> | Observable<ListCampaignsResponse> | ListCampaignsResponse;
+
+  saveDraft(request: SaveDraftRequest): Promise<SaveDraftResponse> | Observable<SaveDraftResponse> | SaveDraftResponse;
+
+  bindOrganization(
+    request: BindOrganizationRequest,
+  ): Promise<BindOrganizationResponse> | Observable<BindOrganizationResponse> | BindOrganizationResponse;
+
+  decideCampaign(
+    request: DecideCampaignRequest,
+  ): Promise<DecideCampaignResponse> | Observable<DecideCampaignResponse> | DecideCampaignResponse;
+
   createDraft(
     request: CreateDraftRequest,
   ): Promise<CreateDraftResponse> | Observable<CreateDraftResponse> | CreateDraftResponse;
@@ -143,7 +351,19 @@ export interface CampaignLauncherServiceController {
 
 export function CampaignLauncherServiceControllerMethods() {
   return function (constructor: Function) {
-    const grpcMethods: string[] = ["createDraft", "getDraft", "updateDraftBusiness", "deleteDraft"];
+    const grpcMethods: string[] = [
+      "getCampaignDocument",
+      "uploadSignedCopy",
+      "reviewCampaign",
+      "listCampaigns",
+      "saveDraft",
+      "bindOrganization",
+      "decideCampaign",
+      "createDraft",
+      "getDraft",
+      "updateDraftBusiness",
+      "deleteDraft",
+    ];
     for (const method of grpcMethods) {
       const descriptor: any = Reflect.getOwnPropertyDescriptor(constructor.prototype, method);
       GrpcMethod("CampaignLauncherService", method)(constructor.prototype[method], method, descriptor);

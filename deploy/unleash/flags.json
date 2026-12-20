@@ -30,6 +30,36 @@
       "type": "operational",
       "description": "Доступность раздела «Организация» в личном кабинете.",
       "spec": "010-app-layout"
+    },
+    {
+      "name": "app.section.staff-tasks",
+      "type": "operational",
+      "description": "Очередь сотрудника.",
+      "spec": "010-app-layout"
+    },
+    {
+      "name": "app.section.staff-campaigns",
+      "type": "operational",
+      "description": "Кампании филиалов.",
+      "spec": "010-app-layout"
+    },
+    {
+      "name": "app.section.staff-team",
+      "type": "operational",
+      "description": "Управление сотрудниками.",
+      "spec": "010-app-layout"
+    },
+    {
+      "name": "app.section.staff-showcase",
+      "type": "operational",
+      "description": "Реестр витрины.",
+      "spec": "010-app-layout"
+    },
+    {
+      "name": "app.section.staff-stats",
+      "type": "operational",
+      "description": "Воронка сотрудника.",
+      "spec": "010-app-layout"
     }
   ]
 }

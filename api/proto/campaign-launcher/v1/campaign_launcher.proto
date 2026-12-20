@@ -4,6 +4,13 @@ package platform.campaign_launcher.v1;
 
 // Внутренний контракт API Gateway. Идентичность берётся из подтверждённого контекста.
 service CampaignLauncherService {
+  rpc GetCampaignDocument(GetCampaignDocumentRequest) returns (GetCampaignDocumentResponse);
+  rpc UploadSignedCopy(UploadSignedCopyRequest) returns (UploadSignedCopyResponse);
+  rpc ReviewCampaign(ReviewCampaignRequest) returns (ReviewCampaignResponse);
+  rpc ListCampaigns(ListCampaignsRequest) returns (ListCampaignsResponse);
+  rpc SaveDraft(SaveDraftRequest) returns (SaveDraftResponse);
+  rpc BindOrganization(BindOrganizationRequest) returns (BindOrganizationResponse);
+  rpc DecideCampaign(DecideCampaignRequest) returns (DecideCampaignResponse);
   rpc CreateDraft(CreateDraftRequest) returns (CreateDraftResponse);
   rpc GetDraft(GetDraftRequest) returns (GetDraftResponse);
   rpc UpdateDraftBusiness(UpdateDraftBusinessRequest) returns (UpdateDraftBusinessResponse);
@@ -12,6 +19,7 @@ service CampaignLauncherService {
 
 message DraftOwner {
   oneof principal {
+    // Сохранено для совместимости. В кабинете отклоняется.
     string visitor_id = 1;
     AuthenticatedOwner authenticated = 2;
   }
@@ -19,6 +27,7 @@ message DraftOwner {
 
 message AuthenticatedOwner {
   string user_id = 1;
+  // Пустое до членства. Только серверный контекст, сверяется с Partners.
   string company_id = 2;
 }
 
@@ -32,6 +41,9 @@ message CreateDraftRequest {
   DraftOwner owner = 1;
   BusinessData business = 2;
   string idempotency_key = 3;
+  // Снимок из Partners, не является основанием доступа.
+  ProfileSnapshot profile = 4;
+  Proposal proposal = 5;
 }
 
 message CreateDraftResponse {
@@ -58,6 +70,8 @@ message UpdateDraftBusinessResponse {
 
 message DeleteDraftRequest {
   DraftTarget target = 1;
+  optional uint32 revision = 2;
+  optional string idempotency_key = 3;
 }
 
 message DeleteDraftResponse {}
@@ -68,11 +82,28 @@ message Draft {
   uint32 revision = 3;
   BusinessData business = 4;
   repeated ProfileField locked_fields = 5;
+  Proposal proposal = 6;
+  string author_id = 7;
+  optional string organization_id = 8;
+  optional string rejection_reason = 9;
+  optional string offer_id = 10;
+  optional string contract_version_id = 11;
+  optional string signed_copy_id = 12;
 }
 
 enum DraftStatus {
   DRAFT_STATUS_UNSPECIFIED = 0;
   DRAFT_STATUS_DRAFT = 1;
+  DRAFT_STATUS_PENDING = 2;
+  DRAFT_STATUS_CHANGES_REQUIRED = 3;
+  DRAFT_STATUS_APPROVED = 4;
+  DRAFT_STATUS_SIGNATURE_REQUIRED = 5;
+  DRAFT_STATUS_SIGNATURE_REVIEW = 6;
+  DRAFT_STATUS_MODERATION = 7;
+  DRAFT_STATUS_AWAITING_PUBLICATION = 8;
+  DRAFT_STATUS_DISPATCHED = 9;
+  DRAFT_STATUS_PUBLISHED = 10;
+  DRAFT_STATUS_DELIVERY_REJECTED = 11;
 }
 
 enum ProfileField {
@@ -104,4 +135,140 @@ message BusinessData {
 message CustomerLocation {
   string name = 1;
   string address = 2;
+  optional string sales_point_id = 3;
+}
+
+message ProfileSnapshot {
+  optional string inn = 1;
+  optional string phone = 2;
+  optional string email = 3;
+  optional string customer_name = 4;
+}
+
+// Частичный ввод допускается до отправки. Даты в формате YYYY-MM-DD.
+message Proposal {
+  optional string title = 1;
+  optional string terms = 2;
+  optional string promo_code = 3;
+  optional uint32 discount_percent = 4;
+  optional string activation_url = 5;
+  optional string channel = 6; // online или offline.
+  optional string starts_on = 7;
+  optional string ends_on = 8;
+  repeated string region_ids = 9;
+}
+
+message ListCampaignsRequest {
+  AuthenticatedOwner actor = 1;
+  optional string cursor = 2;
+  uint32 limit = 3;
+}
+
+message ListCampaignsResponse {
+  repeated Draft items = 1;
+  optional string next_cursor = 2;
+}
+
+// Полная замена редактируемых полей, пропущенные значения очищаются.
+message SaveDraftRequest {
+  DraftTarget target = 1;
+  uint32 revision = 2;
+  string idempotency_key = 3;
+  BusinessData business = 4;
+  Proposal proposal = 5;
+}
+
+message SaveDraftResponse {
+  Draft draft = 1;
+}
+
+message BindOrganizationRequest {
+  DraftTarget target = 1;
+  uint32 revision = 2;
+  string idempotency_key = 3;
+  string inn = 4;
+}
+
+message BindOrganizationResponse {
+  Draft draft = 1;
+}
+
+enum CampaignDecision {
+  CAMPAIGN_DECISION_UNSPECIFIED = 0;
+  CAMPAIGN_DECISION_SUBMIT = 1;
+  CAMPAIGN_DECISION_APPROVE = 2;
+  CAMPAIGN_DECISION_REJECT = 3;
+  CAMPAIGN_DECISION_LAUNCH = 4;
+}
+
+message DecideCampaignRequest {
+  DraftTarget target = 1;
+  uint32 revision = 2;
+  string idempotency_key = 3;
+  CampaignDecision decision = 4;
+  optional string reason = 5; // Обязательна для REJECT.
+}
+
+message DecideCampaignResponse {
+  Draft draft = 1;
+}
+
+enum DocumentKind {
+  DOCUMENT_KIND_UNSPECIFIED = 0;
+  DOCUMENT_KIND_ORIGINAL = 1;
+  DOCUMENT_KIND_SIGNED = 2;
+}
+
+// UUID версии неизменяем. Скачивание подписанной копии требует её точного ID.
+message GetCampaignDocumentRequest {
+  DraftTarget target = 1;
+  string contract_version_id = 2;
+  DocumentKind kind = 3;
+  optional string copy_id = 4;
+}
+
+message GetCampaignDocumentResponse {
+  string media_type = 1;
+  bytes content = 2;
+}
+
+message UploadSignedCopyRequest {
+  DraftTarget target = 1;
+  string contract_version_id = 2;
+  uint32 revision = 3;
+  string idempotency_key = 4;
+  string media_type = 5;
+  bytes content = 6; // 1–3145728 байт. Только PDF, PNG и JPEG.
+}
+
+message UploadSignedCopyResponse {
+  Draft draft = 1;
+}
+
+message ReviewedCopy {
+  string contract_version_id = 1;
+  string copy_id = 2;
+}
+
+message ConfirmModeration {}
+message ConfirmPayment {}
+
+// Только сотрудник платформы в своей области. Нельзя применять к устаревшей версии.
+message ReviewCampaignRequest {
+  DraftTarget target = 1;
+  uint32 revision = 2;
+  string idempotency_key = 3;
+  oneof action {
+    ReviewedCopy confirm_signature = 4;
+    ReviewedCopy allow_reuse = 5;
+    ConfirmModeration approve_moderation = 6;
+    string reject_reason = 7;
+    string erid = 8;
+    ConfirmPayment confirm_payment = 9;
+    string assign_branch_id = 10;
+  }
+}
+
+message ReviewCampaignResponse {
+  Draft draft = 1;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { IconBurgerMenu, IconCloseRoundStroked } from '@carnica/graphics'
+import { Menu, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button, Text, ThemeProvider } from '@carnica/ui-kit'
 import { placementPromo } from '../../shared/partner-campaign-draft'
@@ -121,14 +121,10 @@ export default function LandingV6() {
             }}
           >
             <Brand />
-            <Button
+            <button
               type="button"
               ref={menuButton}
               className="cv6-menu"
-              view="secondary-on-primary"
-              size="m"
-              onlyIcon
-              iconLeft={menuOpen ? IconCloseRoundStroked : IconBurgerMenu}
               aria-label={menuOpen ? 'Закрыть меню' : 'Открыть меню'}
               aria-expanded={menuOpen}
               aria-controls="cv6-navigation"
@@ -136,12 +132,19 @@ export default function LandingV6() {
                 if (!menuOpen) analytics.event('mvp_menu_open')
                 setMenuOpen(!menuOpen)
               }}
-            />
+            >
+              {menuOpen ? <X size={24} aria-hidden="true" /> : <Menu size={24} aria-hidden="true" />}
+            </button>
             <nav
               id="cv6-navigation"
               aria-label="Разделы лендинга"
               data-open={menuOpen}
-              onClick={() => { setMenuOpen(false); }}
+              onClick={event => {
+                if (menuOpen && event.target instanceof Element && event.target.closest('a')) {
+                  setMenuOpen(false)
+                  requestAnimationFrame(() => { menuButton.current?.focus({ preventScroll: true }); })
+                }
+              }}
             >
               <Text tagName="a" variant="body-accent-small" href="#audience">Аудитория</Text>
               <Text tagName="a" variant="body-accent-small" href="#showcase">Витрина</Text>

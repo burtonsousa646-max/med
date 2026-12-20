@@ -288,7 +288,21 @@
     height: var(--size-800);
   }
   .cv6-login { grid-area: 1 / 2; }
-  .cv6-nav .cv6-menu { display: inline-flex; grid-area: 1 / 3; }
+  .cv6-nav .cv6-menu {
+    display: inline-flex;
+    grid-area: 1 / 3;
+    align-items: center;
+    justify-content: center;
+    inline-size: 44px;
+    block-size: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-300);
+    background: var(--color-background-secondary);
+    color: var(--color-text-primary);
+    cursor: pointer;
+  }
+  .cv6-nav .cv6-menu:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
   .cv6-nav nav {
     display: none;
     position: absolute;

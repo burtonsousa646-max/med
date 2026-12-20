@@ -45,13 +45,45 @@ test('лендинг Carnica в собранном приложении', async 
   assert.equal(await hero.getByText(/за размещение/i).count(), 0)
   assert.equal(await campaign.locator('svg, [data-t-id="components-Icon"]').count(), 0)
   assert.equal(await campaign.getAttribute('href'), '/app/?start=campaign')
-  await page.setViewportSize({ width: 390, height: 900 })
-  const menuToggle = page.getByRole('button', { name: 'Открыть меню' })
-  await menuToggle.press('Enter')
-  const mobileSection = page.getByRole('navigation', { name: 'Разделы лендинга' }).getByRole('link', { name: 'Аудитория' })
-  await mobileSection.press('Escape')
-  assert.equal(await menuToggle.getAttribute('aria-expanded'), 'false')
-  assert.ok(await menuToggle.evaluate(button => button === document.activeElement))
+  for (const width of [360, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const menuToggle = page.getByRole('button', { name: /^(Открыть|Закрыть) меню$/u })
+    const icon = menuToggle.locator('svg')
+    const mobilePricing = page.getByRole('navigation', { name: 'Разделы лендинга' }).getByRole('link', { name: 'Стоимость' })
+    assert.equal(await menuToggle.getAttribute('aria-expanded'), 'false')
+    await icon.waitFor()
+    const closedIcon = await icon.innerHTML()
+    const iconContrast = () => icon.evaluate(svg => {
+      const luminance = color => {
+        const channel = [...color.matchAll(/[0-9]+(?:\.[0-9]+)?/g)].slice(0, 3).map(([v]) => {
+          const s = Number(v) / 255
+          return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4
+        })
+        return .2126 * channel[0] + .7152 * channel[1] + .0722 * channel[2]
+      }
+      const foreground = luminance(getComputedStyle(svg).stroke)
+      const background = luminance(getComputedStyle(svg.closest('button')).backgroundColor)
+      return (Math.max(foreground, background) + .05) / (Math.min(foreground, background) + .05)
+    })
+    assert.ok(await iconContrast() >= 3, 'контраст закрытого меню при ширине ' + width)
+    await menuToggle.press('Enter')
+    assert.equal(await menuToggle.getAttribute('aria-expanded'), 'true')
+    assert.notEqual(await icon.innerHTML(), closedIcon)
+    assert.ok(await iconContrast() >= 3, 'контраст открытого меню при ширине ' + width)
+    await mobilePricing.press('Escape')
+    assert.equal(await menuToggle.getAttribute('aria-expanded'), 'false')
+    assert.ok(await menuToggle.evaluate(button => button === document.activeElement))
+    if (width === 360) {
+      await menuToggle.press('Enter')
+      await mobilePricing.press('Enter')
+    } else {
+      await menuToggle.click()
+      await mobilePricing.click()
+    }
+    await page.waitForURL(origin + '/#pricing')
+    assert.equal(await menuToggle.getAttribute('aria-expanded'), 'false')
+    await page.waitForFunction(() => document.activeElement?.matches('.cv6-menu'))
+  }
   for (const width of [320, 390, 480, 600, 760, 761, 768, 800, 801, 1023, 1024, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'ширина ' + width)
@@ -192,6 +224,11 @@ test('лендинг Carnica в собранном приложении', async 
   await question.locator('summary').focus()
   await page.keyboard.press('Enter')
   assert.ok(await question.evaluate(el => el.open))
+  assert.equal(await question.getByRole('listitem').count(), 3)
+  for (const text of [/рабочая почта/u, /предложение, промокод, срок действия/u, /ИНН, реквизиты компании и банка/u,
+    /карточки компании/u, /сохранённого черновика/u, /Менеджер проверит подпись/u]) {
+    await question.getByText(text).waitFor()
+  }
   const priceQuestion = page.locator('#carnica-faq-price')
   const priceSummary = priceQuestion.locator('summary')
   const priceLabel = /^Что входит в размещение за 1\s000\s₽\?$/u

@@ -110,6 +110,7 @@ export function MvpLogin() {
   const params = new URLSearchParams(location.search)
   const previewRole = localPreview || partnerDemo ? params.get('preview') : null
   const staffEntry = previewRole === 'staff' || /^\/app\/staff(?:[/?]|$)/.test(params.get('return') ?? '')
+  const campaignEntry = params.get('start') === 'campaign' && !staffEntry
   const staffDemo = partnerDemo && previewRole === 'staff'
   const previewEmail = previewRole === 'partner' || previewRole === 'staff' ? previewAccounts[previewRole] : ''
   const [saved] = useState(() => {
@@ -171,6 +172,10 @@ export function MvpLogin() {
     if(codeRejected || resent) { codeField.current?.focus(); codeField.current?.select() }
   },[codeRejected,resent])
   const requestLabel = partnerDemo ? 'Получить тестовый код' : openTestLogin ? 'Перейти к тестовому входу' : 'получить код'
+  const emailHint = partnerDemo
+    ? (staffDemo ? 'Демо-вход сотрудника. ' : 'Демо-вход партнёра. ') + 'Тестовый код появится на следующем шаге.'
+    : 'Пришлём одноразовый код на вашу рабочую почту.'
+  const campaignHint = 'После входа откроется редактор кампании. Отдельная регистрация не нужна.'
   return <div className="login cabinet-entry" data-step={step}><div className="login__form">
     <header className="login__head"><Brand to="/"/><Link className="bl-btn bl-btn--ghost" to="/"><ArrowLeft size={18}/>на главную</Link></header>
     <main key={step} className="login__body bl-stack ym-hide-content ym-disable-keys">
@@ -180,7 +185,7 @@ export function MvpLogin() {
         email: staffEntry ? 'вход в кабинет' : 'вход в кабинет партнера',
         code: partnerDemo ? 'тестовый код' : 'проверьте почту',
       }[step]}</h1>
-      <p id={hintId} className="bl-body bl-secondary">{{ email: partnerDemo ? (staffDemo ? 'Демо-вход сотрудника. ' : 'Демо-вход партнёра. ')+'Тестовый код появится на следующем шаге.' : 'Пришлём одноразовый код на вашу рабочую почту.', code: partnerDemo ? 'Введите тестовый код '+demoCode : localPreview ? 'Код для ' + email + ' доступен в тестовой почте и действует 10 минут.' : 'Отправили код на ' + email + '. Он действует 10 минут.' }[step]}</p>
+      <p id={hintId} className="bl-body bl-secondary">{{ email: campaignEntry ? emailHint + ' ' + campaignHint : emailHint, code: partnerDemo ? 'Введите тестовый код '+demoCode : localPreview ? 'Код для ' + email + ' доступен в тестовой почте и действует 10 минут.' : 'Отправили код на ' + email + '. Он действует 10 минут.' }[step]}</p>
       <form className="bl-stack" onSubmit={e => { e.preventDefault(); if (allowed) void submit() }}>
         {step === 'email' && <label className="bl-field"><span className="bl-field__label">рабочая почта</span><input className="bl-input" type="email" autoComplete="email" readOnly={partnerDemo} required maxLength={254} autoFocus disabled={busy} value={email}
           aria-invalid={invalidEmail||undefined} aria-describedby={invalidEmail?errorId:hintId} onBlur={()=> { setEmailTouched(true); }}

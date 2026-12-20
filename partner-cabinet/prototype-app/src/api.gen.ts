@@ -1626,7 +1626,7 @@ export interface components {
             readonly suggestedBrand?: string;
         };
         PartnerDraftData: {
-            /** @description Оффер → Аудитория → Договор */
+            /** @description 1 — предложение с аудиторией, 3 — оформление. Старый шаг 2 открывается как 1. */
             step: number;
             adReviewed: boolean;
             audienceReviewed: boolean;

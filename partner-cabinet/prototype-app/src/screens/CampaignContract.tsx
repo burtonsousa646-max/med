@@ -361,7 +361,7 @@ export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onR
   onReading:(busy:boolean)=>void
   fileBusy:boolean
   beforeGenerate:()=>Promise<number>
-  children:ReactNode
+  children:(company:string)=>ReactNode
 }){
   const session=useMvpSession(),{method='inn',editing=false,attachment:file}=input
   const [photo,setPhoto]=useState<ContractAttachment>()
@@ -422,7 +422,7 @@ export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onR
     return beforeGenerate()
   }
   const savePrepared=(r:ContractRecord)=>{onSave(r);update({editing:false,fields:undefined,beforeEdit:undefined,manual:undefined,rightsHolder:undefined,lookupInn:undefined})}
-  if(record&&(!editing||record.signedAt||record.submissionId))return <>{preview&&<ContractPreview record={preview} onClose={()=> { setPreview(null); }}/>}<ContractDocument record={record}/>{delivery&&<p role={delivery.error?'alert':'status'} className={delivery.error?'bl-error':undefined}>{delivery.text}</p>}{!record.signedAt&&!record.submissionId&&<button className="mvp-requisite-link" type="button" onClick={()=> { setEditing(true); }}><Pencil size={15} aria-hidden="true"/>Изменить реквизиты</button>}{children}</>
+  if(record&&(!editing||record.signedAt||record.submissionId))return <>{preview&&<ContractPreview record={preview} onClose={()=> { setPreview(null); }}/>}<ContractDocument record={record}/>{delivery&&<p role={delivery.error?'alert':'status'} className={delivery.error?'bl-error':undefined}>{delivery.text}</p>}{!record.signedAt&&!record.submissionId&&<button className="mvp-requisite-link" type="button" onClick={()=> { setEditing(true); }}><Pencil size={15} aria-hidden="true"/>Изменить реквизиты</button>}{children(record.company)}</>
   if(!record&&(!confirmed||method==='manual'))return <><div className="mvp-contract-entry" data-method={method}>
     <p className="bl-body bl-secondary" id={tabsId+'-hint'}>Заполните реквизиты по ИНН, загрузите карточку компании или внесите данные вручную. Чтобы продолжить позже, сохраните черновик.</p>
     <div className="mvp-method-tabs" role="tablist" aria-label="Способ заполнения реквизитов" aria-describedby={tabsId+'-hint'}>
@@ -484,7 +484,7 @@ export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onR
             ...(method!=='file' && {attachment:undefined,fileSource:undefined,fileFields:undefined}),method:method==='file'?'file':fromLookup?'inn':'manual',editing:false,...resetRightsHolderFor(company.inn)}); }}/>}
       </>}
     </div>)}
-  </div>{method==='manual'&&children}</>
+  </div>{method==='manual'&&children(manual.fields.legalName?.trim()??'')}</>
   if(useRegistry&&defaults.isLoading)return <p role="status">Загружаем реквизиты…</p>
   const imported=method==='file'?input.fileFields:undefined
   const legalName=imported?.legalName?.slice(0,80)===input.companyName?imported?.legalName:input.companyName||session.profile?.company
@@ -496,5 +496,5 @@ export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onR
       changeInn={()=>{setPhoto(undefined);update({confirmedInn:undefined,inn:'',lookupInn:'',companyName:'',fields:undefined,fileFields:undefined,fileSource:undefined,attachment:undefined,editing:false,beforeEdit:undefined,method:'inn',rightsHolder:undefined})}}
       rightsHolder={input.rightsHolder} setRightsHolder={setRightsHolder}
       onSave={savePrepared}/>
-    {children}</>
+    {children((input.fields?.legalName??initial.legalName??'').trim())}</>
 }

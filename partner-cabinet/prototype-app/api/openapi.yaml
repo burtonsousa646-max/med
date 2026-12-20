@@ -1620,7 +1620,7 @@ components:
       type: object
       required: [promo, step, adReviewed, audienceReviewed, sourceReady]
       properties:
-        step: { type: integer, minimum: 1, maximum: 3, description: Оффер → Аудитория → Договор }
+        step: { type: integer, minimum: 1, maximum: 3, description: '1 — предложение с аудиторией, 3 — оформление. Старый шаг 2 открывается как 1.' }
         adReviewed: { type: boolean }
         audienceReviewed: { type: boolean }
         sourceReady: { type: boolean }

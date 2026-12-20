@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Menu, X } from 'lucide-react'
 import { Link } from 'react-router'
 import { Button, Text, ThemeProvider } from '@carnica/ui-kit'
-import { placementPromo } from '../../shared/partner-campaign-draft'
+import { usePlacementPromo } from './usePlacementPromo'
 import { Brand } from '../ui'
 import { analytics } from '../analytics'
 import CarnicaHeroPoster from './CarnicaHeroPoster'
@@ -14,8 +14,6 @@ import CarnicaHowItWorks from './CarnicaHowItWorks'
 import '../carnica.css'
 import './landing-v6.css'
 
-const promotionEndsAt = Date.parse(placementPromo.endDate + 'T00:00:00+03:00')
-
 const sections = [
   ['.cv6-hero', 'hero'], ['#audience', 'audience'], ['#audience-how', 'how'],
   ['#showcase', 'showcase'], ['#pricing', 'pricing'], ['#faq', 'faq'], ['#start', 'start'],
@@ -24,25 +22,9 @@ const sections = [
 
 export default function LandingV6() {
   const [menuOpen, setMenuOpen] = useState(false)
-  const [promoActive, setPromoActive] = useState(() => Date.now() < promotionEndsAt)
+  const promoActive = usePlacementPromo()
   const root = useRef<HTMLDivElement>(null)
   const menuButton = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>
-    const sync = () => {
-      clearTimeout(timer)
-      const remaining = promotionEndsAt - Date.now()
-      setPromoActive(remaining > 0)
-      if (remaining > 0) timer = setTimeout(sync, Math.min(remaining, 2_147_483_647))
-    }
-    sync()
-    document.addEventListener('visibilitychange', sync)
-    return () => {
-      clearTimeout(timer)
-      document.removeEventListener('visibilitychange', sync)
-    }
-  }, [])
 
   useEffect(() => {
     const unseen = new Map<Element, typeof sections[number][1]>()

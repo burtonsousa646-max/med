@@ -12,6 +12,7 @@ export const placementPromo = {
   endLabel: '1 марта 2027 года',
   lastDayLabel: '28 февраля 2027 года',
 } as const
+export const promotionEndsAt = Date.parse(placementPromo.endDate + 'T00:00:00+03:00')
 export const placementTerms = `Размещение — ${placementPromo.price} до ${placementPromo.endLabel}.`
 export type ContractInput = {
   method?:'inn'|'file'|'manual'

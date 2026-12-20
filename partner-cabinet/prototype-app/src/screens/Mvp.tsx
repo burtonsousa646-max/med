@@ -9,15 +9,14 @@ import type { ContractRecord } from '../../shared/campaign-contract'
 import { useSearchParams } from 'react-router'
 import { toast } from '../ui'
 import { Select } from '../Select'
-import { OfferSurfaces } from './OfferSurfaces'
-import { MarketCardPreview, summaryFor } from './BenefitCard'
-import { OfferTermsDialog } from './OfferTermsDialog'
+import { MarketCardPreview } from './BenefitCard'
 import { promoMarketCard, promoOffer } from '../../shared/campaign-market'
 import { maxCreativeDescription } from '../../shared/offer-image'
 import type { OfferAiInput, OfferAiResponse } from '../../shared/offer-ai'
 import { emptyOffer } from '../../shared/campaign-offer'
 import { MvpAudience, OfferLocations } from './MvpAudience'
-import { areaOf, geo, audiencePlace, offerDetails, offerForCustomer, audienceText, invalidAudienceFields, submittedTargeting, promoDay, promoErrors, validPromoImage, type MvpSession, type Profile, type Promo, type Receipt } from '../../shared/mvp-promo'
+import { PromoPreview, PromoSummary } from './PromoSummary'
+import { areaOf, geo, offerForCustomer, audienceText, invalidAudienceFields, submittedTargeting, promoDay, promoErrors, validPromoImage, type MvpSession, type Profile, type Promo, type Receipt } from '../../shared/mvp-promo'
 import { CompanyInnForm, savePartnerCompany, LogoutButton, useMvpSession, mvpRequest, errorMessage, draftKey } from './MvpSession'
 import { demoSiteProfile, partnerDemo } from './mvp-demo'
 import { campaignProgress } from '../../shared/cabinet-dashboard'
@@ -374,9 +373,6 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     ?? contractInput.companyName ?? company?.company ?? (inn===session.profile?.inn ? session.profile?.company : ''))?.trim() || ''
   const suggestedBrand=imported?.manual?.includes('brandName') ? undefined : company?.suggestedBrand
   const offer=offerForCustomer(p,orderSite,suggestedBrand)
-  const marketCard=promoMarketCard(offer,advertiser || 'Название компании из реквизитов',company?.category)
-  const termsDialog=useRef<HTMLDialogElement>(null)
-  const cardPreview=<MarketCardPreview offer={marketCard} advertiser={advertiser} onPreview={()=>termsDialog.current?.showModal()}/>
   const err = promoErrors(p,orderSite)
   const invalidFields=(Object.keys(err) as (keyof typeof err)[]).filter(key=>err[key])
   const adValid=invalidFields.every(key=>key==='city' || key==='wishes')
@@ -571,15 +567,12 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
         </div>
 
         <div className="mvp-editor-side">
-          <div className="mvp-preview-column">
+          {!existing && <div className="mvp-preview-column">
             <aside className="bl-section mvp-sheet mvp-live-preview">
               <h2 className="bl-h4">На витрине «Лучшее рядом»</h2>
-              {cardPreview}
-              <details className="mvp-other-surfaces"><summary>Примеры других размещений</summary>
-                <OfferSurfaces compact inlinePlaces>{cardPreview}</OfferSurfaces>
-              </details>
+              <PromoPreview offer={offer} company={advertiser} category={company?.category} examples showAdvertiser/>
             </aside>
-          </div>
+          </div>}
           {!existing && <p className="mvp-mobile-hint">{nextHint}</p>}
           <div className={'bl-section mvp-next-row '+(existing?'mvp-repeat':'mvp-continue')}>
             {existing ? <>
@@ -588,11 +581,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
                 <span>ИНН {existing.inn}</span>
                 <button type="button" className="mvp-requisite-link" disabled={uploading||siteBusy||sending||switching} onClick={openRequisites}>Указать другие реквизиты</button>
               </div>
-              <dl className="mvp-repeat-summary">
-                <div><dt>Промокод</dt><dd>{p.code||'Не указан'}</dd></div>
-                <div><dt>Действует до</dt><dd>{p.till?p.till.split('-').reverse().join('.'):'Укажите дату'}</dd></div>
-                <div><dt>Где покажем</dt><dd>{err.city?'Укажите город':audiencePlace(p)}</dd></div>
-              </dl>
+              <PromoSummary offer={offer} company={existing.company} category={company?.category} repeat/>
               <p>После отправки кампания поступит на модерацию.</p>
               {sendError&&<p role="alert" className="bl-error">{sendError}</p>}
             </> : <><p>{nextHint}</p>{!preview&&previewButton}</>}
@@ -603,7 +592,6 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
             </button>
           </div>
         </div>
-        <OfferTermsDialog dialog={termsDialog} brand={summaryFor(marketCard).brand} offer={marketCard.offer} terms={offerDetails(offer)}/>
       </form>}
       {step===3&&<div className="mvp-card-stack mvp-setup-sheet">
         <section className="bl-section mvp-sheet bl-stack">
@@ -613,16 +601,19 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
             <ContractStep fileBusy={uploading||sending} onReading={setUploading} beforeGenerate={save.flush}
               input={contractInput} update={patch=> { setContractInput(v=>({...v,...patch})); }}
               id={id} record={record} onSave={saveContract} onSubmitCampaign={launch}>
-              {sendError&&<p role="alert" className="bl-error">{sendError}</p>}
-              <div className="mvp-submit">
-                <div><p>Где покажем предложение · {audiencePlace(p)}</p><p>{record?.signedAt?'После отправки начнётся модерация.':'После отправки скачайте договор, подпишите его и загрузите в карточке кампании.'}</p></div>
-                <button className="bl-btn bl-btn--primary" type="submit" form="campaign-requisites" value="send"
-                  disabled={sending||uploading||save.conflict}
-                  onClick={e=>{
-                    if(invalidFields.length){e.preventDefault();showMissing();return}
-                    if(record && !e.currentTarget.form){e.preventDefault();void launch(record)}
-                  }}>{sending?'Отправляем…':'Отправить кампанию'}</button>
-              </div>
+              {legalName=><>
+                {sendError&&<p role="alert" className="bl-error">{sendError}</p>}
+                <PromoSummary offer={offer} company={legalName} category={company?.category} inn={inn}/>
+                <div className="mvp-submit">
+                  <div><p>{record?.signedAt?'После отправки начнётся модерация.':'После отправки скачайте договор, подпишите его и загрузите в карточке кампании.'}</p></div>
+                  <button className="bl-btn bl-btn--primary" type="submit" form="campaign-requisites" value="send"
+                    disabled={sending||uploading||save.conflict}
+                    onClick={e=>{
+                      if(invalidFields.length){e.preventDefault();showMissing();return}
+                      if(record && !e.currentTarget.form){e.preventDefault();void launch(record)}
+                    }}>{sending?'Отправляем…':'Отправить кампанию'}</button>
+                </div>
+              </>}
             </ContractStep>}
         </section>
       </div>}

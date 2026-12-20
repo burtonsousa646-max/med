@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+import { ORGANIZATION_SECTION } from '../auth/feature-flags.ts'
 import { AuthController } from '../auth/controller.ts'
 import { PlatformFeatureFlagsController } from '../feature-flags.ts'
 import { PartnersController } from '../partners/controller.ts'
@@ -48,6 +49,20 @@ export function createAppRegistry(
           controller: PartnersController,
           handler: operationId,
         })),
+        {
+          operationId: 'createRoleInvitation',
+          method: 'POST',
+          path: '/v2/partners/invitations/{invitationId}',
+          controller: PartnersController,
+          handler: 'createRoleInvitation',
+          userActivity: true,
+          access: {
+            section: 'organization',
+            sectionPermission: 'organization.access',
+            actionPermissions: ['organization.invite'],
+            flag: ORGANIZATION_SECTION,
+          },
+        },
         {
           operationId: 'authenticateByEmail',
           access: 'public',

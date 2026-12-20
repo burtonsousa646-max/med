@@ -54,6 +54,33 @@ describe('Контракт Gateway → Partners', () => {
           ),
       },
       {
+        name: 'создать приглашение с ролью сотрудника партнёра',
+        state: 'первый представитель может пригласить',
+        method: 'CreateRoleInvitation',
+        request: {
+          actor_user_id: userId,
+          recipient_email: email,
+          idempotency_key: invitationId,
+          role_code: 'partner-employee',
+        },
+        response: {
+          invitation: {
+            invitation_id: invitationId,
+            expires_at: { seconds: "matching(type, '1800000000')", nanos: 'matching(type, 0)' },
+          },
+        },
+        call: (client: PartnersGrpcClient) =>
+          client.createRoleInvitation(
+            {
+              actorUserId: userId,
+              recipientEmail: email,
+              idempotencyKey: invitationId,
+              roleCode: 'partner-employee',
+            },
+            new RequestScope(3000),
+          ),
+      },
+      {
         name: 'принять приглашение',
         state: 'приглашение ожидает получателя',
         method: 'AcceptInvitation',

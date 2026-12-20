@@ -12,6 +12,8 @@ import {
   Res,
 } from '@nestjs/common'
 import { status, type ServiceError } from '@grpc/grpc-js'
+import type { Invitation } from '@platform/contracts/partners/v1/partners'
+import type { components } from '../generated/platform.ts'
 import type { Request, Response } from 'express'
 import { AuthPolicy } from '../auth/policy.ts'
 import { RequestContexts } from '../context.ts'
@@ -98,7 +100,33 @@ export class PartnersController {
         this.contexts.get(req),
       )
       .catch((error: unknown) => partnersFailure(error, 503))
-    const invitation = result.invitation
+    this.sendInvitation(res, invitationId, result.invitation)
+  }
+
+  /** Передаёт роль из проверенного тела, идентификатор отправителя берёт только из сессии. */
+  @Post('/v2/partners/invitations/:invitationId')
+  async createRoleInvitation(
+    @Param('invitationId') invitationId: string,
+    @Body() body: components['schemas']['RoleInvitation'],
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const result = await this.partners
+      .createRoleInvitation(
+        {
+          actorUserId: this.identity(req).userId,
+          recipientEmail: body.recipientEmail,
+          roleCode: body.roleCode,
+          idempotencyKey: invitationId,
+        },
+        this.contexts.get(req),
+      )
+      .catch(partnersFailure)
+    this.sendInvitation(res, invitationId.toLowerCase(), result.invitation)
+  }
+
+  /** Обе версии возвращают одну квитанцию после проверки ключа и срока действия. */
+  private sendInvitation(res: Response, invitationId: string, invitation: Invitation | undefined) {
     if (!invitation?.expiresAt || invitation.invitationId !== invitationId)
       throw new GatewayError(503)
     const milliseconds =

@@ -65,6 +65,23 @@ export interface paths {
         patch: operations["acceptPartnerInvitation"];
         trace?: never;
     };
+    "/v2/partners/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Пригласить коллегу с выбранной ролью */
+        post: operations["createRoleInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/email": {
         parameters: {
             query?: never;
@@ -293,6 +310,24 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
+        RoleInvitation: {
+            /** Format: email */
+            recipientEmail: string;
+            /** @enum {string} */
+            roleCode: "partner-manager" | "partner-employee";
+        };
+        CampaignError: {
+            /** @description Машинный код в lower_snake_case. */
+            code: string;
+            /** @description Сообщение на русском языке. */
+            message: string;
+            details?: {
+                /** @description Путь к ошибочному полю и машинный код нарушения без исходного значения. */
+                fields: {
+                    [key: string]: string;
+                };
+            };
+        };
         EmailCodeRequest: {
             /** Format: email */
             email: string;
@@ -500,6 +535,16 @@ export interface components {
                 "application/json": components["schemas"]["AuthPartnersError"];
             };
         };
+        /** @description Нарушено бизнес-правило. Для ошибок заполнения передать details.fields. */
+        CampaignInvalidBusinessData: {
+            headers: {
+                "Cache-Control": components["headers"]["Cache-Control"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["CampaignError"];
+            };
+        };
         /** @description Превышено ограничение частоты или числа попыток. */
         Limited: {
             headers: {
@@ -593,7 +638,10 @@ export interface components {
     };
     parameters: never;
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description Запрет HTTP-кеширования. */
+        "Cache-Control": "no-store";
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -744,6 +792,44 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["TooLarge"];
             415: components["responses"]["Unsupported"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createRoleInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleInvitation"];
+            };
+        };
+        responses: {
+            /** @description Пригласить коллегу с выбранной ролью. */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitation"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            415: components["responses"]["Unsupported"];
+            422: components["responses"]["CampaignInvalidBusinessData"];
+            429: components["responses"]["Limited"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
         };

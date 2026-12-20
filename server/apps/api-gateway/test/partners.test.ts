@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
 import { status } from '@grpc/grpc-js'
+import { FeatureFlagsClient, type InMemoryFeatureFlags } from '@platform/feature-flags'
 import { readGatewayConfig } from '@platform/config'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGateway } from '../src/app.ts'
-import { STATS_SECTION } from '../src/auth/feature-flags.ts'
+import { ORGANIZATION_SECTION, STATS_SECTION } from '../src/auth/feature-flags.ts'
 import { AuthGrpcClient } from '../src/auth/client.ts'
 import { AUTH_ORIGINS } from '../src/auth/controller.ts'
 import { VisitorCookies } from '../src/auth/cookies.ts'
@@ -26,6 +27,9 @@ const partners = {
   getUserAccess: vi.fn().mockResolvedValue({ roleCode: 'partner-employee', permissions: [] }),
   getUserProfile: vi.fn().mockResolvedValue({ profile: { userId, canInvite: false } }),
   createInvitation: vi.fn().mockResolvedValue({
+    invitation: { invitationId, expiresAt: { seconds: '1800000000', nanos: 0 } },
+  }),
+  createRoleInvitation: vi.fn().mockResolvedValue({
     invitation: { invitationId, expiresAt: { seconds: '1800000000', nanos: 0 } },
   }),
   acceptInvitation: vi.fn().mockResolvedValue({}),
@@ -119,7 +123,7 @@ beforeAll(async () => {
       },
     ],
     authPolicy: new AuthPolicy(auth as unknown as AuthGrpcClient, ['https://example.test']),
-    testFlags: { [STATS_SECTION]: true },
+    testFlags: { [STATS_SECTION]: true, [ORGANIZATION_SECTION]: true },
     validateResponses: true,
     beforeRequest: () => Promise.resolve(),
     providers: [
@@ -307,5 +311,111 @@ describe('006/T4: профиль и приглашения', () => {
     )
     expect((await fetch(path, { method: 'DELETE', headers })).status).toBe(401)
     expect(partners.revokeInvitation).not.toHaveBeenCalled()
+  })
+})
+
+describe('006/T11 — приглашение с выбором роли', () => {
+  const path = '/api/v2/partners/invitations/' + invitationId
+  const recipientEmail = 'other@example.test'
+  const request = { recipientEmail, roleCode: 'partner-employee' }
+  const granted = {
+    roleCode: 'partner-manager',
+    permissions: ['organization.access', 'organization.invite'],
+  }
+
+  /** Отправляет команду в настоящий HTTP-обработчик через валидатор рабочего контракта. */
+  function invite(body: unknown, url = path, requestHeaders: Record<string, string> = headers) {
+    return fetch(base + url, {
+      method: 'POST',
+      headers: requestHeaders,
+      body: JSON.stringify(body),
+    })
+  }
+
+  it.each(['partner-employee', 'partner-manager'])(
+    'R4.2 — передаёт %s, ключ из пути и отправителя из сессии',
+    async (roleCode) => {
+      partners.getUserAccess.mockResolvedValueOnce(granted)
+      const response = await invite({ recipientEmail, roleCode })
+      expect(response.status).toBe(201)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(await response.json()).toEqual({ invitationId, expiresAt: '2027-01-15T08:00:00.000Z' })
+      expect(auth.validateSession).toHaveBeenCalledWith(
+        { accessToken: 'token', userActivity: true },
+        expect.anything(),
+      )
+      expect(partners.getUserAccess).toHaveBeenCalledWith({ userId }, expect.anything())
+      expect(partners.createRoleInvitation).toHaveBeenCalledExactlyOnceWith(
+        { actorUserId: userId, recipientEmail, roleCode, idempotencyKey: invitationId },
+        expect.anything(),
+      )
+      expect(partners.createInvitation).not.toHaveBeenCalled()
+    },
+  )
+
+  it('R4.8 — отклоняет пропуск роли, роли платформы, подмену личности, неверный адрес и UUID', async () => {
+    for (const body of [
+      { recipientEmail },
+      { ...request, roleCode: 'platform-manager-employee' },
+      { ...request, roleCode: 'platform-branch-employee' },
+      { ...request, actorUserId: userId },
+      { ...request, recipientEmail: 'invalid' },
+    ]) {
+      expect((await invite(body)).status).toBe(400)
+    }
+    expect((await invite(request, '/api/v2/partners/invitations/not-a-uuid')).status).toBe(400)
+    expect(partners.createRoleInvitation).not.toHaveBeenCalled()
+    expect(partners.createInvitation).not.toHaveBeenCalled()
+  })
+
+  it('R4.2 — проверяет сессию и Origin до обращения к Partners', async () => {
+    expect((await invite(request, path, { ...headers, cookie: '' })).status).toBe(401)
+    expect((await invite(request, path, { ...headers, origin: 'https://other.test' })).status).toBe(
+      403,
+    )
+    expect(partners.getUserAccess).not.toHaveBeenCalled()
+    expect(partners.createRoleInvitation).not.toHaveBeenCalled()
+  })
+
+  it('R4.2 — требует оба права и включённый флаг организации', async () => {
+    const flags = gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient)
+    for (const permission of granted.permissions) {
+      partners.getUserAccess.mockResolvedValueOnce({ ...granted, permissions: [permission] })
+      expect((await invite(request)).status).toBe(403)
+    }
+    flags.set(ORGANIZATION_SECTION, false)
+    try {
+      partners.getUserAccess.mockResolvedValueOnce(granted)
+      expect((await invite(request)).status).toBe(403)
+      expect(partners.createRoleInvitation).not.toHaveBeenCalled()
+    } finally {
+      flags.set(ORGANIZATION_SECTION, true)
+    }
+  })
+
+  it('R4.6, R4.9 — конфликт повтора и отказ Partners не приводят к отправке без роли', async () => {
+    for (const [code, http] of [
+      [status.ABORTED, 409],
+      [status.PERMISSION_DENIED, 403],
+      [status.UNAVAILABLE, 503],
+    ]) {
+      partners.getUserAccess.mockResolvedValueOnce(granted)
+      partners.createRoleInvitation.mockRejectedValueOnce(
+        Object.assign(new Error('private'), { code }),
+      )
+      const response = await invite(request)
+      expect(response.status).toBe(http)
+      expect(await response.text()).not.toContain('private')
+    }
+    expect(partners.createRoleInvitation).toHaveBeenCalledTimes(3)
+    expect(partners.createInvitation).not.toHaveBeenCalled()
+  })
+
+  it('R4.2 — отклоняет квитанцию с другим ключом', async () => {
+    partners.getUserAccess.mockResolvedValueOnce(granted)
+    partners.createRoleInvitation.mockResolvedValueOnce({
+      invitation: { invitationId: userId, expiresAt: { seconds: '1800000000', nanos: 0 } },
+    })
+    expect((await invite(request)).status).toBe(503)
   })
 })

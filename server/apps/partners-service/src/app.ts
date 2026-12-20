@@ -6,6 +6,7 @@ import type { PartnersConfig } from '@platform/config'
 import { protoPath, PROTO_LOADER_OPTIONS } from '@platform/contracts'
 import { HealthState } from '@platform/health'
 import { createPlatformLogger } from '@platform/logger'
+import { createSalesPointsServer } from './sales-points.module.ts'
 import { PartnersModule, SERVICE_NAME } from './partners.module.ts'
 import { PARTNERS_DATABASE, probeDatabase, type PartnersDatabase } from './infrastructure/prisma'
 import { GrpcNotifications } from './infrastructure/grpc/notifications.ts'
@@ -41,6 +42,7 @@ export async function createPartnersApp(config: PartnersConfig) {
   const delivery = app.get(InvitationDeliveryWorker)
   const notifications = app.get(GrpcNotifications)
   const health = app.get(HealthState)
+  let salesPoints: Awaited<ReturnType<typeof createSalesPointsServer>> | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let probe: Promise<void> | undefined
   let closing: Promise<void> | undefined
@@ -74,7 +76,11 @@ export async function createPartnersApp(config: PartnersConfig) {
       await delivery.stop()
       notifications.close()
       try {
-        await app.close()
+        try {
+          await salesPoints?.close()
+        } finally {
+          await app.close()
+        }
       } finally {
         await probe
         await database.$disconnect()
@@ -86,6 +92,10 @@ export async function createPartnersApp(config: PartnersConfig) {
   /** Открывает транспорты, после чего проверяет доступность базы. */
   async function listen(): Promise<void> {
     try {
+      if (config.salesPoints) {
+        salesPoints = await createSalesPointsServer(config.grpc.host, config.salesPoints, database)
+        await salesPoints.listen()
+      }
       await app.startAllMicroservices()
       await app.listen(config.http.port, config.http.host)
       if (config.env !== 'test') delivery.start()

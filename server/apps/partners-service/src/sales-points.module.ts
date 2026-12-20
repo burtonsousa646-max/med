@@ -5,8 +5,12 @@ import { Transport, type MicroserviceOptions } from '@nestjs/microservices'
 import { ServerCredentials } from '@grpc/grpc-js'
 import type { PartnersConfig } from '@platform/config'
 import { protoPath, PROTO_LOADER_OPTIONS } from '@platform/contracts'
-import { SalesPoints } from './application'
-import { PrismaSalesPointRepository, type PartnersDatabase } from './infrastructure/prisma'
+import { ResolvePlacementBranch, SalesPoints } from './application'
+import {
+  PrismaBranchRepository,
+  PrismaSalesPointRepository,
+  type PartnersDatabase,
+} from './infrastructure/prisma'
 import { SALES_POINT_CLIENTS, SalesPointsController } from './presentation'
 
 /** Отдельный модуль не публикует профиль и приглашения на порту справочника. */
@@ -29,6 +33,10 @@ export async function createSalesPointsServer(
       module: SalesPointsModule,
       controllers: [SalesPointsController],
       providers: [
+        {
+          provide: ResolvePlacementBranch,
+          useValue: new ResolvePlacementBranch(new PrismaBranchRepository(db)),
+        },
         { provide: SalesPoints, useValue: new SalesPoints(new PrismaSalesPointRepository(db)) },
         { provide: SALES_POINT_CLIENTS, useValue: config.clients },
       ],

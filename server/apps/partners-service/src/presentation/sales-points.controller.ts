@@ -4,12 +4,14 @@ import { GrpcMethod, RpcException } from '@nestjs/microservices'
 import { status, type Metadata, type ServerUnaryCall } from '@grpc/grpc-js'
 import type { PartnersConfig } from '@platform/config'
 import type {
+  ResolvePlacementBranchRequest,
+  ResolvePlacementBranchResponse,
   CheckSalesPointOrganizationRequest,
   CheckSalesPointOrganizationResponse,
   GetOfferOrganizationRequest,
   GetOfferOrganizationResponse,
 } from '@platform/contracts/partners/v1/partners'
-import { SalesPoints } from '../application'
+import { ResolvePlacementBranch, SalesPoints } from '../application'
 import { rpcFailure } from './rpc-failure.ts'
 
 export const SALES_POINT_CLIENTS = Symbol('SALES_POINT_CLIENTS')
@@ -19,6 +21,7 @@ export const SALES_POINT_CLIENTS = Symbol('SALES_POINT_CLIENTS')
 export class SalesPointsController {
   /** Список отпечатков загружается из проверенных настроек Partners. */
   constructor(
+    @Inject(ResolvePlacementBranch) private readonly placement: ResolvePlacementBranch,
     @Inject(SalesPoints) private readonly points: SalesPoints,
     @Inject(SALES_POINT_CLIENTS)
     private readonly clients: NonNullable<PartnersConfig['salesPoints']>['clients'],
@@ -27,7 +30,7 @@ export class SalesPointsController {
   /** Идентичность подтверждает клиентский сертификат соединения. Метаданные клиента не используются. */
   private authorize(
     call: Pick<ServerUnaryCall<unknown, unknown>, 'getAuthContext'>,
-    operation: 'read' | 'check',
+    operation: 'read' | 'check' | 'placement',
   ) {
     const auth = call.getAuthContext()
     if (auth.transportSecurityType !== 'ssl' || !auth.sslPeerCertificate?.raw) {
@@ -39,14 +42,25 @@ export class SalesPointsController {
     const fingerprint = createHash('sha256').update(auth.sslPeerCertificate.raw).digest('hex')
     const client = this.clients.get(fingerprint)
     if (
-      client === 'offers-service' ||
-      (operation === 'check' && client === 'campaign-launcher-service')
+      (client === 'offers-service' && operation !== 'placement') ||
+      (client === 'campaign-launcher-service' && operation !== 'read')
     )
       return
     throw new RpcException({
       code: status.PERMISSION_DENIED,
       message: 'Нет доступа к операции справочника',
     })
+  }
+
+  /** Только Launcher может запрашивать филиал для текущей географии кампании. */
+  @GrpcMethod('PartnersService', 'ResolvePlacementBranch')
+  async resolvePlacementBranch(
+    request: ResolvePlacementBranchRequest,
+    _metadata: Metadata,
+    call: ServerUnaryCall<ResolvePlacementBranchRequest, ResolvePlacementBranchResponse>,
+  ): Promise<ResolvePlacementBranchResponse> {
+    this.authorize(call, 'placement')
+    return this.placement.execute(request.regionIds).catch(rpcFailure)
   }
 
   /** Offers получает только выбранные точки и публичные поля организации. */

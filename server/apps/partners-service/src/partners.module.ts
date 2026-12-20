@@ -2,6 +2,7 @@ import { Module, type DynamicModule } from '@nestjs/common'
 import type { PartnersConfig } from '@platform/config'
 import { HealthModule } from '@platform/health'
 import {
+  AssignEmployeeBranch,
   Invitations,
   EnsureUserProfile,
   GetUserAccess,
@@ -11,6 +12,7 @@ import {
 import {
   createDatabase,
   PARTNERS_DATABASE,
+  PrismaBranchRepository,
   PrismaInvitations,
   PrismaProfileRepository,
   type PartnersDatabase,
@@ -30,6 +32,12 @@ export class PartnersModule {
       imports: [HealthModule.register({ serviceName: SERVICE_NAME })],
       controllers: [ProfileController, InvitationController],
       providers: [
+        {
+          provide: AssignEmployeeBranch,
+          inject: [PARTNERS_DATABASE],
+          useFactory: (db: PartnersDatabase) =>
+            new AssignEmployeeBranch(new PrismaBranchRepository(db)),
+        },
         {
           provide: Invitations,
           inject: [PARTNERS_DATABASE],

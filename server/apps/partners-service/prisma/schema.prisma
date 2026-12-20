@@ -8,13 +8,15 @@ datasource db {
 }
 
 model UserProfile {
-  id                String     @id @db.Uuid
-  registrationId    String     @unique @map("registration_id") @db.Uuid
-  registrationEmail String     @map("registration_email")
-  contactEmail      String?    @map("contact_email")
+  branchAssignments EmployeeBranchAssignment[] @relation("Employee")
+  branchChanges     EmployeeBranchAssignment[] @relation("Manager")
+  id                String                     @id @db.Uuid
+  registrationId    String                     @unique @map("registration_id") @db.Uuid
+  registrationEmail String                     @map("registration_email")
+  contactEmail      String?                    @map("contact_email")
   phone             String?
-  roleCode          String     @default("partner-manager") @map("role_code")
-  role              AccessRole @relation(fields: [roleCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
+  roleCode          String                     @default("partner-manager") @map("role_code")
+  role              AccessRole                 @relation(fields: [roleCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
 
   organizationId       String?        @map("organization_id") @db.Uuid
   organization         Organization?  @relation("Membership", fields: [organizationId], references: [id], onDelete: Restrict)
@@ -137,4 +139,37 @@ model SalesPoint {
 
   @@index([organizationId])
   @@map("sales_points")
+}
+
+model Branch {
+  id          String                     @id @db.Uuid
+  regions     BranchRegion[]
+  assignments EmployeeBranchAssignment[]
+
+  @@map("branches")
+}
+
+model BranchRegion {
+  regionId String @map("region_id")
+  branchId String @map("branch_id") @db.Uuid
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@id([regionId, branchId])
+  @@map("branch_regions")
+}
+
+/// Журнал назначений. Текущий филиал определяется последней ревизией сотрудника.
+model EmployeeBranchAssignment {
+  idempotencyKey String      @id @map("idempotency_key") @db.Uuid
+  employeeId     String      @map("employee_id") @db.Uuid
+  actorUserId    String      @map("actor_user_id") @db.Uuid
+  branchId       String      @map("branch_id") @db.Uuid
+  revision       BigInt
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  employee       UserProfile @relation("Employee", fields: [employeeId], references: [id], onDelete: Restrict)
+  manager        UserProfile @relation("Manager", fields: [actorUserId], references: [id], onDelete: Restrict)
+  branch         Branch      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@unique([employeeId, revision])
+  @@map("employee_branch_assignments")
 }

@@ -19,6 +19,8 @@ export class GetUserAccess {
     )
     return {
       roleCode: profile.role.code,
+      ...(profile.role.code === 'platform-branch-employee' &&
+        profile.branchId && { branchId: profile.branchId }),
       permissions: profile.role.permissions
         .filter(({ sectionCode }) => sectionCode === null || permissions.has(sectionCode))
         .filter(({ code }) => {

@@ -7,6 +7,7 @@ export class ProfileError extends Error {
       | 'not_found'
       | 'invitation_required'
       | 'invitation_conflict'
+      | 'branch_conflict'
       | 'forbidden',
   ) {
     super(reason)

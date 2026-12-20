@@ -83,7 +83,7 @@ async function availablePort() {
   return port
 }
 
-describe('006/T12 — справочник точек по gRPC', () => {
+describe('006/T12, T14 — справочники Partners по gRPC', () => {
   const clients: ClientGrpcProxy[] = []
   let service: Awaited<ReturnType<typeof createPartnersApp>> | undefined
   let db: PartnersDatabase
@@ -244,5 +244,152 @@ describe('006/T12 — справочник точек по gRPC', () => {
     await expect(
       firstValueFrom(offers.getUserProfile({ userId: randomUUID() })),
     ).rejects.toMatchObject({ code: status.UNIMPLEMENTED })
+  })
+
+  describe('006/T14 — филиалы сотрудников и регионов', () => {
+    /** Каждая проверка использует собственные роли, два филиала и изолированный журнал. */
+    async function fixture() {
+      const actorUserId = randomUUID()
+      const employeeId = randomUUID()
+      const partnerId = randomUUID()
+      const branchId = randomUUID()
+      const next = randomUUID()
+      const ids = [actorUserId, employeeId, partnerId]
+      const branches = [branchId, next]
+      onTestFinished(async () => {
+        await db.employeeBranchAssignment.deleteMany({ where: { employeeId: { in: ids } } })
+        await db.branchRegion.deleteMany({ where: { branchId: { in: branches } } })
+        await db.branch.deleteMany({ where: { id: { in: branches } } })
+        await db.userProfile.deleteMany({ where: { id: { in: ids } } })
+      })
+      await db.userProfile.createMany({
+        data: ids.map((id, index) => ({
+          id,
+          registrationId: randomUUID(),
+          registrationEmail: id + '@example.test',
+          roleCode: ['platform-manager-employee', 'platform-branch-employee', 'partner-manager'][
+            index
+          ]!,
+        })),
+      })
+      await db.branch.createMany({ data: branches.map((id) => ({ id })) })
+      const command = {
+        actorUserId,
+        employeeId,
+        branchId,
+        idempotencyKey: randomUUID(),
+        expectedRevision: 0,
+      }
+      const assign = (changes: Partial<typeof command> = {}) =>
+        firstValueFrom(plain.assignEmployeeBranch({ ...command, ...changes }))
+      const access = () => firstValueFrom(plain.getUserAccess({ userId: employeeId }))
+      return { command, next, partnerId, assign, access }
+    }
+
+    it('010 R4.9 — перевод виден сразу, повтор первой команды не откатывает перевод', async () => {
+      const { assign, command, access, next } = await fixture()
+      const { employeeId, branchId, actorUserId } = command
+      expect((await access()).branchId).toBeUndefined()
+      const initial = { branchId, revision: 1 }
+      expect(await Promise.all([assign(), assign()])).toEqual([initial, initial])
+      expect((await access()).branchId).toBe(branchId)
+      for (const change of [
+        { idempotencyKey: randomUUID() },
+        { expectedRevision: 1 },
+        { branchId: next },
+      ]) {
+        await expect(assign(change)).rejects.toMatchObject({ code: status.ABORTED })
+      }
+      const move = { branchId: next, expectedRevision: 1, idempotencyKey: randomUUID() }
+      expect(await assign(move)).toEqual({ branchId: next, revision: 2 })
+      expect(await assign()).toEqual(initial)
+      expect((await access()).branchId).toBe(next)
+      const log = await db.employeeBranchAssignment.findMany({
+        where: { employeeId },
+        orderBy: { revision: 'asc' },
+      })
+      expect(log).toMatchObject([
+        { actorUserId, branchId, revision: 1n },
+        { actorUserId, branchId: next, revision: 2n },
+      ])
+      await db.userProfile.update({
+        where: { id: actorUserId },
+        data: { roleCode: 'partner-manager' },
+      })
+      await expect(assign()).rejects.toMatchObject({ code: status.PERMISSION_DENIED })
+      await db.userProfile.update({
+        where: { id: employeeId },
+        data: { roleCode: 'partner-manager' },
+      })
+      expect((await access()).branchId).toBeUndefined()
+      await expect(
+        firstValueFrom(plain.getUserAccess({ userId: employeeId, organizationId: randomUUID() })),
+      ).rejects.toMatchObject({ code: status.NOT_FOUND })
+    })
+
+    it('010 R4.11 — отклоняет чужую роль, неизвестный филиал и вызов с порта Launcher', async () => {
+      const { command, assign, partnerId } = await fixture()
+      for (const change of [
+        { actorUserId: command.employeeId },
+        { actorUserId: partnerId },
+        { employeeId: partnerId },
+        { employeeId: command.actorUserId },
+      ]) {
+        await expect(assign(change)).rejects.toMatchObject({ code: status.PERMISSION_DENIED })
+      }
+      await expect(assign({ branchId: randomUUID() })).rejects.toMatchObject({
+        code: status.NOT_FOUND,
+      })
+      await expect(firstValueFrom(launcher.assignEmployeeBranch(command))).rejects.toMatchObject({
+        code: status.UNIMPLEMENTED,
+      })
+      expect(
+        await db.employeeBranchAssignment.count({ where: { employeeId: command.employeeId } }),
+      ).toBe(0)
+    })
+
+    it('из двух одновременных назначений с разными ключами фиксирует одно', async () => {
+      const { assign, next, access } = await fixture()
+      const results = await Promise.allSettled([
+        assign(),
+        assign({ branchId: next, idempotencyKey: randomUUID() }),
+      ])
+      const winner = results.find((row) => row.status === 'fulfilled')
+      expect(winner?.value).toEqual({ branchId: (await access()).branchId, revision: 1 })
+      expect(results.find((row) => row.status === 'rejected')).toMatchObject({
+        reason: { code: status.ABORTED },
+      })
+    })
+
+    it('004 R9.6 — только Launcher получает филиал при полном однозначном покрытии', async () => {
+      const {
+        command: { branchId },
+        next,
+      } = await fixture()
+      const a = randomUUID(),
+        b = randomUUID(),
+        c = randomUUID(),
+        missing = randomUUID()
+      await db.branchRegion.createMany({
+        data: [
+          { regionId: a, branchId },
+          { regionId: b, branchId },
+          { regionId: c, branchId: next },
+        ],
+      })
+      const resolve = (regionIds: string[]) =>
+        firstValueFrom(launcher.resolvePlacementBranch({ regionIds }))
+      expect((await resolve([a, b, a])).branchId).toBe(branchId)
+      for (const ids of [[], [a, missing], [a, c], [missing]])
+        expect((await resolve(ids)).branchId).toBeUndefined()
+      await db.branchRegion.create({ data: { regionId: a, branchId: next } })
+      for (const ids of [[a], [a, missing]]) expect((await resolve(ids)).branchId).toBeUndefined()
+      await expect(
+        firstValueFrom(offers.resolvePlacementBranch({ regionIds: [a] })),
+      ).rejects.toMatchObject({ code: status.PERMISSION_DENIED })
+      await expect(
+        firstValueFrom(plain.resolvePlacementBranch({ regionIds: [a] })),
+      ).rejects.toMatchObject({ code: status.UNIMPLEMENTED })
+    })
   })
 })

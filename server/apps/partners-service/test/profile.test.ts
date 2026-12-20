@@ -9,6 +9,7 @@ import { firstValueFrom } from 'rxjs'
 import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest'
 import {
   PrismaInvitations,
+  PrismaProfileRepository,
   PARTNERS_DATABASE,
   type PartnersDatabase,
 } from '../src/infrastructure/prisma'
@@ -114,17 +115,17 @@ describe('Профиль пользователя через gRPC', () => {
     return result.userId
   }
 
-  it('R5.1 и R5.2: назначает роль новому пользователю и не меняет её при повторе регистрации', async () => {
+  it('006 R1.1, 010 R5.1 и R5.2 — назначает роль новому пользователю и не меняет её при повторе регистрации', async () => {
     const registrationId = randomUUID()
     const request = { registrationId, verifiedEmail: registrationId + '@example.test' }
     const { userId } = await firstValueFrom(partners.ensureUserProfile(request))
     const read = () => firstValueFrom(partners.getUserAccess({ userId }))
 
     try {
-      expect(await read()).toEqual({ roleCode: 'partner-employee', permissions: [] })
-      await db.userProfile.update({ where: { id: userId }, data: { roleCode: 'partner-manager' } })
-      expect(await firstValueFrom(partners.ensureUserProfile(request))).toEqual({ userId })
       expect(await read()).toEqual({ roleCode: 'partner-manager', permissions: [] })
+      await db.userProfile.update({ where: { id: userId }, data: { roleCode: 'partner-employee' } })
+      expect(await firstValueFrom(partners.ensureUserProfile(request))).toEqual({ userId })
+      expect(await read()).toEqual({ roleCode: 'partner-employee', permissions: [] })
       await expect(
         firstValueFrom(partners.getUserAccess({ userId, organizationId: randomUUID() })),
       ).rejects.toMatchObject({ code: status.NOT_FOUND })
@@ -186,45 +187,154 @@ describe('Профиль пользователя через gRPC', () => {
     return String(randomInt(1_000_000_000, 10_000_000_000))
   }
 
-  it('назначает одного первого представителя при конкуренции за ИНН', async () => {
-    const users = await Promise.all([newUser(), newUser()])
-    const inn = freeInn()
-    const results = await Promise.allSettled(
-      users.map((userId) => resolve(userId, inn, 'Название')),
-    )
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
-    const winner = results.findIndex((result) => result.status === 'fulfilled')
-    const other = users[1 - winner]!
-    expect(results[1 - winner]).toMatchObject({
-      status: 'rejected',
-      reason: { code: status.ALREADY_EXISTS, details: 'invitation_required' },
-    })
-    const owner = users[winner]!
-    const { organization } = await resolve(owner, inn)
-    expect(organization).toMatchObject({ inn, customerName: 'Название' })
-    const id = organization!.organizationId
-    expect((await representative(owner, id)).profile).toMatchObject({
-      userId: owner,
-      organization,
-      canInvite: true,
-    })
-    expect(
-      (await firstValueFrom(partners.getUserProfile({ userId: owner }))).profile?.organization,
-    ).toEqual(organization)
-    await expect(representative(other, id)).rejects.toMatchObject({ code: status.NOT_FOUND })
+  /** Читает назначение через тот же RPC, что и кабинет после привязки. */
+  async function access(userId: string, organizationId?: string) {
+    return (await firstValueFrom(partners.getUserAccess({ userId, organizationId }))).roleCode
+  }
 
-    // Действующее членство коллеги не даёт полномочия приглашать.
-    await db.userProfile.update({ where: { id: other }, data: { organizationId: id } })
-    expect((await representative(other, id)).profile).toMatchObject({
-      userId: other,
-      canInvite: false,
-    })
-    await db.userProfile.update({ where: { id: owner }, data: { organizationId: null } })
-    await expect(representative(owner, id)).rejects.toMatchObject({ code: status.NOT_FOUND })
-    expect(
-      (await firstValueFrom(partners.getUserProfile({ userId: owner }))).profile?.canInvite,
-    ).toBe(false)
-    await expect(resolve(owner, inn)).rejects.toMatchObject({ code: status.ALREADY_EXISTS })
+  /** Освобождает обе стороны связи профиля и созданной тестом организации. */
+  async function removeFixture(users: string[]) {
+    await db.$transaction([
+      db.userProfile.updateMany({ where: { id: { in: users } }, data: { organizationId: null } }),
+      db.organization.deleteMany({ where: { firstRepresentativeId: { in: users } } }),
+      db.userProfile.deleteMany({ where: { id: { in: users } } }),
+    ])
+  }
+
+  it.each(['partner-employee', 'partner-manager'])(
+    'R2.1, R2.3 — первый представитель с исходной ролью %s и повтор после потери ответа',
+    async (roleCode) => {
+      const userId = await newUser()
+      try {
+        if (roleCode === 'partner-employee') {
+          await db.userProfile.update({ where: { id: userId }, data: { roleCode } })
+        }
+        expect(await access(userId)).toBe(roleCode)
+        const inn = freeInn()
+        const first = await resolve(userId, inn)
+        const organizationId = first.organization!.organizationId
+        expect(await access(userId, organizationId)).toBe('partner-manager')
+        expect((await representative(userId, organizationId)).profile?.canInvite).toBe(true)
+        expect(await resolve(userId, inn)).toEqual(first)
+        expect(await db.organization.count({ where: { firstRepresentativeId: userId } })).toBe(1)
+        expect(await access(userId, organizationId)).toBe('partner-manager')
+      } finally {
+        await removeFixture([userId])
+      }
+    },
+  )
+
+  it.each(['partner-employee', 'partner-manager'])(
+    'R3.1, R3.2 — действующий коллега сохраняет %s без права первого представителя',
+    async (roleCode) => {
+      const owner = await newUser()
+      const colleague = await newUser()
+      try {
+        const inn = freeInn()
+        const current = await resolve(owner, inn)
+        const organizationId = current.organization!.organizationId
+        await db.userProfile.update({
+          where: { id: colleague },
+          data: { roleCode, organizationId },
+        })
+        expect(await resolve(colleague, '00' + inn)).toEqual(current)
+        expect(await access(colleague, organizationId)).toBe(roleCode)
+        expect((await representative(colleague, organizationId)).profile?.canInvite).toBe(false)
+      } finally {
+        await removeFixture([owner, colleague])
+      }
+    },
+  )
+
+  it('R2.1 — сбой записи роли откатывает организацию и членство', async () => {
+    const userId = await newUser()
+    const inn = freeInn()
+    try {
+      await db.userProfile.update({ where: { id: userId }, data: { roleCode: 'partner-employee' } })
+
+      // Ошибка после настоящего UPDATE, пока транзакция ещё не зафиксирована.
+      const interrupted = db.$extends({
+        query: {
+          userProfile: {
+            async update({ args, query }) {
+              const result = await query(args)
+              if (result.roleCode === 'partner-manager') throw new Error('Ошибка назначения роли')
+              return result
+            },
+          },
+        },
+      })
+      const repository = new PrismaProfileRepository(interrupted as unknown as PartnersDatabase)
+      await expect(repository.resolveOrganization(userId, inn)).rejects.toThrow(
+        'Ошибка назначения роли',
+      )
+      expect(await db.organization.findUnique({ where: { inn } })).toBeNull()
+      expect(await db.userProfile.findUniqueOrThrow({ where: { id: userId } })).toMatchObject({
+        organizationId: null,
+        roleCode: 'partner-employee',
+      })
+    } finally {
+      await removeFixture([userId])
+    }
+  })
+
+  it('R2.2, R4.1 — назначает одного первого представителя при конкуренции за ИНН', async () => {
+    const users = await Promise.all([newUser(), newUser()])
+    try {
+      await db.userProfile.updateMany({
+        where: { id: { in: users } },
+        data: { roleCode: 'partner-employee' },
+      })
+      const inn = freeInn()
+      const results = await Promise.allSettled(
+        users.map((userId) => resolve(userId, inn, 'Название')),
+      )
+      expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+      const winner = results.findIndex((result) => result.status === 'fulfilled')
+      const other = users[1 - winner]!
+      expect(results[1 - winner]).toMatchObject({
+        status: 'rejected',
+        reason: { code: status.ALREADY_EXISTS, details: 'invitation_required' },
+      })
+      const owner = users[winner]!
+      const { organization } = await resolve(owner, inn)
+      expect(organization).toMatchObject({ inn, customerName: 'Название' })
+      const id = organization!.organizationId
+      expect(await db.organization.findUniqueOrThrow({ where: { inn } })).toMatchObject({
+        id,
+        firstRepresentativeId: owner,
+      })
+      expect(await access(owner, id)).toBe('partner-manager')
+      expect(await access(other)).toBe('partner-employee')
+      expect(
+        (await firstValueFrom(partners.getUserProfile({ userId: other }))).profile?.organization ??
+          null,
+      ).toBeNull()
+      expect((await representative(owner, id)).profile).toMatchObject({
+        userId: owner,
+        organization,
+        canInvite: true,
+      })
+      expect(
+        (await firstValueFrom(partners.getUserProfile({ userId: owner }))).profile?.organization,
+      ).toEqual(organization)
+      await expect(representative(other, id)).rejects.toMatchObject({ code: status.NOT_FOUND })
+
+      // Действующее членство коллеги не даёт полномочия приглашать.
+      await db.userProfile.update({ where: { id: other }, data: { organizationId: id } })
+      expect((await representative(other, id)).profile).toMatchObject({
+        userId: other,
+        canInvite: false,
+      })
+      await db.userProfile.update({ where: { id: owner }, data: { organizationId: null } })
+      await expect(representative(owner, id)).rejects.toMatchObject({ code: status.NOT_FOUND })
+      expect(
+        (await firstValueFrom(partners.getUserProfile({ userId: owner }))).profile?.canInvite,
+      ).toBe(false)
+      await expect(resolve(owner, inn)).rejects.toMatchObject({ code: status.ALREADY_EXISTS })
+    } finally {
+      await removeFixture(users)
+    }
   })
 
   it('для одного профиля выбирает одну организацию при двух разных ИНН и повторном оформлении', async () => {

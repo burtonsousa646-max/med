@@ -102,6 +102,10 @@ describe('Partners выполняет контракт Gateway', () => {
         stateHandlers: {
           'пользователю назначена роль сотрудника партнёра': async () => {
             await reset()
+            await db.userProfile.update({
+              where: { id: userId },
+              data: { roleCode: 'partner-employee' },
+            })
           },
           'профиль существует': async () => {
             await reset()

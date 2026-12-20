@@ -93,7 +93,7 @@ export function validPartnerDraft(data:unknown):data is PartnerDraft {
 
 export function validDraftPromo(p: unknown): p is Promo {
   return isRecord(p) && ['code','off','cond','site','till'].every(k=>typeof p[k]==='string')
-    && validPromoTerms(p.terms)
+    && validPromoTerms(p.terms) && validPromoTerms(p.redeemAt)
     && validPromoCompany(p)
     && validPromoImages(p)
     && (p.addresses === undefined || Array.isArray(p.addresses) && p.addresses.length<=10 && p.addresses.every((a:unknown)=>typeof a==='string' && a.length<=200))

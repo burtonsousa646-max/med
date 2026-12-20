@@ -36,6 +36,7 @@ function campaignMessage(row: MailRow, from: string) {
       .map(([label, value]) => `${label}: ${value}`) },
     { title: 'Предложение', lines: [
       `Оффер: ${offer.title}`, `Промокод: ${offer.promo || '—'}`, `Скидка: ${offer.discount ? offer.discount + '%' : '—'}`,
+      ...(mvp?.redeemAt ? ['Где применить промокод: ' + mvp.redeemAt] : []),
       ...(mvp?.terms ? ['Условия акции: ' + mvp.terms] : []),
       `Срок действия: ${offer.until || '—'}`, `Цвет: ${offer.background ?? offer.tone}`, `Акция 1 + 1: ${offer.gift ? 'да' : 'нет'}`,
       `Увеличенный креатив: ${offer.zoom ? 'да' : 'нет'}`, `Макет: ${offer.layout ? offerLayouts[offer.layout] : 'Автоматически'}`,

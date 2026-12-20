@@ -601,7 +601,21 @@ paths:
                     id: { type: string, format: uuid }
                     version: { type: integer, minimum: 1 }
                 awaitSignature: { type: boolean, description: Передать готовые материалы менеджеру на этапе договора до подтверждения подписи }
-                promo: { $ref: '#/components/schemas/MvpPromo' }
+                promo:
+                  description: При отправке нужен заголовок. Для онлайн-акции без ссылки укажите место применения кода.
+                  allOf:
+                    - { $ref: '#/components/schemas/MvpPromo' }
+                    - type: object
+                      properties:
+                        cond: { type: string, pattern: '\S' }
+                      if:
+                        properties:
+                          online: { const: true }
+                          site: { pattern: '^\s*$' }
+                      then:
+                        required: [redeemAt]
+                        properties:
+                          redeemAt: { type: string, pattern: '\S' }
       responses:
         '200': { $ref: '#/components/responses/MvpAccepted' }
         '201': { $ref: '#/components/responses/MvpAccepted' }
@@ -1601,6 +1615,7 @@ components:
         addr: { type: string, maxLength: 200 }
         category: { type: string, maxLength: 100 }
         website: { type: string, maxLength: 250 }
+        suggestedBrand: { type: string, maxLength: 80, readOnly: true, description: Бренд из последней кампании этого партнёра с тем же ИНН }
     PartnerDraftData:
       type: object
       required: [promo, step, adReviewed, audienceReviewed, sourceReady]
@@ -1626,6 +1641,7 @@ components:
           description: Редактируемые поля промокампании, допускающие частичное заполнение
           properties:
             terms: { type: string, maxLength: 6000 }
+            redeemAt: { type: string, maxLength: 6000, description: Где применить код при заказе онлайн без ссылки }
             locationPoints:
               type: array
               maxItems: 10
@@ -1685,6 +1701,7 @@ components:
         off: { type: string, description: Скидка от 1 до 90 процентов }
         cond: { type: string, maxLength: 60 }
         terms: { type: string, maxLength: 6000 }
+        redeemAt: { type: string, maxLength: 6000, description: Где применить код при заказе онлайн без ссылки }
         site: { type: string, maxLength: 250 }
         till: { type: string, format: date }
         fee: { type: string, description: Комиссия от 3 до 50 процентов }

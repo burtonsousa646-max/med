@@ -16,7 +16,8 @@ import type { V4Submission, V4SubmissionList } from '../shared/v4-staff.ts'
 import type { IntakeData } from './campaign-intake.ts'
 import { responseJson } from './test-response.ts'
 import type { MarketNearbyResponse, MarketOffer } from '../shared/market.ts'
-import { addressError, areaOf, modeOf, promoDay, submittedTargeting, targetingErrors, validPromo } from '../shared/mvp-promo.ts'
+import { promoMarketCard } from '../shared/campaign-market.ts'
+import { addressError, areaOf, offerForCustomer, modeOf, promoDay, submittedTargeting, targetingErrors, validPromo } from '../shared/mvp-promo.ts'
 import { periodStart, type BoardCard, type DashboardList, type DashboardOverview, type MarketResponseReport } from '../shared/cabinet-dashboard.ts'
 import { PreviewInbox } from './preview-inbox.ts'
 
@@ -111,7 +112,7 @@ void test('independent account drafts, optimistic updates, company scoping and a
   assert.equal((await api.request('/company',post(profile,cookie))).status,200)
   assert.equal((await responseJson<DraftSummary[]>(await api.request('/drafts',{headers:{cookie}}))).length,2)
   db.prepare('insert into campaign_contracts(id,email,inn,company,created_at,signed_at) values (?,?,?,?,?,?)').run(id,email,profile.inn,profile.company,Date.now(),Date.now())
-  const send={key:id,inn:profile.inn,promo:data.promo,draftVersion:1}
+  const send={key:id,inn:profile.inn,promo:{...data.promo,brandName:'Утро',redeemAt:'Только в приложении'},draftVersion:1}
   assert.equal((await api.request('/campaigns',post(send,cookie))).status,409)
   const submitted=await api.request('/campaigns',post({...send,draftVersion:2},cookie))
   assert.equal(submitted.status,201)
@@ -121,6 +122,15 @@ void test('independent account drafts, optimistic updates, company scoping and a
     db.prepare('delete from v4_submissions where id=?').run(campaign)
   })
   assert.equal((await write(2)).status,409)
+  const details=await responseJson<Receipt>(await api.request('/campaigns/'+campaign,{headers:{cookie}}))
+  assert.equal(details.promo.redeemAt,undefined)
+  assert.equal((await api.request('/company',post(profile,other))).status,200)
+  const companies=async(owner:string)=>responseJson<unknown>(await api.request('/companies',{headers:{cookie:owner}}))
+  assert.deepEqual(await companies(other),[profile])
+  const another={...profile,inn:'0000000018',company:'Другая компания'}
+  assert.equal((await api.request('/company',post(another,cookie))).status,200)
+  assert.deepEqual(await companies(cookie),[another,{...profile,suggestedBrand:'Утро'}])
+  assert.equal((await api.request('/company',post(profile,cookie))).status,200)
   assert.deepEqual((await responseJson<DraftSummary[]>(await api.request('/drafts',{headers:{cookie}}))).map((r:{id:string})=>r.id),[extra])
 })
 
@@ -240,6 +250,18 @@ void test('Ручные настройки восстанавливаются б
   }
 })
 
+void test('Бренд и инструкция зависят от явно выбранных настроек',()=>{
+  const online={...promo,online:true,terms:'Скидка не суммируется',redeemAt:' В корзине приложения '}
+  const offer=offerForCustomer(online,'','Утро')
+  assert.equal(offer.brandName,'Утро')
+  assert.equal(offerForCustomer({...online,brandName:''},'','Утро').brandName,'')
+  assert.equal(offerForCustomer({...online,brandName:'Заря'},'','Утро').brandName,'Заря')
+  assert.equal(promoMarketCard(offer,profile.company).description,'В корзине приложения\nСкидка не суммируется')
+  assert.equal(offerForCustomer(online,'shop.example.test').redeemAt,undefined)
+  assert.equal(offerForCustomer({...online,online:false},'').redeemAt,undefined)
+  assert.equal(online.redeemAt,' В корзине приложения ')
+})
+
 void test('Город обязателен только при показе в городе, а длина пожеланий проверяется до отправки',()=>{
   for (const city of ['','  ','А','12345','..','а-1','Москва@','https://example.ru','А'.repeat(81)]){
     assert.ok(targetingErrors({...promo,city}).city,city)
@@ -279,7 +301,7 @@ void test('validation covers every section before the receipt or the mail queue 
   assert.equal((await submit(promo,true)).status,422)
   const key=signedContract(email)
   const before = db.prepare('select count(*) n from v4_submissions').get()!.n
-  for (const patch of [{code:'a'}, {code:'AB CDE'}, {code:'T'.repeat(21)}, {off:'-9'}, {off:'1.5'}, {off:'100'}, {off:'0'}, {off:'91'}, {till:promoDay()}, {city:'я'.repeat(81)}, {cond:'x'.repeat(61)}, {site:'без сайта'}, {till:'2099-02-30'}, {fee:'2'}, {check:'0'},
+  for (const patch of [{code:'a'}, {code:'AB CDE'}, {code:'T'.repeat(21)}, {off:'-9'}, {off:'1.5'}, {off:'100'}, {off:'0'}, {off:'91'}, {till:promoDay()}, {city:'я'.repeat(81)}, {cond:'x'.repeat(61)}, {cond:'   '}, {cond:''}, {redeemAt:42}, {redeemAt:'a'.repeat(6001)}, {site:'без сайта'}, {till:'2099-02-30'}, {fee:'2'}, {check:'0'},
     {via:'?'}, {design:'?'}, {mode:'?'}, {city:''}, {city:'12'}, {gender:'?'}, {age:'?'}, {income:'?'}, {moment:'?'}, {area:'?'}, {wishes:'x'.repeat(401)},
     {addresses:[]}, {addresses:['город, дом',' ГОРОД,  ДОМ ']}, {addresses:[5]}, {online:true,area:'рядом с точкой'},
     {photo:{name:'фото.png',src:'data:image/png;base64,YWJj'}}]) {
@@ -289,7 +311,8 @@ void test('validation covers every section before the receipt or the mail queue 
   const online={...promo,online:true,addresses:[],mode:'auto',area:'вся Россия',city:undefined}
   assert.equal(validPromo(online),true)
   assert.equal(validPromo({...online,site:'',terms:'  '}),false)
-  assert.equal(validPromo({...online,site:'',terms:'Введите промокод в корзине приложения.'}),true)
+  assert.equal(validPromo({...online,site:'',terms:'Скидка не суммируется',redeemAt:'  '}),false)
+  assert.equal(validPromo({...online,site:'',terms:'Скидка не суммируется',redeemAt:'Введите промокод в корзине приложения.'}),true)
   assert.equal(validPromo({...promo,site:''}),true)
   assert.equal((await api.request('/campaigns',post({key,inn:profile.inn,promo:{...online,site:''}},cookie))).status,422)
 })

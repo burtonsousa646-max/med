@@ -17,7 +17,7 @@ import { maxCreativeDescription } from '../../shared/offer-image'
 import type { OfferAiInput, OfferAiResponse } from '../../shared/offer-ai'
 import { emptyOffer } from '../../shared/campaign-offer'
 import { MvpAudience, OfferLocations } from './MvpAudience'
-import { audiencePlace, audienceText, invalidAudienceFields, submittedTargeting, promoDay, promoErrors, validPromoImage, type MvpSession, type Profile, type Promo, type Receipt } from '../../shared/mvp-promo'
+import { audiencePlace, offerDetails, offerForCustomer, audienceText, invalidAudienceFields, submittedTargeting, promoDay, promoErrors, validPromoImage, type MvpSession, type Profile, type Promo, type Receipt } from '../../shared/mvp-promo'
 import { CompanyInnForm, savePartnerCompany, LogoutButton, useMvpSession, mvpRequest, errorMessage, draftKey } from './MvpSession'
 import { demoSiteProfile, partnerDemo } from './mvp-demo'
 import { campaignProgress } from '../../shared/cabinet-dashboard'
@@ -367,9 +367,14 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     description, category:creativeCategory.length>=3 ? creativeCategory.slice(0,100) : 'Товары и услуги',
     title:(creativeTitle.length>=5 ? creativeTitle : 'Предложение: '+creativeTitle).slice(0,90),
   } : null
-  const advertiser=record?.company || ''
-  const offer=p.online && orderSite!==undefined ? {...p,site:orderSite} : p
-  const marketCard=promoMarketCard(offer,advertiser || 'Название бренда',session.profile?.category)
+  const manual=contractInput.method==='manual' ? contractInput.manual : undefined
+  const inn=record?.inn ?? manual?.inn ?? contractInput.confirmedInn ?? contractInput.inn ?? session.profile?.inn
+  const company=companies.data?.find(item=>item.inn===inn)
+  const advertiser=(manual?.fields.legalName ?? contractInput.fields?.legalName ?? record?.company ?? existing?.company
+    ?? contractInput.companyName ?? company?.company ?? (inn===session.profile?.inn ? session.profile?.company : ''))?.trim() || ''
+  const suggestedBrand=imported?.manual?.includes('brandName') ? undefined : company?.suggestedBrand
+  const offer=offerForCustomer(p,orderSite,suggestedBrand)
+  const marketCard=promoMarketCard(offer,advertiser || 'Название компании из реквизитов',company?.category)
   const termsDialog=useRef<HTMLDialogElement>(null)
   const cardPreview=<MarketCardPreview offer={marketCard} advertiser={advertiser} onPreview={()=>termsDialog.current?.showModal()}/>
   const err = promoErrors(p,orderSite)
@@ -502,21 +507,22 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
               <div className="mvp-terms">
                 <div className="is-wide mvp-identity">
                   <MvpPhoto kind="logo" photo={p.logo} initialError={invalidMedia.logo && !p.logo ? "Логотип из черновика не открылся. Загрузите его заново." : undefined} busy={uploading||siteBusy||sending} onBusy={setUploading} onChange={logo=>{setImported(current=>markManual(current,'logo'));setP(current=>({...current,logo}))}}/>
-                  <Field label="Название бренда"><input className="bl-input" value={p.brandName??''} placeholder="Как на вывеске или сайте" maxLength={80} onChange={set('brandName')}/></Field>
+                  <Field label="Название бренда"><input className="bl-input" aria-describedby={!offer.brandName?.trim()?'promo-brand-hint':undefined} value={offer.brandName??''} placeholder="Как на вывеске или сайте" maxLength={80} onChange={set('brandName')}/></Field>
                 </div>
+                {!offer.brandName?.trim() && <p id="promo-brand-hint" className="is-wide mvp-online-help">{advertiser?'Без бренда покажем название компании «'+advertiser+'».':'Без бренда покажем название компании из реквизитов.'}</p>}
                 <Field label="Заголовок предложения" err={validationRequested?err.cond:undefined} wide><input className="bl-input" aria-invalid={validationRequested&&!!err.cond} id="promo-cond" value={p.cond} onChange={set('cond')} placeholder="Например, на первый заказ от 800 ₽" maxLength={60} /></Field>
                 <Field label="промокод" err={validationRequested?err.code:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.code} id="promo-code" placeholder="Например, START15" value={p.code} onChange={set('code')} maxLength={128} autoCapitalize="characters" spellCheck={false} /></Field>
                 <Field label="Скидка, % · от 1 до 90" err={validationRequested?err.off:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.off} inputMode="numeric" id="promo-off" value={p.off} onChange={set('off')} maxLength={32} /></Field>
                 <Field label="Действует до" err={validationRequested?err.till:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.till} type="date" id="promo-till" value={p.till} min={promoDay(1)} onChange={set('till')} /></Field>
                 {!p.cond.trim() && !err.off && <div className="is-wide">
-                  <OfferSuggestion key={JSON.stringify([p.brandName,p.activity,p.off,p.till])} session={session} promo={p}
+                  <OfferSuggestion key={JSON.stringify([offer.brandName,p.activity,p.off,p.till])} session={session} promo={offer}
                     onApply={cond=>{
                       setImported(current=>markManual(current,'cond'))
                       setP(current=>current.cond.trim()?current:{...current,cond})
                       document.getElementById('promo-cond')?.focus()
                     }}/>
                 </div>}
-                <Field label="Условия акции" err={validationRequested?err.terms:undefined} wide><textarea id="promo-terms" aria-invalid={validationRequested&&!!err.terms} className="bl-input" rows={3} value={p.terms??''} maxLength={maxOfferSourceLength} onChange={set('terms')} placeholder={p.online?'Например, введите промокод в корзине приложения перед оплатой.':'Например, по будням с 12 до 16 часов. Скидки не суммируются.'}/></Field>
+                <Field label="Условия акции" wide><textarea id="promo-terms" className="bl-input" rows={3} value={p.terms??''} maxLength={maxOfferSourceLength} onChange={set('terms')} placeholder="Например, по будням с 12 до 16 часов. Скидки не суммируются."/></Field>
                 {sourceText && <details className="is-wide mvp-offer-details"><summary>Исходный текст</summary><p className="mvp-terms-copy">{sourceText}</p></details>}
                 {(['fee','check'] as const).map(key=>p[key]!==undefined&&(validationRequested||err[key])&&<Field key={key} label={key==='fee'?'Комиссия':'Средний чек'} err={validationRequested?err[key]:undefined}>
                   <input id={'promo-'+key} className="bl-input" inputMode="numeric" value={p[key]} aria-invalid={validationRequested && !!err[key]} onChange={set(key)}/>
@@ -539,10 +545,13 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
                 aria-describedby="promo-order-help" aria-invalid={validationRequested&&!!err.orderSite} onChange={event=>{setOrderSite(event.target.value)}}/>
             </Field>
             <p className="mvp-online-help" id="promo-order-help">
-              {offer.site.trim()?'На эту страницу клиент перейдёт с витрины. Ссылку можно изменить без повторного заполнения.':<>
-                Без ссылки <button type="button" className="mvp-requisite-link" onClick={()=>document.getElementById('promo-terms')?.focus()}>напишите в условиях</button>, где применить промокод.
-              </>}
+              {offer.site.trim()?'На эту страницу клиент перейдёт с витрины. Ссылку можно изменить без повторного заполнения.':'Без ссылки поясните, где клиент сможет ввести промокод.'}
             </p>
+            {!offer.site.trim() && <Field label="Где применить промокод" err={validationRequested?err.redeemAt:undefined}>
+              <textarea id="promo-redeemAt" className="bl-input" rows={2} maxLength={maxOfferSourceLength}
+                value={p.redeemAt??''} onChange={set('redeemAt')} aria-required="true" aria-invalid={validationRequested&&!!err.redeemAt}
+                placeholder="Например, в корзине приложения перед оплатой"/>
+            </Field>}
           </OfferLocations>
           <MvpAudience value={p} showErrors={validationRequested} outdated={!!outdatedAudience.length}
             onChange={patch=>{
@@ -594,7 +603,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
             </button>
           </div>
         </div>
-        <OfferTermsDialog dialog={termsDialog} brand={summaryFor(marketCard).brand} offer={marketCard.offer} terms={p.terms}/>
+        <OfferTermsDialog dialog={termsDialog} brand={summaryFor(marketCard).brand} offer={marketCard.offer} terms={offerDetails(offer)}/>
       </form>}
       {step===3&&<div className="mvp-card-stack mvp-setup-sheet">
         <section className="bl-section mvp-sheet bl-stack">
@@ -697,7 +706,9 @@ export function MvpDone() {
         <aside className="bl-section mvp-sheet mvp-preview">
           <h2 className="bl-h4">На витрине «Лучшее рядом»</h2>
           <MarketCardPreview offer={{...promoMarketCard(p,advertiser,me.category),...receipt.data.marketCopy}} advertiser={advertiser}/>
-          <dl className="kv kv--narrow mvp-kv">{p.terms&&<><dt>условия акции</dt><dd className="mvp-terms-copy">{p.terms}</dd></>}{p.site&&<><dt>сайт</dt><dd>{p.site}</dd></>}{p.check && <><dt>средний чек</dt><dd>{rub(+p.check)}</dd></>}{p.fee && <><dt>комиссия</dt><dd>{p.fee} %</dd></>}{p.via && <><dt>передача заказов</dt><dd>{p.via}</dd></>}<dt>аудитория</dt><dd>{audienceText(p)}</dd>
+          <dl className="kv kv--narrow mvp-kv">
+            {p.redeemAt&&<><dt>где применить промокод</dt><dd className="mvp-terms-copy">{p.redeemAt}</dd></>}
+            {p.terms&&<><dt>условия акции</dt><dd className="mvp-terms-copy">{p.terms}</dd></>}{p.site&&<><dt>сайт</dt><dd>{p.site}</dd></>}{p.check && <><dt>средний чек</dt><dd>{rub(+p.check)}</dd></>}{p.fee && <><dt>комиссия</dt><dd>{p.fee} %</dd></>}{p.via && <><dt>передача заказов</dt><dd>{p.via}</dd></>}<dt>аудитория</dt><dd>{audienceText(p)}</dd>
             {p.online ? <><dt>точки продаж</dt><dd>только онлайн</dd></> : !!p.addresses?.length && <><dt>точки продаж</dt><dd><ul className="mvp-submitted-points">{p.addresses.map(a => <li key={a}>{a}</li>)}</ul></dd></>}
           </dl>
         </aside>

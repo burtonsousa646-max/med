@@ -276,7 +276,12 @@ export function mockPartnerRequest(path:string, body?:object):unknown {
     const saved: unknown = JSON.parse(localStorage.getItem(prefix+'companies')??'[]')
     return Array.isArray(saved) ? saved.filter(isProfile) : []
   }
-  if(path==='/companies')return profile?[profile,...companies().filter(item=>item.inn!==profile.inn)]:[]
+  if(path==='/companies'){
+    const receipts=allReceipts()
+    return profile?[profile,...companies().filter(item=>item.inn!==profile.inn)].map(item=>({
+      ...item,suggestedBrand:receipts.find(r=>r.profile.inn===item.inn)?.promo.brandName,
+    })):[]
+  }
   if(path==='/notifications/read'){
     localStorage.setItem(prefix+'seen-event',String(Math.max(Number(localStorage.getItem(prefix+'seen-event')),Number(input.through))))
     return {ok:true}

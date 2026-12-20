@@ -1622,6 +1622,8 @@ export interface components {
             addr: string;
             category?: string;
             website?: string;
+            /** @description Бренд из последней кампании этого партнёра с тем же ИНН */
+            readonly suggestedBrand?: string;
         };
         PartnerDraftData: {
             /** @description Оффер → Аудитория → Договор */
@@ -1647,6 +1649,8 @@ export interface components {
             /** @description Редактируемые поля промокампании, допускающие частичное заполнение */
             promo: {
                 terms?: string;
+                /** @description Где применить код при заказе онлайн без ссылки */
+                redeemAt?: string;
                 locationPoints?: components["schemas"]["OfferLocationPoint"][];
             } & {
                 [key: string]: unknown;
@@ -1704,6 +1708,8 @@ export interface components {
             off: string;
             cond: string;
             terms?: string;
+            /** @description Где применить код при заказе онлайн без ссылки */
+            redeemAt?: string;
             site: string;
             /** Format: date */
             till: string;
@@ -3692,7 +3698,10 @@ export interface operations {
                     };
                     /** @description Передать готовые материалы менеджеру на этапе договора до подтверждения подписи */
                     awaitSignature?: boolean;
-                    promo: components["schemas"]["MvpPromo"];
+                    /** @description При отправке нужен заголовок. Для онлайн-акции без ссылки укажите место применения кода. */
+                    promo: components["schemas"]["MvpPromo"] & {
+                        cond?: string;
+                    };
                 };
             };
         };

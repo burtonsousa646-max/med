@@ -6,13 +6,13 @@ import type { Tone } from './campaign-offer.ts'
 import type { SiteCompany } from './site-company.ts'
 import { matchingOfferLocationPoints, normalizeOfferAddress, validOfferLocationPoints, type OfferLocationPoint } from './offer-location.ts'
 
-export type Profile = { inn: string; company: string; addr: string; category?:string; website?: string }
+export type Profile = { inn: string; company: string; addr: string; suggestedBrand?:string; category?:string; website?: string }
 export type MvpSession = { hasDrafts?:boolean; role?: 'staff' | 'admin'; email: string; profile: Profile | null }
 export type PromoPhoto = { name: string; src: string; variant?: number }
 export type PromoLogo = PromoPhoto & {website?:string}
 export const maxOfferTermsLength = 6000
 export const validPromoTerms = (terms:unknown) => terms === undefined || typeof terms === 'string' && terms.length <= maxOfferTermsLength
-export type Promo = MvpTargeting & SiteCompany & { code: string; off: string; cond: string; terms?: string; site: string; till: string; fee?: string; check?: string; via?: string; design?: string; photo?: PromoPhoto; logo?:PromoLogo; usePhoto?: boolean }
+export type Promo = MvpTargeting & SiteCompany & { code: string; off: string; cond: string; terms?: string; redeemAt?:string; site: string; till: string; fee?: string; check?: string; via?: string; design?: string; photo?: PromoPhoto; logo?:PromoLogo; usePhoto?: boolean }
 export type PartnerCampaignStatus = import('../src/api.gen.ts').components['schemas']['PartnerCampaignStatus']
 export type Receipt = { approved?:boolean; paid?:boolean; marketCopy?:import('./market.ts').MarketCardCopy; contract?:import('./campaign-contract.ts').ContractRecord|null; status: PartnerCampaignStatus; publicId: string | null; id: string; profile: Profile; promo: Promo; submittedAt: number }
 export type ReceiptSummary = { status: PartnerCampaignStatus; id: string; code: string; company: string; submittedAt: number }
@@ -116,16 +116,25 @@ export function validCalendarDate(day:string) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0,10)===day
 }
 
+export function offerForCustomer(p:Promo, orderSite?:string, suggestedBrand?:string):Promo {
+  const site=p.online ? orderSite??p.site : p.site
+  return {...p,site,brandName:p.brandName??suggestedBrand,redeemAt:p.online && !site.trim() ? p.redeemAt?.trim() : undefined}
+}
+
+export function offerDetails(p:Pick<Promo,'terms'|'redeemAt'>) {
+  return [p.redeemAt?.trim(),p.terms?.trim()].filter(Boolean).join('\n')
+}
+
 export const promoErrors = (p: Promo, orderSite?:string) => ({
   site: !p.site.trim() || normalizeBusinessWebsite(p.site) ? '' : 'Проверьте адрес сайта. Например, example.ru',
-  cond: p.cond.length <= 60 ? '' : 'Сократите заголовок до 60 символов',
+  cond: !p.cond.trim() ? 'Укажите, на какой товар или услугу действует скидка' : p.cond.length <= 60 ? '' : 'Сократите заголовок до 60 символов',
   code: !p.code ? 'Введите промокод' : /^[A-ZА-ЯЁ0-9]{4,20}$/.test(p.code) ? '' : 'Введите от 4 до 20 букв или цифр без пробелов',
   off: !p.off ? 'Введите размер скидки' : /^(?:[1-9]|[1-8]\d|90)$/.test(p.off) ? '' : 'Укажите целое число от 1 до 90',
   till: !p.till ? 'Укажите срок действия акции' : /^\d{4}-\d{2}-\d{2}$/.test(p.till) && p.till > promoDay() && validCalendarDate(p.till) ? '' : 'Выберите дату позже сегодняшней',
-  terms: p.online && !(orderSite??p.site).trim() && !p.terms?.trim() ? 'Напишите, где применить промокод, или добавьте ссылку для заказа в разделе «Точки продаж»' : '',
   fee: p.fee === undefined || typeof p.fee === 'string' && /^\d{1,2}$/.test(p.fee) && +p.fee >= 3 && +p.fee <= 50 ? '' : 'от 3 до 50 %',
   check: p.check === undefined || typeof p.check === 'string' && /^\d{1,7}$/.test(p.check) && +p.check > 0 ? '' : 'сумма в рублях',
   orderSite: p.online && orderSite?.trim() && !normalizeBusinessWebsite(orderSite) ? 'Проверьте ссылку для заказа. Например, shop.ru/cart' : '',
+  redeemAt: p.online && !(orderSite??p.site).trim() && !p.redeemAt?.trim() ? 'Укажите, где ввести промокод, или добавьте ссылку для заказа' : '',
   ...targetingErrors(p),
 })
 
@@ -133,7 +142,7 @@ export function validPromo(value: unknown): value is Promo {
   if (!value || typeof value !== 'object') return false
   const p = value as Promo
   return [p.code, p.off, p.cond, p.site, p.till].every(v => typeof v === 'string')
-    && validPromoTerms(p.terms)
+    && validPromoTerms(p.terms) && validPromoTerms(p.redeemAt)
     && validPromoCompany(p)
     && validPromoImages(p)
     && (p.via === undefined || VIA.includes(p.via)) && (p.design === 'plain' || designs.some(d => d.file === p.design))

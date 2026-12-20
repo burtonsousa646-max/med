@@ -190,6 +190,7 @@ function SubmissionCard({ value, assetBase, draft }: { value: V4Submission; asse
           ...(value.mvp?.check ? [['Средний чек', value.mvp.check + ' ₽'] as [string,string]] : []),
           ...(value.mvp?.fee ? [['Комиссия', value.mvp.fee + ' %'] as [string,string]] : []),
           ...(value.mvp?.via ? [['Передача заказов', value.mvp.via] as [string,string]] : []),
+          ...(value.mvp?.redeemAt ? [['Где применить промокод', value.mvp.redeemAt] as [string,string]] : []),
           ...(value.mvp?.terms ? [['Условия акции', value.mvp.terms] as [string,string]] : []),
           ['Текст', offer.title], ['Скидка', offer.discount && offer.discount + '%'], ['Промокод', offer.promo],
           ['Действует до', offer.until && offer.until.split('-').reverse().join('.')], ['Акция 1 + 1', offer.gift ? 'Да' : 'Нет'],

@@ -60,12 +60,13 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   }
   await signIn(true)
   await page.getByLabel('Сайт или страница акции').waitFor()
+  await page.locator('#promo-cond').fill('На первый заказ')
   await page.getByLabel('промокод',{exact:true}).fill('FORM10')
   await page.getByLabel('скидка, %').fill('10')
   await page.getByRole('button',{name:'2. Оформление'}).click()
   await page.locator('#promo-addresses:focus').waitFor()
   await page.getByRole('radio',{name:'Только онлайн',exact:true}).check()
-  await page.locator('#promo-terms').fill('Введите промокод в корзине приложения.')
+  await page.locator('#promo-redeemAt').fill('Введите промокод в корзине приложения.')
   await page.getByRole('button',{name:'Перейти к оформлению'}).click()
   if (!live) {
     await page.getByRole('tab',{name:'Из файла'}).click()

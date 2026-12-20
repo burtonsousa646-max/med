@@ -82,7 +82,7 @@ model Proposal {
   title           String?
   terms           String?
   promoCode       String?   @map("promo_code")
-  discountPercent Int?      @map("discount_percent")
+  discountPercent BigInt?   @map("discount_percent")
   activationUrl   String?   @map("activation_url")
   channel         String?
   startsOn        DateTime? @map("starts_on") @db.Date

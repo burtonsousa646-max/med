@@ -15,3 +15,8 @@ export type AuthConfig = ReturnType<typeof import('./config.ts').readAuthConfig>
 
 /** Проверенные параметры сервиса партнёров. */
 export type PartnersConfig = ReturnType<typeof import('./config.ts').readPartnersConfig>
+
+/** Настройки хранилища и транспортов Launcher. */
+export type CampaignLauncherConfig = ReturnType<
+  typeof import('./config.ts').readCampaignLauncherConfig
+>

@@ -1,0 +1,133 @@
+import { Controller, Inject } from '@nestjs/common'
+import { GrpcMethod, RpcException } from '@nestjs/microservices'
+import { status } from '@grpc/grpc-js'
+import {
+  DraftStatus,
+  ProfileField,
+  type CampaignLauncherServiceController,
+  type CreateDraftRequest,
+  type GetDraftRequest,
+  type DeleteDraftRequest,
+  type ListCampaignsRequest,
+  type SaveDraftRequest,
+  type DraftOwner,
+  type Draft,
+} from '@platform/contracts/campaign-launcher/v1/campaign_launcher'
+import { DraftOperations } from '../application'
+import { DraftError, type DraftView } from '../domain'
+
+/** Преобразует причины отказа без раскрытия содержимого черновика. */
+function failure(error: unknown): never {
+  const errors = {
+    invalid: [status.INVALID_ARGUMENT, 'Некорректные параметры черновика'],
+    forbidden: [status.PERMISSION_DENIED, 'Недостаточно полномочий'],
+    unauthenticated: [status.UNAUTHENTICATED, 'Требуется вход в кабинет'],
+    missing: [status.NOT_FOUND, 'Кампания не найдена'],
+    locked: [status.FAILED_PRECONDITION, 'Нельзя изменить данные из профиля'],
+    empty: [status.FAILED_PRECONDITION, 'Сначала измените данные кампании'],
+    state: [status.FAILED_PRECONDITION, 'Кампания недоступна для изменения'],
+    conflict: [status.ABORTED, 'Конфликт версии или ключа команды'],
+  } as const
+  const [code, message] =
+    error instanceof DraftError
+      ? errors[error.reason]
+      : [status.UNAVAILABLE, 'Сервис кампаний временно недоступен']
+  throw new RpcException({ code, message })
+}
+
+/** Игнорирует устаревший идентификатор посетителя как источник доступа. */
+function principal(owner?: DraftOwner) {
+  return owner?.visitorId === undefined ? owner?.authenticated : undefined
+}
+
+/** Отсутствующий шаг означает пустой снимок редактируемых полей. */
+function content(request: CreateDraftRequest | SaveDraftRequest) {
+  return {
+    business: request.business ?? { inn: '', phone: '', locations: [] },
+    proposal: request.proposal ?? { regionIds: [] },
+  }
+}
+
+/** Переводит прикладные имена полей и статусов в строковые перечисления proto. */
+function response(row: DraftView): Draft {
+  const fields = {
+    inn: ProfileField.PROFILE_FIELD_INN,
+    email: ProfileField.PROFILE_FIELD_EMAIL,
+    customerName: ProfileField.PROFILE_FIELD_CUSTOMER_NAME,
+    phone: ProfileField.PROFILE_FIELD_PHONE,
+  }
+  return {
+    id: row.id,
+    authorId: row.authorId,
+    revision: row.revision,
+    business: row.business,
+    proposal: row.proposal,
+    organizationId: row.organizationId,
+    rejectionReason: row.rejectionReason,
+    offerId: row.offerId,
+    status: DraftStatus[('DRAFT_STATUS_' + row.status.toUpperCase()) as keyof typeof DraftStatus],
+    lockedFields: row.lockedFields.map((field) => fields[field]),
+  }
+}
+
+/** Внутренний API авторизованного редактора и списка кабинета. */
+@Controller()
+export class DraftController implements Pick<
+  CampaignLauncherServiceController,
+  'createDraft' | 'saveDraft' | 'getDraft' | 'listCampaigns' | 'deleteDraft'
+> {
+  /** Принимает сценарии Launcher. */
+  constructor(@Inject(DraftOperations) private readonly operations: DraftOperations) {}
+
+  /** Профиль из RPC не используется для предзаполнения и допуска. */
+  @GrpcMethod('CampaignLauncherService', 'CreateDraft')
+  async createDraft(request: CreateDraftRequest) {
+    const row = await this.operations
+      .create(principal(request.owner), request.idempotencyKey, content(request))
+      .catch(failure)
+    return { draft: response(row) }
+  }
+
+  /** Читает карточку по обязательному UUID. */
+  @GrpcMethod('CampaignLauncherService', 'GetDraft')
+  async getDraft({ target }: GetDraftRequest) {
+    const row = await this.operations
+      .get({ actor: principal(target?.owner), id: target?.draftId })
+      .catch(failure)
+    return { draft: response(row) }
+  }
+
+  /** Возвращает одну страницу доступных кампаний. */
+  @GrpcMethod('CampaignLauncherService', 'ListCampaigns')
+  async listCampaigns({ actor, limit, cursor }: ListCampaignsRequest) {
+    const page = await this.operations.list(actor, limit, cursor).catch(failure)
+    return { ...page, items: page.items.map(response) }
+  }
+
+  /** Сохраняет полный снимок с проверкой ревизии. */
+  @GrpcMethod('CampaignLauncherService', 'SaveDraft')
+  async saveDraft(request: SaveDraftRequest) {
+    const { target, revision, idempotencyKey } = request
+    const row = await this.operations
+      .save(
+        { actor: principal(target?.owner), id: target?.draftId, revision, key: idempotencyKey },
+        content(request),
+      )
+      .catch(failure)
+    return { draft: response(row) }
+  }
+
+  /** Принимает удаление с ключом команды. */
+  @GrpcMethod('CampaignLauncherService', 'DeleteDraft')
+  async deleteDraft({ target, revision, idempotencyKey }: DeleteDraftRequest) {
+    await this.operations
+      .remove({
+        actor: principal(target?.owner),
+        id: target?.draftId,
+        revision,
+        key: idempotencyKey,
+      })
+      .catch(failure)
+    return {}
+  }
+}

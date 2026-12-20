@@ -34,7 +34,7 @@ const email = 'person@example.test'
 // Канонические коды статуса gRPC: чужой ресурс и отсутствие полномочий.
 const grpcNotFound = 5
 const grpcPermissionDenied = 7
-describe('Partners выполняет контракт Gateway', () => {
+describe('Partners выполняет контракты Gateway и Launcher', () => {
   it('возвращает профиль и исполняет команды приглашения', async () => {
     const databaseUrl = process.env['TEST_PARTNERS_DATABASE_URL']
     if (!databaseUrl || !new URL(databaseUrl).pathname.endsWith('_test'))
@@ -97,10 +97,20 @@ describe('Partners выполняет контракт Gateway', () => {
         transports: [{ protocol: 'grpc', port: grpc.port }],
         pactUrls: [
           fileURLToPath(
+            new URL(
+              '../../../pacts/grpc/campaign-launcher-service-partners-service.json',
+              import.meta.url,
+            ),
+          ),
+          fileURLToPath(
             new URL('../../../pacts/grpc/api-gateway-partners-service.json', import.meta.url),
           ),
         ],
         stateHandlers: {
+          'менеджер зарегистрировал организацию': async () => {
+            await reset()
+            await organization(userId)
+          },
           'пользователю назначена роль сотрудника партнёра': async () => {
             await reset()
             await db.userProfile.update({

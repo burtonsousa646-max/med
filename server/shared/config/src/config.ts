@@ -685,3 +685,35 @@ export function readPartnersConfig(env: Env) {
     notificationsTls,
   })
 }
+
+/** Проверяет БД, адрес Partners и порты Launcher до запуска транспортов. */
+export function readCampaignLauncherConfig(env: Env) {
+  const r = new Reader(env)
+  const base = common(r)
+  const databaseUrl = r.url('CAMPAIGN_LAUNCHER_DATABASE_URL', ['postgresql:', 'postgres:'])
+  const databaseTimeoutMs = r.int('CAMPAIGN_LAUNCHER_DATABASE_TIMEOUT_MS', 3000)
+  const http = { host: r.ip('HTTP_HOST', '0.0.0.0'), port: r.int('HTTP_PORT', 3006, 65535) }
+  const grpc = {
+    host: r.ip('CAMPAIGN_LAUNCHER_GRPC_HOST', '127.0.0.1'),
+    port: r.int('CAMPAIGN_LAUNCHER_GRPC_PORT', 50056, 65535),
+  }
+  const partnersTarget = r.text('CAMPAIGN_LAUNCHER_PARTNERS_GRPC_TARGET', '127.0.0.1:50054')
+  const partnersTimeoutMs = r.int('CAMPAIGN_LAUNCHER_PARTNERS_TIMEOUT_MS', 3000)
+  if (
+    !/^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+):[0-9]+$/i.test(partnersTarget) ||
+    !Number(partnersTarget.split(':').pop()) ||
+    Number(partnersTarget.split(':').pop()) > 65535
+  )
+    r.issues.push('CAMPAIGN_LAUNCHER_PARTNERS_GRPC_TARGET')
+  if (http.port === grpc.port) r.issues.push('CAMPAIGN_LAUNCHER_GRPC_PORT')
+  r.check()
+  return Object.freeze({
+    ...base,
+    databaseUrl,
+    databaseTimeoutMs,
+    http,
+    grpc,
+    partnersTarget,
+    partnersTimeoutMs,
+  })
+}

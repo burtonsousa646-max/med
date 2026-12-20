@@ -15,3 +15,11 @@ export function createDatabase(databaseUrl: string, timeoutMs: number): PrismaCl
     }),
   })
 }
+
+export type LauncherDatabase = ReturnType<typeof createDatabase>
+export const LAUNCHER_DATABASE = Symbol('LauncherDatabase')
+
+/** Проверяет подключение без чтения кампаний. */
+export async function probeDatabase(db: LauncherDatabase) {
+  await db.$queryRaw`SELECT 1`
+}

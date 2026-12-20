@@ -5,3 +5,5 @@ export type { Organization, Profile, ProfileRepository } from './profile.reposit
 export { ResolveCampaignOrganization } from './resolve-campaign-organization.use-case.ts'
 export { Invitations } from './invitations.ts'
 export type { InvitationRepository } from './invitation.repository.ts'
+export type { SalesPointRepository, OfferOrganizationView } from './sales-point.repository.ts'
+export { SalesPoints } from './sales-points.ts'

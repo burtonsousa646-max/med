@@ -162,7 +162,7 @@ design: design.md
 - **Готово, когда:** Новый путь требует роль, UUID передаётся как ключ, старый потребитель работает до T15.
 - **Заметки:** POST v2 опубликован с правами organization.access и organization.invite. Для доставки клиент должен перейти на v2 в T6. POST v1 до T15 сохраняет квитанцию по контракту, ссылки без роли не доставляются и не принимаются. PATCH и DELETE остаются на v1.
 
-### [ ] T12. Справочник точек и RPC для 008/T6
+### [x] T12. Справочник точек и RPC для 008/T6
 
 - **Исполнитель:** BE
 - **Пакет:** `@platform/partners-service`
@@ -171,7 +171,9 @@ design: design.md
 - **Флаг:** —
 - **Что сделать:** Хранить SalesPoint с индексом organizationId. Реализовать GetOfferOrganization и CheckSalesPointOrganization по существующему proto. Проверить доверенного потребителя и принадлежность всех точек.
 - **Готово, когда:** Чужой ID отклоняет весь запрос, неактивная выбранная точка доступна без isActive для выдачи. Адрес актуален, новые точки не добавлены, контакты отсутствуют.
-- **Заметки:** —
+- **Заметки:** Название берётся из `customerName` или возвращается пустой строкой. Сайт хранится в необязательном поле `website`. Подключение Offers и контрактные тесты с ним входят в 008/T6.
+  - Отдельный порт выключен по умолчанию. Для включения задайте `PARTNERS_SALES_POINTS_GRPC_PORT`, пути к файлам `PARTNERS_SALES_POINTS_TLS_CA_FILE`, `PARTNERS_SALES_POINTS_TLS_CERT_FILE`, `PARTNERS_SALES_POINTS_TLS_KEY_FILE` и `PARTNERS_SALES_POINTS_CLIENT_CERTIFICATES`.
+  - В JSON-объекте `PARTNERS_SALES_POINTS_CLIENT_CERTIFICATES` ключом служит SHA-256 клиентского сертификата в DER (64 шестнадцатеричных символа без разделителей). Значение `offers-service` разрешает обе операции, `campaign-launcher-service` — только `CheckSalesPointOrganization`.
 
 ### [!] T13. Изменение точек в Gateway
 

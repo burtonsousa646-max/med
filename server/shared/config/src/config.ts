@@ -574,6 +574,43 @@ export function readAuthConfig(env: Env) {
   })
 }
 
+/** Порт справочника выключен до явной настройки mTLS и списка доверенных клиентов. */
+function salesPointTransport(r: Reader, grpcPort: number, httpPort: number) {
+  const prefix = 'PARTNERS_SALES_POINTS_'
+  if (!Object.keys(r.env).some((key) => key.startsWith(prefix) && r.env[key] !== undefined))
+    return undefined
+
+  const port = r.int('PARTNERS_SALES_POINTS_GRPC_PORT', 0, 65535)
+  if (port === grpcPort || port === httpPort) r.issues.push('PARTNERS_SALES_POINTS_GRPC_PORT')
+  const clients = new Map<string, 'offers-service' | 'campaign-launcher-service'>()
+  const field = 'PARTNERS_SALES_POINTS_CLIENT_CERTIFICATES'
+  try {
+    const data: unknown = JSON.parse(r.text(field))
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error()
+    for (const [hash, value] of Object.entries(data)) {
+      const identity: unknown = value
+      const fingerprint = hash.toLowerCase()
+      if (
+        !/^[a-f0-9]{64}$/.test(fingerprint) ||
+        clients.has(fingerprint) ||
+        (identity !== 'offers-service' && identity !== 'campaign-launcher-service')
+      )
+        throw new Error()
+      clients.set(fingerprint, identity)
+    }
+    if (!clients.size) throw new Error()
+  } catch {
+    r.issues.push(field)
+  }
+  return {
+    port,
+    clients,
+    ca: r.text('PARTNERS_SALES_POINTS_TLS_CA_FILE'),
+    cert: r.text('PARTNERS_SALES_POINTS_TLS_CERT_FILE'),
+    key: r.text('PARTNERS_SALES_POINTS_TLS_KEY_FILE'),
+  }
+}
+
 /** Проверяет параметры подключений сервиса партнёров до начала приёма запросов. */
 export function readPartnersConfig(env: Env) {
   const r = new Reader(env)
@@ -630,9 +667,11 @@ export function readPartnersConfig(env: Env) {
       base.env === 'test' ? 'test-key' : undefined,
     ),
   }
+  const salesPoints = salesPointTransport(r, grpc.port, http.port)
   r.check()
   return Object.freeze({
     ...base,
+    salesPoints,
     databaseUrl,
     databaseTimeoutMs,
     http,

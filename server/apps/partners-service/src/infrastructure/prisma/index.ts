@@ -6,3 +6,4 @@ export {
 } from './database.ts'
 export { PrismaProfileRepository } from './profile.repository.ts'
 export { PrismaInvitations } from './invitations.ts'
+export { PrismaSalesPointRepository } from './sales-point.repository.ts'

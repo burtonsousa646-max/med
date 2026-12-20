@@ -47,8 +47,6 @@ paths:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/getStaffCampaignContract
   /v1/staff/campaigns/{draftId}/contracts/{contractVersionId}/copies/{copyId}:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/getStaffSignedCopy
-  /v1/staff/employees/{employeeId}/branch:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/employeeBranch
 components:
   securitySchemes:
     Access:

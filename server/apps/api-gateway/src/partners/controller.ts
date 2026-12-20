@@ -3,6 +3,8 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
+  Put,
   Inject,
   Optional,
   Param,
@@ -60,6 +62,37 @@ export class PartnersController {
       role: access.roleCode,
       permissions: access.permissions,
     })
+  }
+
+  /** Назначает филиал от имени менеджера из проверенного контекста запроса. */
+  @Put('/v1/staff/employees/:employeeId/branch')
+  async assignEmployeeBranch(
+    @Param('employeeId') employeeId: string,
+    @Headers('idempotency-key') idempotencyKey: string,
+    @Body() body: components['schemas']['EmployeeBranchInput'],
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { userId } = this.contexts.staff(req)
+    const { branchId, revision } = await this.partners
+      .assignEmployeeBranch(
+        {
+          actorUserId: userId,
+          employeeId,
+          branchId: body.branchId,
+          expectedRevision: body.expectedRevision,
+          idempotencyKey,
+        },
+        this.contexts.get(req),
+      )
+      .catch(partnersFailure)
+    if (
+      branchId !== body.branchId.toLowerCase() ||
+      revision !== body.expectedRevision + 1 ||
+      revision > 0xffffffff
+    )
+      throw new GatewayError(503)
+    res.status(200).json({ branchId, revision })
   }
 
   @Get('/v1/partners/profile')

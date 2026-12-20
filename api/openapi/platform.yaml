@@ -17,6 +17,8 @@ tags:
   - name: campaign-launcher
     description: Черновики рекламных кампаний.
 paths:
+  /v1/staff/employees/{employeeId}/branch:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/employeeBranch
   /v1/campaign/drafts:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/drafts
   /v1/campaign/drafts/{draftId}:
@@ -141,6 +143,21 @@ components:
           type: boolean
         app.section.organization:
           description: Доступность раздела «Организация».
+          type: boolean
+        app.section.staff-tasks:
+          description: Очередь сотрудника.
+          type: boolean
+        app.section.staff-campaigns:
+          description: Кампании филиалов.
+          type: boolean
+        app.section.staff-team:
+          description: Управление сотрудниками.
+          type: boolean
+        app.section.staff-showcase:
+          description: Реестр витрины.
+          type: boolean
+        app.section.staff-stats:
+          description: Воронка сотрудника.
           type: boolean
     BackofficeFeatureFlags:
       type: object

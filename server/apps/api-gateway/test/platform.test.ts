@@ -79,6 +79,11 @@ describe('Общий API платформы', () => {
                 'app.section.my-campaigns': false,
                 'app.section.organization': false,
                 'app.section.stats': false,
+                'app.section.staff-tasks': false,
+                'app.section.staff-campaigns': false,
+                'app.section.staff-team': false,
+                'app.section.staff-showcase': false,
+                'app.section.staff-stats': false,
               }
             : {},
         )

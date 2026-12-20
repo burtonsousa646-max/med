@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { normalizeError } from '../errors.ts'
 import { RequestScope } from '../grpc'
 import type { SectionOperationAccess } from '../openapi'
-import { sectionFlags, STATS_SECTION } from './feature-flags.ts'
+import { sectionFlags, STAFF_CAMPAIGNS_SECTION, STATS_SECTION } from './feature-flags.ts'
 import { SectionAccessPolicy } from './section-access-policy.ts'
 
 const identity = { userId: 'synthetic-user', verifiedEmail: 'user@example.test' }
@@ -77,5 +77,41 @@ describe('010/T3: допуск к операциям раздела', () => {
         body: { code: 'service_unavailable' },
       },
     )
+  })
+})
+
+describe('010/T15 — область кампаний сотрудника', () => {
+  const campaigns: SectionOperationAccess = {
+    section: 'staff-campaigns',
+    sectionPermission: 'staff-campaigns.access',
+    flag: STAFF_CAMPAIGNS_SECTION,
+  }
+  const permissions = [campaigns.sectionPermission]
+  it('R4.9 — назначение, перевод и отзыв действуют в одной сессии со следующего запроса', async () => {
+    const f = fixture(permissions, true)
+    const employee = { roleCode: 'platform-branch-employee', permissions }
+    const read = () => f.access.authorize(campaigns, identity, new RequestScope(5000))
+    f.getUserAccess.mockResolvedValue(employee)
+    await expect(read()).rejects.toMatchObject({ status: 403 })
+    for (const branchId of [
+      '018f4ca0-f068-7762-8a00-000000000004',
+      '018f4ca0-f068-7762-8a00-000000000005',
+    ]) {
+      f.getUserAccess.mockResolvedValueOnce({ ...employee, branchId })
+      await expect(read()).resolves.toEqual({ kind: 'branch', userId: identity.userId, branchId })
+    }
+    await expect(read()).rejects.toMatchObject({ status: 403 })
+    expect(f.getUserAccess).toHaveBeenCalledTimes(4)
+  })
+  it('R4.10 — только менеджер платформы получает все филиалы', async () => {
+    const f = fixture(permissions, true)
+    await expect(f.access.authorize(campaigns, identity, f.scope)).rejects.toMatchObject({
+      status: 403,
+    })
+    f.getUserAccess.mockResolvedValueOnce({ roleCode: 'platform-manager-employee', permissions })
+    await expect(f.access.authorize(campaigns, identity, f.scope)).resolves.toEqual({
+      kind: 'all',
+      userId: identity.userId,
+    })
   })
 })

@@ -7,7 +7,10 @@ import { RequestScope } from '@server/apps/api-gateway/src/grpc'
 
 const directory = fileURLToPath(new URL('../../../pacts/grpc', import.meta.url))
 const proto = fileURLToPath(new URL('../../../proto/partners/v1/partners.proto', import.meta.url))
+const employeeId = '018f4ca0-f068-7762-8a00-000000001004'
 const email = 'person@example.test'
+const branchId = '018f4ca0-f068-7762-8a00-000000001011'
+const idempotencyKey = '018f4ca0-f068-7762-8a00-000000001012'
 const userId = '018f4ca0-f068-7762-8a00-000000001002'
 const invitationId = '018f4ca0-f068-7762-8a00-000000001003'
 
@@ -19,6 +22,33 @@ describe('Контракт Gateway → Partners', () => {
       dir: directory,
     })
     const interactions = [
+      {
+        name: 'назначить филиал сотруднику',
+        state: 'менеджер и сотрудник без назначения существуют',
+        method: 'AssignEmployeeBranch',
+        request: {
+          actor_user_id: userId,
+          employee_id: employeeId,
+          branch_id: branchId,
+          expected_revision: 0,
+          idempotency_key: idempotencyKey,
+        },
+        response: { branch_id: branchId, revision: 1 },
+        call: (client: PartnersGrpcClient) =>
+          client.assignEmployeeBranch(
+            { actorUserId: userId, employeeId, branchId, expectedRevision: 0, idempotencyKey },
+            new RequestScope(3000),
+          ),
+      },
+      {
+        name: 'прочитать филиал сотрудника',
+        state: 'сотруднику назначен филиал',
+        method: 'GetUserAccess',
+        request: { user_id: employeeId },
+        response: { role_code: 'platform-branch-employee', branch_id: branchId },
+        call: (client: PartnersGrpcClient) =>
+          client.getUserAccess({ userId: employeeId }, new RequestScope(3000)),
+      },
       {
         name: 'прочитать действующую роль пользователя',
         state: 'пользователю назначена роль сотрудника партнёра',

@@ -1279,7 +1279,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   assert.equal(await wishesInput.inputValue(),'По выходным')
   for(const option of ['В городе','Женщины','35 и старше','Выше среднего','В день зарплаты']) assert.ok(await audienceOption(option).isChecked())
   await nextStep.click()
-  // Сервер сохранит заявку, но партнёр увидит ошибку и повторит отправку.
+  // Сервер сохранил заявку, партнёр проверяет статус без повторного POST.
   const beforeSubmit = partnerGoals()
   const firstRequisites = beforeSubmit.indexOf('mvp_requisites_view')
   assert.ok(firstRequisites > beforeSubmit.indexOf('mvp_promo_view'))
@@ -1294,9 +1294,9 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
     await route.fulfill({status:503,json:{message:'Повторите отправку'}})
   },{times:1})
   await submit.click()
-  await page.getByRole('alert').filter({hasText:'Повторите отправку'}).waitFor()
+  await page.getByRole('alert').filter({hasText:'Не удалось подтвердить отправку'}).waitFor()
   assert.equal(events.filter(e=>e.target==='mvp_campaign_submitted').length,0)
-  await submit.click()
+  await page.getByRole('button',{name:'Проверить статус'}).click()
   await page.getByRole('heading',{name:offerCondition,exact:true}).waitFor()
   assert.match(new URL(page.url()).pathname,/^\/app\/campaigns\/[^/]+$/)
   const receiptUrl = page.url()
@@ -1312,8 +1312,8 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   assert.deepEqual(await page.locator('.market-card-preview').locator(copySelector).allTextContents(),marketCopy)
   assert.equal(events.filter(e=>e.target==='mvp_campaign_submitted').length,1)
   assert.deepEqual(partnerGoals().slice(beforeSubmit.length).filter(goal=>goal.startsWith('mvp_submit') || goal==='mvp_campaign_submitted'),
-    ['mvp_submit_attempt','mvp_submit_error','mvp_submit_attempt','mvp_campaign_submitted'])
-  assert.equal(events.find(e=>e.target==='mvp_campaign_submitted').params.stage,'moderation')
+    ['mvp_submit_attempt','mvp_submit_error','mvp_campaign_submitted'])
+  assert.equal(submissions,1)
   await checkGlass(page,'.mvp-done > section','.mvp-done > aside')
   await page.getByRole('link',{name:'Создать постер A4'}).click()
   assert.equal(await page.getByLabel('Подзаголовок',{exact:true}).inputValue(),'По промокоду TEST2026')
@@ -2151,7 +2151,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   assert.equal(goals.filter(g=>g==='mvp_company_confirmed').length,1)
   assert.equal(goals.filter(g=>g==='mvp_company_changed').length,1)
   assert.ok(!events.some(e=>e.target==='mvp_formats_view'))
-  const expected = ['mvp_landing_view','mvp_start_click','mvp_login_view','mvp_code_sent','mvp_email_verified','mvp_promo_view','mvp_requisites_view','mvp_company_confirmed','mvp_contract_ready','mvp_submit_attempt','mvp_submit_error','mvp_submit_attempt','mvp_campaign_submitted','mvp_receipt_view']
+  const expected = ['mvp_landing_view','mvp_start_click','mvp_login_view','mvp_code_sent','mvp_email_verified','mvp_promo_view','mvp_requisites_view','mvp_company_confirmed','mvp_contract_ready','mvp_submit_attempt','mvp_submit_error','mvp_campaign_submitted','mvp_receipt_view']
   let index = -1
   for(const goal of expected) { const next = goals.indexOf(goal,index+1); assert.ok(next>index,goal); index=next }
   assert.deepEqual(events.filter(e=>e.target==='mvp_campaign_submitted').map(e=>[e.params.stage,e.params.reused]),

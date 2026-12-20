@@ -223,8 +223,9 @@ function ContractField({field,inn,value,required,onChange,autoFocus=false}:{
     mode={'digits' in definition?'numeric':field==='contactPhone'?'tel':'text'}/>
 }
 
-function Requisites({id,initial,record,onSave,onSubmitCampaign,file,fileSource,fileFields,setFile,editing,setEditing,overrides,setDraft,onReading,fileBusy,beforeGenerate,changeInn,openDocument,manualInn,pendingPhoto,rightsHolder,setRightsHolder,allowAttachment=false}:{
+function Requisites({id,initial,record,onSave,onSubmitCampaign,onSubmitError,file,fileSource,fileFields,setFile,editing,setEditing,overrides,setDraft,onReading,fileBusy,beforeGenerate,changeInn,openDocument,manualInn,pendingPhoto,rightsHolder,setRightsHolder,allowAttachment=false}:{
   onSubmitCampaign:(record:ContractRecord)=>Promise<void>;
+  onSubmitError:(error:unknown)=>Promise<void>;
   pendingPhoto:PendingPhoto;
   rightsHolder?:ContractInput['rightsHolder'];setRightsHolder:(value:ContractInput['rightsHolder'])=>void;
   allowAttachment?:boolean;manualInn?:{value:string;change:(inn:string)=>void};id:string;initial:PartnerDetails;record:ContractRecord|null;onSave:(r:ContractRecord)=>void;file?:ContractAttachment;fileSource?:ContractInput['fileSource'];fileFields?:PartnerDetails;setFile:(file?:ContractAttachment,source?:ContractInput['fileSource'],fields?:PartnerDetails)=>void;overrides?:PartnerDetails;setDraft:(value:PartnerDetails|undefined)=>void;
@@ -272,19 +273,21 @@ function Requisites({id,initial,record,onSave,onSubmitCampaign,file,fileSource,f
       return
     }
     setBusy(true);onReading(true)
+    const button = e.nativeEvent.submitter
+    const value = button instanceof HTMLButtonElement ? button.value : ''
+    const action = value === 'send' || value === 'download' || value === 'email' ? value : 'preview'
     try {
-      const button = e.nativeEvent.submitter
-      const value = button instanceof HTMLButtonElement ? button.value : ''
-      const action = value === 'send' || value === 'download' || value === 'email' ? value : 'preview'
       const draftVersion=await beforeGenerate()
-      const prepared=await mvpRequest<ContractRecord>('/contracts/'+id,{draftVersion,inn,details:fields,attachment:file,version:record?.version??0,partnerIsRightsHolder},session.email)
+      const prepared=await mvpRequest<ContractRecord>('/contracts/'+id,{draftVersion,inn,details:fields,attachment:file,version:record?.version??0,partnerIsRightsHolder},
+        session.email,action==='send'?AbortSignal.timeout(30_000):undefined)
       analytics.event('mvp_contract_ready', { action })
       flushSync(()=> { onSave(prepared); })
       if(action==='send')await onSubmitCampaign(prepared)
       else await openDocument(prepared,action)
     } catch (err) {
       analytics.event('mvp_contract_error')
-      setError(errorMessage(err))
+      if(action==='send')await onSubmitError(err)
+      else setError(errorMessage(err))
     } finally { setBusy(false); onReading(false) }
   }
   return <form id="campaign-requisites" className="bl-stack mvp-contract-form" aria-busy={busy} noValidate onSubmit={event => void submit(event)}>
@@ -351,11 +354,12 @@ const contractMethods=[
   {value:'manual',label:'Вручную',Icon:Pencil},
 ] as const
 
-export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onReading,fileBusy,beforeGenerate,children}:{
+export function ContractStep({id,record,onSave,onSubmitCampaign,onSubmitError,input,update,onReading,fileBusy,beforeGenerate,children}:{
   id:string
   record:ContractRecord|null
   onSave:(record:ContractRecord)=>void
   onSubmitCampaign:(record:ContractRecord)=>Promise<void>
+  onSubmitError:(error:unknown)=>Promise<void>
   input:ContractInput
   update:(patch:Partial<ContractInput>)=>void
   onReading:(busy:boolean)=>void
@@ -461,7 +465,7 @@ export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onR
               update({confirmedInn:inn,editing:false})
             }}/>
         </>}
-        {method==='manual'&&<Requisites onSubmitCampaign={onSubmitCampaign} pendingPhoto={pendingPhoto} id={id} record={null} initial={manual.fields}
+        {method==='manual'&&<Requisites onSubmitCampaign={onSubmitCampaign} onSubmitError={onSubmitError} pendingPhoto={pendingPhoto} id={id} record={null} initial={manual.fields}
           manualInn={{value:manual.inn,change:inn=>{
             const fields={...manual.fields}
             if(!innError(inn) && inn.length===10 && entrepreneurRegimes.some(([code])=>code===fields.taxSystem))delete fields.taxSystem
@@ -492,7 +496,7 @@ export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onR
   return <>{record&&<p>Реквизиты из сохранённого договора · версия {record.version} от {day(record.createdAt)} · ИНН {record.inn}.
       {' '}<Link to="/app/campaigns/new">Создать кампанию для другой компании</Link></p>}
     {useRegistry&&defaults.isError&&<p role="status">Данные реестра недоступны. Вы можете заполнить поля вручную.</p>}
-    <Requisites onSubmitCampaign={onSubmitCampaign} pendingPhoto={pendingPhoto} allowAttachment={method==='file'||!!record?.attachmentName||!!file} openDocument={openDocument} onReading={onReading} fileBusy={fileBusy} beforeGenerate={beforeGenerate} key={`${record?.inn ?? input.confirmedInn ?? ''}/${record?.version ?? 0}`} id={id} editing={editing} setEditing={setEditing} file={file} fileSource={input.fileSource} fileFields={input.fileFields} setFile={setFile} overrides={input.fields} setDraft={fields=> { update({fields}); }} initial={initial} record={record}
+    <Requisites onSubmitCampaign={onSubmitCampaign} onSubmitError={onSubmitError} pendingPhoto={pendingPhoto} allowAttachment={method==='file'||!!record?.attachmentName||!!file} openDocument={openDocument} onReading={onReading} fileBusy={fileBusy} beforeGenerate={beforeGenerate} key={`${record?.inn ?? input.confirmedInn ?? ''}/${record?.version ?? 0}`} id={id} editing={editing} setEditing={setEditing} file={file} fileSource={input.fileSource} fileFields={input.fileFields} setFile={setFile} overrides={input.fields} setDraft={fields=> { update({fields}); }} initial={initial} record={record}
       changeInn={()=>{setPhoto(undefined);update({confirmedInn:undefined,inn:'',lookupInn:'',companyName:'',fields:undefined,fileFields:undefined,fileSource:undefined,attachment:undefined,editing:false,beforeEdit:undefined,method:'inn',rightsHolder:undefined})}}
       rightsHolder={input.rightsHolder} setRightsHolder={setRightsHolder}
       onSave={savePrepared}/>

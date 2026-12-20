@@ -124,6 +124,9 @@ void test('independent account drafts, optimistic updates, company scoping and a
   assert.equal((await write(2)).status,409)
   const details=await responseJson<Receipt>(await api.request('/campaigns/'+campaign,{headers:{cookie}}))
   assert.equal(details.promo.redeemAt,undefined)
+  const lookup=path+'?includeSubmission=true'
+  assert.deepEqual(await responseJson(await api.request(lookup,{headers:{cookie}})),{submissionId:campaign})
+  assert.equal(await responseJson(await api.request(lookup,{headers:{cookie:other}})),null)
   assert.equal((await api.request('/company',post(profile,other))).status,200)
   const companies=async(owner:string)=>responseJson<unknown>(await api.request('/companies',{headers:{cookie:owner}}))
   assert.deepEqual(await companies(other),[profile])

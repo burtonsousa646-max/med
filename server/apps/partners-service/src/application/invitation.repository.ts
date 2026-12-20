@@ -14,6 +14,8 @@ export interface InvitationRepository {
     id: string,
     roleCode?: InvitationRole,
   ): Promise<InvitationReceipt>
+  /** Читает действующее приглашение адресата без изменения членства и роли. */
+  check(actor: string, email: string, id: string): Promise<InvitationReceipt>
   accept(actor: string, email: string, id: string): Promise<void>
   revoke(actor: string, id: string): Promise<void>
 }

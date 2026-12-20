@@ -6,7 +6,7 @@ import { protoPath, PROTO_LOADER_OPTIONS } from '@platform/contracts'
 import type { PartnersServiceClient } from '@platform/contracts/partners/v1/partners'
 import { readPartnersConfig } from '@platform/config'
 import { firstValueFrom } from 'rxjs'
-import { afterAll, beforeAll, describe, it, expect, vi } from 'vitest'
+import { afterAll, beforeAll, describe, it, expect, onTestFinished, vi } from 'vitest'
 import {
   PrismaInvitations,
   PrismaProfileRepository,
@@ -367,14 +367,112 @@ describe('Профиль пользователя через gRPC', () => {
       firstValueFrom(
         partners.createInvitation({ actorUserId, recipientEmail, idempotencyKey: key }),
       )
+    const invite = (
+      idempotencyKey: string,
+      roleCode: string,
+      recipientEmail = email,
+      actorUserId = creator,
+    ) =>
+      firstValueFrom(
+        partners.createRoleInvitation({ actorUserId, recipientEmail, idempotencyKey, roleCode }),
+      )
     const accept = (invitationId: string, verifiedEmail = email, actorUserId = recipient) =>
       firstValueFrom(partners.acceptInvitation({ actorUserId, verifiedEmail, invitationId }))
     const revoke = (invitationId: string, actorUserId = creator) =>
       firstValueFrom(partners.revokeInvitation({ actorUserId, invitationId }))
-    return { creator, org, recipient, email, create, accept, revoke }
+    onTestFinished(async () => {
+      await db.invitation.deleteMany({ where: { organizationId: org.organizationId } })
+      await removeFixture([creator, recipient])
+    })
+    return { creator, org, recipient, email, create, invite, accept, revoke }
   }
 
   describe('Приглашения через gRPC', () => {
+    it.each(['partner-manager', 'partner-employee'])(
+      'R4.2, R4.3 — назначает %s только при вступлении, повтор не меняет роль',
+      async (roleCode) => {
+        const f = await invitationFixture()
+        const key = randomUUID()
+        const initial = roleCode === 'partner-manager' ? 'partner-employee' : 'partner-manager'
+        await db.userProfile.update({ where: { id: f.recipient }, data: { roleCode: initial } })
+        const [first, retry] = await Promise.all([
+          f.invite(key, roleCode),
+          f.invite(key, roleCode, f.email.toUpperCase()),
+        ])
+        expect(first).toEqual(retry)
+        expect(first.invitation?.invitationId).toBe(key)
+        expect(await db.invitationDelivery.count({ where: { invitationId: key } })).toBe(1)
+        await expect(f.invite(key, initial)).rejects.toMatchObject({ code: status.ABORTED })
+        await expect(f.create(key)).rejects.toMatchObject({ code: status.ABORTED })
+        await expect(f.accept(key, 'other@example.test')).rejects.toMatchObject({
+          code: status.NOT_FOUND,
+        })
+        expect(
+          await db.userProfile.findUniqueOrThrow({ where: { id: f.recipient } }),
+        ).toMatchObject({ organizationId: null, roleCode: initial })
+        await f.accept(key)
+        expect(await access(f.recipient, f.org.organizationId)).toBe(roleCode)
+        expect((await representative(f.recipient, f.org.organizationId)).profile?.canInvite).toBe(
+          false,
+        )
+        await expect(
+          f.invite(randomUUID(), roleCode, 'next@example.test', f.recipient),
+        ).rejects.toMatchObject({ code: status.PERMISSION_DENIED })
+        await db.userProfile.update({ where: { id: f.recipient }, data: { roleCode: initial } })
+        await f.accept(key)
+        expect(await access(f.recipient, f.org.organizationId)).toBe(initial)
+      },
+    )
+
+    it('R4.8 — недопустимая роль не заменяет ссылку и не ставит письмо в очередь', async () => {
+      const f = await invitationFixture()
+      const valid = randomUUID()
+      await f.invite(valid, 'partner-employee')
+      for (const role of ['', 'platform-branch-employee', 'platform-manager-employee']) {
+        const key = randomUUID()
+        await expect(f.invite(key, role)).rejects.toMatchObject({ code: status.INVALID_ARGUMENT })
+        expect(await db.invitation.findUnique({ where: { id: key } })).toBeNull()
+        expect(await db.invitationDelivery.findUnique({ where: { invitationId: key } })).toBeNull()
+      }
+      await f.accept(valid)
+      expect(await access(f.recipient, f.org.organizationId)).toBe('partner-employee')
+    })
+
+    it('R4.6, R4.9 — при двух одновременных заменах действует только последняя роль', async () => {
+      const f = await invitationFixture()
+      const first = randomUUID()
+      await f.invite(first, 'partner-employee')
+      const keys = [randomUUID(), randomUUID()]
+      await Promise.all([
+        f.invite(keys[0]!, 'partner-employee'),
+        f.invite(keys[1]!, 'partner-manager'),
+      ])
+      const records = await db.invitation.findMany({
+        where: { id: { in: [first, ...keys] } },
+        take: 3,
+      })
+      const active = records.filter((row) => row.state === 'pending')
+      expect(active).toHaveLength(1)
+      expect(keys).toContain(active[0]!.id)
+      const replaced = records.filter((row) => row.state === 'replaced')
+      expect(replaced).toHaveLength(2)
+      for (const row of replaced)
+        await expect(f.accept(row.id)).rejects.toMatchObject({ code: status.ABORTED })
+      await f.accept(active[0]!.id)
+      expect(await access(f.recipient, f.org.organizationId)).toBe(active[0]!.roleCode)
+    })
+
+    it('R4.3 — новое приглашение не меняет роль действующего участника', async () => {
+      const f = await invitationFixture()
+      const first = randomUUID()
+      await f.invite(first, 'partner-employee')
+      await f.accept(first)
+      const next = randomUUID()
+      await f.invite(next, 'partner-manager')
+      await expect(f.accept(next)).rejects.toMatchObject({ code: status.ABORTED })
+      expect(await access(f.recipient, f.org.organizationId)).toBe('partner-employee')
+    })
+
     it('отличает транспортный повтор от замены и скрывает приглашение от другого адреса', async () => {
       const f = await invitationFixture()
       const key = randomUUID()
@@ -392,8 +490,14 @@ describe('Профиль пользователя через gRPC', () => {
         code: status.PERMISSION_DENIED,
       })
       await expect(f.create(key, f.recipient)).rejects.toMatchObject({ code: status.ABORTED })
+      await expect(f.accept(key)).rejects.toMatchObject({ code: status.ABORTED })
+      expect(await db.userProfile.findUniqueOrThrow({ where: { id: f.recipient } })).toMatchObject({
+        organizationId: null,
+        roleCode: 'partner-manager',
+      })
       const replacement = randomUUID()
-      await f.create(replacement)
+      await f.invite(replacement, 'partner-employee')
+      await expect(f.create(randomUUID())).rejects.toMatchObject({ code: status.ABORTED })
       expect(await f.create(key)).toEqual(first)
       await expect(f.accept(key)).rejects.toMatchObject({ code: status.ABORTED })
       await expect(f.accept(replacement, 'other@example.test')).rejects.toMatchObject({
@@ -417,52 +521,62 @@ describe('Профиль пользователя через gRPC', () => {
       })
     })
 
-    it('сохраняет другое членство и допускает повтор отзыва создателем', async () => {
+    it('R4.4, R4.7 — сохраняет другое членство и допускает повтор отзыва создателем', async () => {
       const f = await invitationFixture()
       const other = await resolve(f.recipient, freeInn())
       const key = randomUUID()
-      await f.create(key)
+      await f.invite(key, 'partner-employee')
       await expect(f.accept(key)).rejects.toMatchObject({ code: status.ABORTED })
       expect(
         (await firstValueFrom(partners.getUserProfile({ userId: f.recipient }))).profile
           ?.organization,
       ).toEqual(other.organization)
+      expect(await access(f.recipient)).toBe('partner-manager')
       await f.revoke(key)
       await f.revoke(key)
       await expect(f.accept(key)).rejects.toMatchObject({ code: status.ABORTED })
     })
 
-    it('фиксирует ровно один исход гонки принятия и отзыва', async () => {
+    it('R4.7, R4.9 — фиксирует ровно один исход гонки принятия и отзыва', async () => {
       const f = await invitationFixture()
       const key = randomUUID()
-      await f.create(key)
+      await f.invite(key, 'partner-employee')
       const [accept, revoke] = await Promise.allSettled([f.accept(key), f.revoke(key)])
       const member = (await firstValueFrom(partners.getUserProfile({ userId: f.recipient })))
         .profile?.organization
       if (accept.status === 'fulfilled') {
         expect(revoke).toMatchObject({ status: 'rejected', reason: { code: status.ABORTED } })
         expect(member).toEqual(f.org)
+        expect(await access(f.recipient)).toBe('partner-employee')
       } else {
         expect(accept.reason).toMatchObject({ code: status.ABORTED })
         expect(revoke.status).toBe('fulfilled')
         expect(member ?? null).toBeNull()
+        expect(await access(f.recipient)).toBe('partner-manager')
       }
     })
 
-    it('принимает до истечения пяти суток и отклоняет ровно на границе', async () => {
+    it('R4.5 — принимает до истечения пяти суток и отклоняет ровно на границе', async () => {
       const f = await invitationFixture()
       const start = Date.UTC(2026, 10, 24)
       let now = start
       const repo = new PrismaInvitations(db, () => new Date(now))
       const key = randomUUID()
-      const first = await repo.create(f.creator, f.email, randomUUID())
+      const first = await repo.create(f.creator, f.email, randomUUID(), 'partner-employee')
       const otherEmail = 'second@example.test'
-      const second = await repo.create(f.creator, otherEmail, key)
+      const second = await repo.create(f.creator, otherEmail, key, 'partner-employee')
       expect(second.expiresAt.getTime()).toBe(start + 5 * 24 * 60 * 60_000)
       now = second.expiresAt.getTime() - 1
       await repo.accept(f.recipient, f.email, first.id)
       now += 1
-      await expect(repo.accept(f.recipient, otherEmail, key)).rejects.toThrow('invitation_conflict')
+      const expiredRecipient = await newUser()
+      onTestFinished(() => removeFixture([expiredRecipient]))
+      await expect(repo.accept(expiredRecipient, otherEmail, key)).rejects.toThrow(
+        'invitation_conflict',
+      )
+      expect(
+        await db.userProfile.findUniqueOrThrow({ where: { id: expiredRecipient } }),
+      ).toMatchObject({ organizationId: null, roleCode: 'partner-manager' })
       await expect(repo.revoke(f.creator, key)).rejects.toThrow('invitation_conflict')
     })
   })

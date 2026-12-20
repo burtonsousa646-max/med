@@ -3,6 +3,7 @@ import { GrpcMethod } from '@nestjs/microservices'
 import type {
   PartnersServiceController,
   CreateInvitationRequest,
+  CreateRoleInvitationRequest,
   RevokeInvitationRequest,
   AcceptInvitationRequest,
 } from '@platform/contracts/partners/v1/partners'
@@ -13,7 +14,7 @@ import { rpcFailure } from './rpc-failure.ts'
 @Controller()
 export class InvitationController implements Pick<
   PartnersServiceController,
-  'createInvitation' | 'acceptInvitation' | 'revokeInvitation'
+  'createInvitation' | 'createRoleInvitation' | 'acceptInvitation' | 'revokeInvitation'
 > {
   /** Подключает сценарии приглашений. */
   constructor(@Inject(Invitations) private readonly invitations: Invitations) {}
@@ -24,6 +25,25 @@ export class InvitationController implements Pick<
     const { id, expiresAt } = await this.invitations
       .create(request.actorUserId, request.recipientEmail, request.idempotencyKey)
       .catch(rpcFailure)
+    return this.receipt(id, expiresAt)
+  }
+
+  /** Записывает выбранную роль и возвращает ту же квитанцию при точном повторе. */
+  @GrpcMethod('PartnersService', 'CreateRoleInvitation')
+  async createRoleInvitation(request: CreateRoleInvitationRequest) {
+    const { id, expiresAt } = await this.invitations
+      .createWithRole(
+        request.actorUserId,
+        request.recipientEmail,
+        request.idempotencyKey,
+        request.roleCode,
+      )
+      .catch(rpcFailure)
+    return this.receipt(id, expiresAt)
+  }
+
+  /** Преобразует дату истечения в Timestamp обеих версий RPC. */
+  private receipt(id: string, expiresAt: Date) {
     const ms = expiresAt.getTime()
     return {
       invitation: {

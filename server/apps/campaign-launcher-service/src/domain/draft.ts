@@ -9,6 +9,7 @@ export class DraftError extends Error {
       | 'unauthenticated'
       | 'forbidden'
       | 'missing'
+      | 'invitation_required'
       | 'conflict'
       | 'locked'
       | 'empty'

@@ -9,7 +9,7 @@ import { firstValueFrom } from 'rxjs'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLauncherApp } from '../src'
 import { PARTNERS } from '../src/application'
-import type { Actor } from '../src/domain'
+import { DraftError, type Actor } from '../src/domain'
 import { GrpcPartners } from '../src/infrastructure/grpc'
 import { LAUNCHER_DATABASE, type LauncherDatabase } from '../src/infrastructure/prisma'
 
@@ -313,5 +313,124 @@ describe('004/T2 — команды кабинета по gRPC с PostgreSQL', (
       expect(await db.businessSnapshot.count({ where: { campaignId: id } })).toBe(0)
       expect(await db.proposal.count({ where: { campaignId: id } })).toBe(0)
     }
+  })
+
+  describe('006/T5 — привязка личного черновика', () => {
+    const inn = '123456789012'
+    const bind = (id: string, key: string, value = inn, userId = author, revision = 1) =>
+      firstValueFrom(
+        client.bindOrganization({
+          target: target(id, userId),
+          revision,
+          inn: value,
+          idempotencyKey: key,
+        }),
+      )
+    const resolve = vi.fn<GrpcPartners['resolveOrganization']>()
+    const partners = () => service!.app.get<GrpcPartners>(PARTNERS)
+    function join() {
+      const actor = profiles.get(author)!
+      actor.organizationId = org
+      actor.profile.inn = inn
+      return org
+    }
+    beforeEach(() => {
+      const actor = profiles.get(author)!
+      delete actor.organizationId
+      actor.profile = {}
+      resolve.mockReset().mockImplementation(() => Promise.resolve(join()))
+      vi.spyOn(partners(), 'resolveOrganization').mockImplementation(resolve)
+    })
+    afterEach(() => {
+      vi.spyOn(partners(), 'resolveOrganization').mockRestore()
+    })
+
+    it('сохраняет автора, защищает ИНН и проверяет членство даже при повторе', async () => {
+      const id = (await create()).draft!.id
+      const key = randomUUID()
+      await expect(get(id, colleague)).rejects.toMatchObject({ code: status.NOT_FOUND })
+      const bound = await bind(id, key)
+      expect(bound.draft).toMatchObject({
+        id,
+        authorId: author,
+        organizationId: org,
+        revision: 2,
+        business: { inn },
+      })
+      expect(await bind(id, key)).toEqual(bound)
+      expect(resolve).toHaveBeenCalledTimes(1)
+      await expect(bind(id, key, '1234567890')).rejects.toMatchObject({ code: status.ABORTED })
+      expect((await list(colleague)).items.map((row) => row.id)).toContain(id)
+      expect((await save(id, colleague, 2, 'Новое')).draft).toMatchObject({
+        authorId: author,
+        business: { inn },
+      })
+      delete profiles.get(author)!.organizationId
+      await expect(bind(id, key)).rejects.toMatchObject({ code: status.NOT_FOUND })
+      await expect(get(id)).rejects.toMatchObject({ code: status.NOT_FOUND })
+    })
+
+    it('отсекает чужой ID до Partners, неверный ИНН и устаревшую версию до регистрации', async () => {
+      const id = (await create()).draft!.id
+      const current = vi.spyOn(partners(), 'current').mockClear()
+      await expect(bind(id, randomUUID(), inn, colleague)).rejects.toMatchObject({
+        code: status.NOT_FOUND,
+      })
+      expect(current).not.toHaveBeenCalled()
+      await expect(bind(id, randomUUID(), '123')).rejects.toMatchObject({
+        code: status.INVALID_ARGUMENT,
+      })
+      await expect(bind(id, randomUUID(), inn, author, 2)).rejects.toMatchObject({
+        code: status.ABORTED,
+      })
+      profiles.get(author)!.permissions = []
+      await expect(bind(id, randomUUID())).rejects.toMatchObject({ code: status.PERMISSION_DENIED })
+      expect(resolve).not.toHaveBeenCalled()
+    })
+
+    it('после потери ответа Partners использует действующее членство, не открывает запись раньше привязки', async () => {
+      const id = (await create()).draft!.id
+      const key = randomUUID()
+      resolve.mockImplementationOnce(() => {
+        join()
+        return Promise.reject(new Error('Ответ потерян'))
+      })
+      await expect(bind(id, key)).rejects.toMatchObject({ code: status.UNAVAILABLE })
+      await expect(get(id, colleague)).rejects.toMatchObject({ code: status.NOT_FOUND })
+      await expect(bind(id, randomUUID(), '1234567890')).rejects.toMatchObject({
+        code: status.ABORTED,
+      })
+      const [a, b] = await Promise.all([bind(id, key), bind(id, key)])
+      expect(a).toEqual(b)
+      expect(a.draft?.revision).toBe(2)
+      expect(resolve).toHaveBeenCalledTimes(1)
+      expect(await db.commandReceipt.count({ where: { campaignId: id, operation: 'bind' } })).toBe(
+        1,
+      )
+    })
+
+    it('занятый ИНН оставляет черновик личным и требует приглашения', async () => {
+      const id = (await create()).draft!.id
+      resolve.mockRejectedValueOnce(new DraftError('invitation_required'))
+      await expect(bind(id, randomUUID())).rejects.toMatchObject({
+        code: status.ALREADY_EXISTS,
+        details: 'invitation_required',
+      })
+      expect((await get(id)).draft?.organizationId).toBeUndefined()
+      await expect(get(id, colleague)).rejects.toMatchObject({ code: status.NOT_FOUND })
+    })
+
+    it('не затирает запись другой вкладки между двумя транзакциями', async () => {
+      const id = (await create()).draft!.id
+      resolve.mockImplementationOnce(async () => {
+        await save(id, author, 1, 'Другая вкладка')
+        return join()
+      })
+      await expect(bind(id, randomUUID())).rejects.toMatchObject({ code: status.ABORTED })
+      const draft = (await get(id)).draft!
+      expect(draft.organizationId).toBeUndefined()
+      expect(draft.proposal?.title).toBe('Другая вкладка')
+      expect((await bind(id, randomUUID(), inn, author, 2)).draft?.organizationId).toBe(org)
+    })
   })
 })

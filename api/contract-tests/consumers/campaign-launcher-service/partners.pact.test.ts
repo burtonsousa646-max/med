@@ -17,6 +17,11 @@ describe('004/T2 — Launcher → Partners', () => {
     })
     for (const interaction of [
       {
+        method: 'ResolveCampaignOrganization',
+        request: { user_id: userId, inn: '1234567890' },
+        response: { organization: { organization_id: organizationId, inn: '1234567890' } },
+      },
+      {
         method: 'GetUserProfile',
         request: { user_id: userId },
         response: {
@@ -64,7 +69,9 @@ describe('004/T2 — Launcher → Partners', () => {
         .executeTest(async (transport) => {
           const client = new GrpcPartners('127.0.0.1:' + String(transport.port), 3000)
           try {
-            if (interaction.method === 'GetUserProfile') {
+            if (interaction.method === 'ResolveCampaignOrganization') {
+              expect(await client.resolveOrganization(userId, '1234567890')).toBe(organizationId)
+            } else if (interaction.method === 'GetUserProfile') {
               expect((await client.profile(userId)).organization?.organizationId).toBe(
                 organizationId,
               )

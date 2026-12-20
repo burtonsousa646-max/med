@@ -5,6 +5,7 @@ import {
   DraftStatus,
   ProfileField,
   type CampaignLauncherServiceController,
+  type BindOrganizationRequest,
   type CreateDraftRequest,
   type GetDraftRequest,
   type DeleteDraftRequest,
@@ -26,6 +27,7 @@ function failure(error: unknown): never {
     locked: [status.FAILED_PRECONDITION, 'Нельзя изменить данные из профиля'],
     empty: [status.FAILED_PRECONDITION, 'Сначала измените данные кампании'],
     state: [status.FAILED_PRECONDITION, 'Кампания недоступна для изменения'],
+    invitation_required: [status.ALREADY_EXISTS, 'invitation_required'],
     conflict: [status.ABORTED, 'Конфликт версии или ключа команды'],
   } as const
   const [code, message] =
@@ -74,7 +76,7 @@ function response(row: DraftView): Draft {
 @Controller()
 export class DraftController implements Pick<
   CampaignLauncherServiceController,
-  'createDraft' | 'saveDraft' | 'getDraft' | 'listCampaigns' | 'deleteDraft'
+  'bindOrganization' | 'createDraft' | 'saveDraft' | 'getDraft' | 'listCampaigns' | 'deleteDraft'
 > {
   /** Принимает сценарии Launcher. */
   constructor(@Inject(DraftOperations) private readonly operations: DraftOperations) {}
@@ -84,6 +86,23 @@ export class DraftController implements Pick<
   async createDraft(request: CreateDraftRequest) {
     const row = await this.operations
       .create(principal(request.owner), request.idempotencyKey, content(request))
+      .catch(failure)
+    return { draft: response(row) }
+  }
+
+  /** Привязывает личный черновик к организации подтверждённого автора. */
+  @GrpcMethod('CampaignLauncherService', 'BindOrganization')
+  async bindOrganization({ target, revision, idempotencyKey, inn }: BindOrganizationRequest) {
+    const row = await this.operations
+      .bind(
+        {
+          actor: principal(target?.owner),
+          id: target?.draftId,
+          revision,
+          key: idempotencyKey,
+        },
+        inn,
+      )
       .catch(failure)
     return { draft: response(row) }
   }

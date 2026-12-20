@@ -4,7 +4,7 @@ import type { Principal } from './drafts.types.ts'
 
 /** Отсекает гостя до обращения к Partners, не доверяет организации из запроса. */
 export async function authorize(
-  partners: Partners,
+  partners: Pick<Partners, 'current'>,
   principal: Principal | undefined,
   action: 'create' | 'read' | 'edit' | 'delete',
 ) {

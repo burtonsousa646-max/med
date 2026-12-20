@@ -30,6 +30,11 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
     if(path==='/api/mvp/notifications')return route.fulfill({json:{items:[],unread:0,more:false}})
     if(path==='/api/v4/staff/board')return route.fulfill({json:records.map((r,i)=>({...r,
       milestone:['published','received','published','verified','signed'][i%5],
+      intake:{
+        hasSignedCopy:[1,2,3].includes(i), reachedReview:[0,2,3,4,5].includes(i),
+        firstUploadAt:i===1 ? r.submittedAt+30*60_000 : i===2 ? r.submittedAt+90*60_000 : null,
+        confirmedAt:i===2 ? r.submittedAt+120*60_000 : null,
+      },
     }))})
     if(path==='/api/v4/staff/team')return route.fulfill({json:{members:[{email:'owner@example.test',role:'admin',addedAt:null}]}})
     if(path==='/api/v4/staff/dashboard')return route.fulfill({json:summary})
@@ -428,7 +433,7 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await page.keyboard.press('Escape')
   const overview=page.getByRole('slider',{name:'День поступления кампаний'})
   await overview.waitFor()
-  const staffPanels=['.cb-lane','.cb-views','.cb-stage-select','.cb-toolbar .crm-searchfield','.ca-funnel','.ca-status','.ps-period','.ps-trend','.crm-card']
+  const staffPanels=['.cb-lane','.cb-views','.cb-stage-select','.cb-toolbar .crm-searchfield','.ca-funnel','.ca-status','.ca-intake','.ps-period','.ps-trend','.crm-card']
   const checkStaffPanels=async()=>{
     const expected=await panelStyle(navigation)
     for(const selector of staffPanels)assert.deepEqual(await panelStyle(page.locator(selector).first()),expected,selector)
@@ -437,6 +442,12 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   assert.equal((await panelStyle(page.locator('.cb-card').first())).blur,'none')
   const publication=page.getByRole('region',{name:'Воронка публикации'})
   const values=publication.locator('.ca-value strong')
+  const intake=page.getByRole('region',{name:'До модерации'})
+  const intakeValues=intake.locator('dd strong')
+  assert.deepEqual(await intakeValues.allTextContents(),['7','3','5','1 ч','30 мин'])
+  assert.equal(await intake.getByText('Кампаний · 2').count(),1)
+  assert.equal(await intake.getByText('Кампаний · 1',{exact:true}).count(),1)
+  assert.ok(await intake.evaluate(el=>el.scrollWidth<=el.clientWidth))
   assert.match(await publication.locator('.ca-dates').innerText(),/до \d{2}:\d{2} МСК/)
   assert.deepEqual(await values.allTextContents(),['7','5','4','3'])
   assert.deepEqual(await publication.locator('.ca-value span').allTextContents(),['100%','71,4%','57,1%','42,9%'])
@@ -469,6 +480,7 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await tap(reportPeriod.getByRole('button',{name:'Сегодня'}))
   await page.getByRole('slider',{name:'Час поступления кампаний'}).waitFor()
   assert.deepEqual(await values.allTextContents(),['1','1','1','1'])
+  assert.deepEqual(await intakeValues.allTextContents(),['1','0','1','Нет данных','Нет данных'])
   await tap(page.getByRole('combobox',{name:'Этап на графике'}))
   await tap(options.getByRole('option',{name:'Проверены',exact:true}))
   await tap(reportPeriod.getByRole('button',{name:'30 дней'}))
@@ -520,6 +532,7 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await signOut(sidebarBottom).waitFor()
   await page.getByRole('button',{name:'Включить светлую тему'}).click()
   await checkStaffPanels()
+  assert.deepEqual(await intakeValues.allTextContents(),['13','3','5','1 ч','30 мин'])
   assert.deepEqual(await panelStyle(navigation),glass)
   const board=page.locator('.cb-lanes')
   const jump=page.getByRole('combobox',{name:'Перейти к этапу'})

@@ -217,9 +217,14 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
   })
   app.get('/companies', c => {
     const {email,profile}=c.var.session
-    const rows=db.prepare(`select profile from partner_companies where email=?
-      order by (inn=?) desc,updated_at desc,inn`).all(email,profile?.inn??'')
-    return c.json(rows.map(row=>JSON.parse(String(row.profile)) as Profile))
+    const rows=db.prepare(`select pc.profile, (
+        select json_extract(s.data,'$.mvp.brandName') from mvp_receipts r join v4_submissions s using(id)
+        where r.email=pc.email and json_extract(s.data,'$.business.inn')=pc.inn
+        order by s.submitted_at desc,s.id desc limit 1
+      ) as suggestedBrand from partner_companies pc where pc.email=?
+      order by (pc.inn=?) desc,pc.updated_at desc,pc.inn`).all(email,profile?.inn??'')
+    return c.json(rows.map(row=>({...JSON.parse(String(row.profile)) as Profile,
+      ...(typeof row.suggestedBrand==='string' && {suggestedBrand:row.suggestedBrand})})))
   })
   app.post('/company', limit(4096), async c => {
     const p = await requestObject(c.req)
@@ -340,6 +345,7 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
     try { [offerImage,logoImage] = await Promise.all([readPhoto(p.usePhoto===false?undefined:p.photo),readPhoto(p.logo)]) } catch { return c.json({ message: 'Проверьте формат фото и логотипа.' }, 422) }
     const target = submittedTargeting(p)
     const promo = { code: p.code, cond: p.cond.trim(), ...(p.terms?.trim() && {terms:p.terms.trim()}), off: p.off, site: p.site.trim(), till: p.till, fee: p.fee, check: p.check, via: p.via, design: p.design,
+      ...(p.online && !p.site.trim() && p.redeemAt?.trim() && {redeemAt:p.redeemAt.trim()}),
       ...(p.brandName?.trim() && {brandName:p.brandName.trim()}), ...(p.activity?.trim() && {activity:p.activity.trim()}), ...target }
     const draft = emptyCampaignDraft()
     const audience = [target.area, target.gender, target.age, target.income, target.moment].map((v, i) => Math.max(0, audienceGroups[i].choices.indexOf(v ?? '')))

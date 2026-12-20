@@ -276,7 +276,12 @@ export function mockPartnerRequest(path:string, body?:object):unknown {
     const saved: unknown = JSON.parse(localStorage.getItem(prefix+'companies')??'[]')
     return Array.isArray(saved) ? saved.filter(isProfile) : []
   }
-  if(path==='/companies')return profile?[profile,...companies().filter(item=>item.inn!==profile.inn)]:[]
+  if(path==='/companies'){
+    const receipts=allReceipts()
+    return profile?[profile,...companies().filter(item=>item.inn!==profile.inn)].map(item=>({
+      ...item,suggestedBrand:receipts.find(r=>r.profile.inn===item.inn)?.promo.brandName,
+    })):[]
+  }
   if(path==='/notifications/read'){
     localStorage.setItem(prefix+'seen-event',String(Math.max(Number(localStorage.getItem(prefix+'seen-event')),Number(input.through))))
     return {ok:true}
@@ -436,6 +441,13 @@ export async function mockStaffRequest(path:string,body?:object) {
         kind:'campaign',inn:receipt.profile.inn,email:demoEmail,id:receipt.id,version:receipt.review?.version??0,
         status:receipt.status,progress:campaignProgress(receipt),title:demoOffer(receipt).title,name:receipt.profile.company,
         code:receipt.promo.code,submittedAt:receipt.submittedAt,milestone,
+        intake:{
+          hasSignedCopy:!receipt.reusableContract && !!receipt.contract?.signedCopyName,
+          reachedReview:!!published || !!receipt.reusableContract || receipt.status==='review'
+            || !!receipt.events?.some(event=>event.fromStage==='review' || event.toStage==='review'),
+          firstUploadAt:null,
+          confirmedAt:receipt.reusableContract ? null : receipt.contract?.signedAt ?? null,
+        },
         channel:receipt.promo.online ? 'online' : receipt.promo.addresses?.some(Boolean) ? 'places' : 'unspecified',
       }
     })

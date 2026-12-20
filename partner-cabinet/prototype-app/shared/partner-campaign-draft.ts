@@ -12,6 +12,7 @@ export const placementPromo = {
   endLabel: '1 марта 2027 года',
   lastDayLabel: '28 февраля 2027 года',
 } as const
+export const promotionEndsAt = Date.parse(placementPromo.endDate + 'T00:00:00+03:00')
 export const placementTerms = `Размещение — ${placementPromo.price} до ${placementPromo.endLabel}.`
 export type ContractInput = {
   method?:'inn'|'file'|'manual'
@@ -93,7 +94,7 @@ export function validPartnerDraft(data:unknown):data is PartnerDraft {
 
 export function validDraftPromo(p: unknown): p is Promo {
   return isRecord(p) && ['code','off','cond','site','till'].every(k=>typeof p[k]==='string')
-    && validPromoTerms(p.terms)
+    && validPromoTerms(p.terms) && validPromoTerms(p.redeemAt)
     && validPromoCompany(p)
     && validPromoImages(p)
     && (p.addresses === undefined || Array.isArray(p.addresses) && p.addresses.length<=10 && p.addresses.every((a:unknown)=>typeof a==='string' && a.length<=200))

@@ -183,10 +183,12 @@ export function MvpAudience({ value:t, onChange, showErrors=false, outdated=fals
       <div>
         <strong>{t.online?'По всей России':'Рядом с точками продаж'}</strong>
         <p>В любое время, без ограничений по полу, возрасту и доходу.</p>
+        {!t.online && <p>Точный радиус показа не задан.</p>}
       </div>
     </div> : <div className="mvp-audience-fields">
       <ChoiceChips label="Где" options={t.online ? geo.choices.slice(1) : geo.choices} value={areaOf(t)}
         labelFor={option=>places[geo.choices.indexOf(option)]} onChange={area=> { onChange({area}); }}/>
+      {areaOf(t)===geo.choices[0] && <p className="bl-caption">Точный радиус показа не задан.</p>}
       {areaOf(t)===geo.choices[1] && <label className={'bl-field mvp-audience-city'+(cityError?' is-error':'')}>
         <span className="bl-field__label" id="promo-city-label">Город показа</span>
         <input id="promo-city" className="bl-input" autoComplete="address-level2" placeholder="Например, Самара"
@@ -200,8 +202,9 @@ export function MvpAudience({ value:t, onChange, showErrors=false, outdated=fals
         onChange={value=> { onChange({[key]:value}); }}/>)}
       <label className={'bl-field mvp-audience-wishes'+(wishesError?' is-error':'')}>
         <span className="bl-field__label" id="promo-wishes-label">Пожелания к показу <span className="bl-caption">Необязательно</span></span>
+        <span className="bl-caption" id="promo-wishes-hint">Менеджер увидит пожелания. Они не меняют выбранные настройки показа.</span>
         <textarea id="promo-wishes" className="bl-input" rows={2} value={wishes} placeholder="Например, по утрам в выходные"
-          aria-labelledby="promo-wishes-label" aria-invalid={!!wishesError} aria-describedby={wishesError?'promo-wishes-error':'promo-wishes-count'}
+          aria-labelledby="promo-wishes-label" aria-invalid={!!wishesError} aria-describedby={wishesError?'promo-wishes-error':'promo-wishes-hint promo-wishes-count'}
           onChange={e=> { onChange({wishes:e.target.value}); }}/>
         <span className="bl-field__caption">
           {wishesError && <span role="alert" id="promo-wishes-error">{wishesError}</span>}

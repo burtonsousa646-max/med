@@ -38,7 +38,8 @@
 }
 .mvp-pdf-preview { width: min(58rem, 96vw); max-width: 96vw; padding: 16px; border: 0; border-radius: 20px; background: var(--crm-paper); color: var(--crm-ink); }
 .mvp-pdf-preview::backdrop { background: rgb(0 0 0 / 45%); }
-.mvp-pdf-preview > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.mvp-pdf-preview > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.mvp-pdf-preview__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .mvp-pdf-preview h3 { margin: 0; }
 .mvp-pdf-preview iframe { display: block; width: 100%; height: 72dvh; border: 0; }
 .mvp-card-stack { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: inherit; min-width: 0; }
@@ -304,16 +305,36 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.mvp-next-row p, .mvp-repeat-summary, .mvp-repeat-summary dd, .mvp-online-help { margin: 0; }
+.mvp-next-row p, .mvp-online-help { margin: 0; }
 .mvp-repeat-company { display: grid; justify-items: start; gap: 2px; }
 .mvp-repeat-company strong { font: var(--type-h4); }
 .mvp-repeat-company .mvp-requisite-link { margin-block: -6px; }
-.mvp-repeat-summary { display: grid; gap: 6px; border-block: 1px solid var(--crm-edge); padding-block: 12px; }
-.mvp-repeat-summary div { display: flex; justify-content: space-between; gap: 10px; }
-.mvp-repeat-summary dt, .mvp-repeat-company span { color: var(--crm-muted); }
-.mvp-repeat-summary dt { flex-shrink: 0; }
-.mvp-repeat-summary dd { text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
-.mvp-online-help .mvp-requisite-link { display: inline; padding: 0; min-height: 0; text-decoration: underline; }
+.mvp-summary { display: grid; width: 100%; scroll-margin-top: 86px; gap: var(--space-m); min-width: 0; container-type: inline-size; border-top: 1px solid var(--crm-edge); padding-top: var(--space-m); }
+.mvp-summary-body, .mvp-summary-body .mvp-live-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-m); align-content: start; }
+.mvp-summary-body .market-card-preview { justify-self: center; }
+.mvp-summary-body .catalog-offer { box-shadow: 0 0 0 1px var(--crm-edge); }
+@container (min-width: 46rem) {
+  .mvp-summary-body { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--space-xl); }
+}
+.mvp-summary dl, .mvp-summary dd, .mvp-summary h3 { margin: 0; }
+.mvp-summary dl { display: grid; gap: 10px; font-size: .9375rem; line-height: 1.4; overflow-wrap: anywhere; }
+.mvp-summary dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; }
+.mvp-summary dt, .mvp-summary dd span, .mvp-repeat-company span { color: var(--crm-muted); }
+.mvp-summary dd span { display: block; font-size: .875rem; }
+.mvp-summary dd { white-space: pre-line; font-variant-numeric: tabular-nums; }
+.mvp-summary summary { cursor: pointer; text-decoration: underline; }
+.mvp-summary-price { border-top: 1px solid var(--crm-edge); padding-top: 12px; align-items: baseline; }
+.mvp-summary-price strong { font: var(--type-h4); white-space: nowrap; }
+@container (max-width: 23rem) {
+  .mvp-summary dl > div { grid-template-columns: 35% minmax(0, 1fr); gap: 10px; }
+  .mvp-summary dt { font-size: .875rem; }
+  .mvp-summary dl { gap: 8px; }
+  .mvp-summary-price strong { display: block; }
+}
+@container (max-width: 17rem) {
+  .mvp-summary dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .mvp-summary-price strong { display: inline; }
+}
 .mvp-online-help { line-height: 1.5; font-size: .875rem; color: var(--crm-muted); }
 .mvp-mobile-hint { display: none; }
 .mvp-repeat .bl-btn, .mvp-continue .bl-btn--primary { width: 100%; }
@@ -331,6 +352,7 @@
   .mvp-document-actions .bl-btn { width: 100%; }
 }
 .mvp-submit {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -399,6 +421,7 @@
 @media(max-width:640px){
   .mvp-editor-side .mvp-next-row { border-radius: var(--radius-600); }
   .mvp-offer-editor .mvp-continue { gap: 8px; padding: 10px 12px max(10px,env(safe-area-inset-bottom)); }
+  .mvp-submit .bl-btn--primary { width: 100%; }
   .mvp-continue .bl-btn--primary { flex: 1; padding-inline: 8px; }
   .mvp-continue #promo-preview-open { padding-inline: 14px; }
   .mvp-continue p { display: none; }

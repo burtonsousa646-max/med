@@ -45,6 +45,34 @@ for (const format of ['xls', 'xlsx'] as const) {
   })
 }
 
+void test('читает ФИО и должность подписанта из отдельных строк карточки Excel', async () => {
+  const signer = 'Тестов Тест Тестович'
+  const fields = [
+    ['Наименование компании', expected.details.legalName],
+    ['ИНН', expected.inn],
+    ['КПП', expected.details.kpp],
+    ['ОГРН', '1027700132195'],
+    ['Юридический адрес', expected.details.legalAddress],
+    ['ФИО подписанта', signer],
+    ['Должность подписанта', 'Директор'],
+    ['Банк', 'АО Тестовый банк'],
+    ['БИК', '044525225'],
+    ['Расчётный счёт', expected.details.account],
+    ['Корреспондентский счёт', '30101810000000000001'],
+    ['Система налогообложения', 'УСН'],
+  ]
+  for (const role of ['Директор', 'Генеральный директор филиала', '']) {
+    fields[6][1] = role
+    const book = utils.book_new(utils.aoa_to_sheet(fields), 'Реквизиты')
+    const bytes = write(book, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer
+    const { text } = await readOfficeFile(new File([bytes], 'карточка.xlsx'))
+    const requisites = extractRequisites(text)
+    assert.equal(requisites.inn, expected.inn)
+    assert.equal(requisites.details.signer, signer)
+    assert.equal(requisites.details.signerRole, role || undefined)
+  }
+})
+
 void test('читает видимый ИНН и пропускает скрытые реквизиты в XLSX', async () => {
   const sheet = utils.aoa_to_sheet([
     ['ИНН', expected.inn, 'КПП', '999999999'],

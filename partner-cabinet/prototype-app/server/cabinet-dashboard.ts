@@ -72,9 +72,22 @@ const milestone = `case
     else 'received'
   end`
 
+// Кампания могла сразу поступить на модерацию по действующему договору или оферте.
+// История переходов сохраняет факт модерации после смены стадии.
+const reachedReview = `st.status='review'
+  or (json_extract(s.data,'$.offerAccepted')=1 and (k.id is null or k.signed_at<=s.submitted_at))
+  or exists (select 1 from campaign_contract_reuses r where r.submission_id=s.id)
+  or exists (select 1 from campaign_workflow w where w.id=s.id and w.stage in ('review','authorization'))
+  or exists (select 1 from campaign_stage_events e where e.submission_id=s.id and 'review' in (e.previous,e.stage))`
+
 function cabinetRows(owner?:string, includeMilestone=false) {
-  const campaignMilestone = includeMilestone ? `, ${milestone} as milestone` : ''
-  const otherMilestone = includeMilestone ? ', null as milestone' : ''
+  const campaignMilestone = includeMilestone ? `, ${milestone} as milestone,
+    copy.contract_id is not null or first_upload.uploaded_at is not null as hasSignedCopy,
+    first_upload.uploaded_at as firstUploadAt, k.signed_at as confirmedAt,
+    (${reachedReview}) as reachedReview` : ''
+  const firstUploadJoin = includeMilestone
+    ? 'left join campaign_contract_first_uploads first_upload on first_upload.contract_id=k.id and first_upload.version=k.version' : ''
+  const otherMilestone = includeMilestone ? ', null as milestone, null, null, null, null' : ''
   const campaigns = `select ${common}, st.version, st.status, ${channel} as channel, ${fields('offer.title')} as title,
     ${fields('business.inn')} as inn, ${fields('email')} as email, ${fields('business.city')} as city,
     ${fields('contactName')} as contactName, ${fields('business.phone')} as phone, 'campaign' as kind,
@@ -82,6 +95,7 @@ function cabinetRows(owner?:string, includeMilestone=false) {
     ${scope(owner)} ${statusJoins}
     left join campaign_contracts k on k.submission_id=s.id
     left join campaign_contract_signed_copies copy on copy.contract_id=k.id and copy.version=k.version
+    ${firstUploadJoin}
     where 1=1 ${ownerWhere(owner)}`
   const contracts=` union all select k.id,k.created_at,k.company,'',k.version,'contract','unspecified','Договор на размещение',
     k.inn,k.email,'','','','contract','contract'${otherMilestone} from campaign_contracts k where k.submission_id is null ${owner===undefined?'':'and k.email=:owner'}`
@@ -93,14 +107,22 @@ function cabinetRows(owner?:string, includeMilestone=false) {
 }
 
 export function campaignBoard(excluded:readonly string[]):BoardCard[] {
-  type Row = Omit<BoardCard, 'channel' | 'milestone'> & {
+  type Row = Omit<BoardCard, 'channel' | 'milestone' | 'intake'> & {
     channel: NonNullable<BoardCard['channel']>
     milestone: NonNullable<BoardCard['milestone']> | null
+    hasSignedCopy: number | null
+    reachedReview: number | null
+    firstUploadAt: number | null
+    confirmedAt: number | null
   }
-  const rows = db.prepare(`select id,kind,name,title,code,inn,email,status,version,submittedAt,progress,channel,milestone
+  const rows = db.prepare(`select id,kind,name,title,code,inn,email,status,version,submittedAt,progress,channel,milestone,
+    hasSignedCopy,reachedReview,firstUploadAt,confirmedAt
     from (${cabinetRows(undefined, true)}) order by submittedAt desc,id desc`)
     .all({excluded:JSON.stringify(excluded)}) as Row[]
-  return rows.map(({channel, milestone, ...card})=>milestone===null ? card : {...card, channel, milestone})
+  return rows.map(({channel,milestone,hasSignedCopy,reachedReview,firstUploadAt,confirmedAt,...card})=>milestone===null ? card : {
+    ...card,channel,milestone,
+    intake:{hasSignedCopy:!!hasSignedCopy,reachedReview:!!reachedReview,firstUploadAt,confirmedAt},
+  })
 }
 
 export function cabinetList(params: URLSearchParams, owner?: string, excluded:readonly string[]=[]): DashboardList {

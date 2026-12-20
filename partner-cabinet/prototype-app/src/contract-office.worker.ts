@@ -154,13 +154,25 @@ export async function readOfficeFile(file: File): Promise<OfficeReadResult> {
     const workbook = read(archive, { type: 'array', cellFormula: false, cellHTML: false, cellStyles: true })
     text = workbook.SheetNames.filter((_, index) => !workbook.Workbook?.Sheets?.[index]?.Hidden).map(name => {
       const sheet = workbook.Sheets[name]
-      return Object.entries(sheet)
+      const cells = Object.entries(sheet)
         .filter(([address]) => /^[A-Z]{1,3}[1-9][0-9]*$/u.test(address))
         .map(([address, cell]: [string, CellObject]) => ({ position: utils.decode_cell(address), text: cellText(cell) }))
         .filter(({ position, text }) => text.trim() && !sheet['!rows']?.[position.r]?.hidden && !sheet['!cols']?.[position.c]?.hidden)
         .sort((a, b) => a.position.r - b.position.r || a.position.c - b.position.c)
-        .map(cell => cell.text)
-        .join('\n')
+      const rows = new Map<number, typeof cells>()
+      for (const cell of cells) {
+        const row = rows.get(cell.position.r) ?? []
+        row.push(cell)
+        rows.set(cell.position.r, row)
+      }
+      return Array.from(rows.values(), row => {
+        const [label, value] = row
+        // В карточке «Должность подписанта | Директор» второе слово относится к полю этой же строки.
+        if (row.length === 2 && label.position.c === 0 && value.position.c === 1) {
+          return label.text.trimEnd() + ' ' + value.text.trimStart()
+        }
+        return row.map(cell => cell.text).join('\n')
+      }).join('\n')
     }).join('\n\n')
   } else {
     throw new Error(unreadable)

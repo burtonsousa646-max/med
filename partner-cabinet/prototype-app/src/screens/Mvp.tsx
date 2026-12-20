@@ -9,15 +9,14 @@ import type { ContractRecord } from '../../shared/campaign-contract'
 import { useSearchParams } from 'react-router'
 import { toast } from '../ui'
 import { Select } from '../Select'
-import { OfferSurfaces } from './OfferSurfaces'
-import { MarketCardPreview, summaryFor } from './BenefitCard'
-import { OfferTermsDialog } from './OfferTermsDialog'
+import { MarketCardPreview } from './BenefitCard'
 import { promoMarketCard, promoOffer } from '../../shared/campaign-market'
 import { maxCreativeDescription } from '../../shared/offer-image'
 import type { OfferAiInput, OfferAiResponse } from '../../shared/offer-ai'
 import { emptyOffer } from '../../shared/campaign-offer'
 import { MvpAudience, OfferLocations } from './MvpAudience'
-import { audiencePlace, audienceText, invalidAudienceFields, submittedTargeting, promoDay, promoErrors, validPromoImage, type MvpSession, type Profile, type Promo, type Receipt } from '../../shared/mvp-promo'
+import { PromoPreview, PromoSummary } from './PromoSummary'
+import { areaOf, geo, offerForCustomer, audienceText, invalidAudienceFields, submittedTargeting, promoDay, promoErrors, validPromoImage, type MvpSession, type Profile, type Promo, type Receipt } from '../../shared/mvp-promo'
 import { CompanyInnForm, savePartnerCompany, LogoutButton, useMvpSession, mvpRequest, errorMessage, draftKey } from './MvpSession'
 import { demoSiteProfile, partnerDemo } from './mvp-demo'
 import { campaignProgress } from '../../shared/cabinet-dashboard'
@@ -29,6 +28,7 @@ import { companyFromPage, searchPage, pageSearchQuery, type SiteCompany } from '
 import { siteOfferFields, siteOfferText } from '../../shared/offer-import'
 import { contractMailbox, markManual, maxOfferSourceLength, mergeSource, offerFromTerms, type ContractInput, type PartnerDraft, type SavedPartnerDraft } from '../../shared/partner-campaign-draft'
 import { readDraft, draftUrl, localDraft, recoverDraft, useDraftSave } from './PartnerDraft'
+import { clearBackup } from './partner-draft-backup'
 import { analytics } from '../analytics'
 import { MvpPhoto, preparePhoto } from './MvpPhoto'
 import { prepareAsset } from './CampaignSiteAssets'
@@ -191,26 +191,42 @@ function NewDraft() {
   return <Navigate replace to={draftUrl(id)}/>
 }
 
+type DraftLookup = SavedPartnerDraft | {submissionId:string} | null
+const readDraftStatus = (id:string,email:string) =>
+  mvpRequest<DraftLookup>('/drafts/'+encodeURIComponent(id)+'?includeSubmission=true',undefined,email,AbortSignal.timeout(10_000))
+
 export function MvpPromo() {
   const session=useMvpSession(), [params]=useSearchParams()
   const [legacy]=useState(()=>readDraft(session))
   const id=params.get('draft')
   const valid=!!id && /^[a-f0-9-]{36}$/i.test(id)
   const result=useQuery({queryKey:['partner-draft',session.email,session.profile?.inn??'',id],enabled:valid,
-    queryFn:()=>mvpRequest<SavedPartnerDraft|{submissionId:string}|null>('/drafts/'+encodeURIComponent(id ?? '')+'?includeSubmission=true',undefined,session.email),retry:false,staleTime:0,gcTime:0})
+    queryFn:()=>readDraftStatus(id??'',session.email),retry:false,staleTime:0,gcTime:0,
+    refetchOnWindowFocus:false,refetchOnReconnect:false})
   if(!valid)return <NewDraft/>
-  const offline=(result.isError||result.fetchStatus==='paused') && result.data===undefined && ![401,403,404,409].includes((result.error as {status?:number}|null)?.status??0)
+  const status=(result.error as {status?:number}|null)?.status
+  const offline=(result.isError||result.fetchStatus==='paused') && result.data===undefined && ![401,403,404,409].includes(status??0)
     ? localDraft(session,id) : undefined
-  if(result.isError && result.data===undefined && !offline)return <PartnerCabinet><p role="alert">{errorMessage(result.error)}</p><button className="bl-btn" onClick={()=>void result.refetch()}>Повторить</button></PartnerCabinet>
-  if(result.data && 'submissionId' in result.data)return <Navigate replace to={'/app/campaigns/'+result.data.submissionId}/>
-  return <DraftLoader key={id} id={id} remote={offline??result.data} legacy={legacy?.key===id?legacy:null}/>
+  const error=result.isError && !offline && result.data===undefined
+    ? (status && status<500 ? errorMessage(result.error) : 'Не удалось открыть черновик. Проверьте подключение и повторите.')
+    : undefined
+  return <DraftLoader key={id} id={id} remote={offline??result.data} legacy={legacy?.key===id?legacy:null} error={error} retry={()=>void result.refetch()}/>
 }
 
-function DraftLoader({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null|undefined;legacy:ReturnType<typeof readDraft>}) {
-  // Keep the editor mounted when first identification changes the session query key.
+function DraftLoader({id,remote,legacy,error,retry}:{id:string;remote:DraftLookup|undefined;legacy:ReturnType<typeof readDraft>;error?:string;retry?:()=>void}) {
+  const session=useMvpSession(),nav=useNavigate()
+  const submissionId=remote && 'submissionId' in remote ? remote.submissionId : undefined
+  useEffect(()=>{
+    if(!submissionId)return
+    clearBackup(session.email,id)
+    if(legacy){try{sessionStorage.removeItem(draftKey(session))}catch{ /* Кампания уже принята. */ }}
+    void nav('/app/campaigns/'+submissionId,{replace:true})
+  },[submissionId,session,id,legacy,nav])
+  // При смене организации оставляем открытый редактор на месте.
   const first=useRef<SavedPartnerDraft|null|undefined>(undefined)
-  if(first.current===undefined && remote!==undefined)first.current=remote
-  if(first.current===undefined)return <PartnerCabinet><p role="status">Открываем черновик…</p></PartnerCabinet>
+  if(submissionId)return <PartnerCabinet><p role="status">Открываем кампанию…</p></PartnerCabinet>
+  if(first.current===undefined && (remote===null || remote && 'data' in remote))first.current=remote
+  if(first.current===undefined)return <PartnerCabinet>{error?<><p role="alert">{error}</p><button type="button" className="bl-btn" onClick={retry}>Повторить</button></>:<p role="status">Открываем черновик…</p>}</PartnerCabinet>
   return <PromoEditor id={id} remote={first.current} legacy={legacy}/>
 }
 
@@ -244,7 +260,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
   const [switching,setSwitching]=useState(false)
   const [switchError,setSwitchError]=useState('')
   const [contractInput,setContractInput]=useState<ContractInput>(()=>draft.contractInput??{})
-  const canReuse=!!session.profile && contract.isSuccess && !record && step===1 && !Object.keys(contractInput).length
+  const canReuse=!!session.profile && contract.data!==undefined && !record && step===1 && !Object.keys(contractInput).length
   const reusable=useQuery({
     queryKey:['reusable-contract',session.email,session.profile?.inn],
     queryFn:()=>mvpRequest<ContractRecord|null>('/contracts/reusable',undefined,session.email),
@@ -262,9 +278,18 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     logo:invalidMedia.logo ? undefined : draft.promo.logo,
   }))
   const [uploading, setUploading] = useState(false)
-  const [sendError, setSendError] = useState('')
-  const [sending, setSending] = useState(false), pending = useRef(false)
-  const attempted=useRef(false)
+  const [sendFeedback,setSendFeedback]=useState<{message:string;error?:boolean}>()
+  const [submissionState,setSubmissionState]=useState<'ready'|'sending'|'unknown'|'checking'>('ready')
+  const checking = submissionState==='checking'
+  const sending = submissionState==='sending' || checking
+  const needsCheck = submissionState==='unknown' || checking
+  const pending = useRef(false)
+  // Подтверждение потерянного ответа учитываем только в редакторе, который отправил запрос.
+  const confirmAttempt=useRef<(() => void) | null>(null)
+  const sendMessage = useRef<HTMLParagraphElement>(null)
+  useEffect(()=>{
+    if(sendFeedback && !checking)sendMessage.current?.focus()
+  },[sendFeedback,checking])
   const data = useMemo(() => ({
     promo: p, step, adReviewed, audienceReviewed, sourceReady:true, contractInput, imported, creativeSource,
     sourceText, orderSite,
@@ -367,11 +392,13 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     description, category:creativeCategory.length>=3 ? creativeCategory.slice(0,100) : 'Товары и услуги',
     title:(creativeTitle.length>=5 ? creativeTitle : 'Предложение: '+creativeTitle).slice(0,90),
   } : null
-  const advertiser=record?.company || ''
-  const offer=p.online && orderSite!==undefined ? {...p,site:orderSite} : p
-  const marketCard=promoMarketCard(offer,advertiser || 'Название бренда',session.profile?.category)
-  const termsDialog=useRef<HTMLDialogElement>(null)
-  const cardPreview=<MarketCardPreview offer={marketCard} advertiser={advertiser} onPreview={()=>termsDialog.current?.showModal()}/>
+  const manual=contractInput.method==='manual' ? contractInput.manual : undefined
+  const inn=record?.inn ?? manual?.inn ?? contractInput.confirmedInn ?? contractInput.inn ?? session.profile?.inn
+  const company=companies.data?.find(item=>item.inn===inn)
+  const advertiser=(manual?.fields.legalName ?? contractInput.fields?.legalName ?? record?.company ?? existing?.company
+    ?? contractInput.companyName ?? company?.company ?? (inn===session.profile?.inn ? session.profile?.company : ''))?.trim() || ''
+  const suggestedBrand=imported?.manual?.includes('brandName') ? undefined : company?.suggestedBrand
+  const offer=offerForCustomer(p,orderSite,suggestedBrand)
   const err = promoErrors(p,orderSite)
   const invalidFields=(Object.keys(err) as (keyof typeof err)[]).filter(key=>err[key])
   const adValid=invalidFields.every(key=>key==='city' || key==='wishes')
@@ -389,7 +416,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
   async function selectOrganization(inn:string) {
     const item=companies.data?.find(company=>company.inn===inn)
     if(!item||item.inn===session.profile?.inn||switching)return
-    setSwitchError('');setSendError('');setSwitching(true)
+    setSwitchError('');if(!needsCheck)setSendFeedback(undefined);setSwitching(true)
     // Привязываем к организации только текущий черновик с проверкой его версии.
     flushSync(()=> { setContractInput({inn}); })
     try {
@@ -424,37 +451,95 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
     analytics.event('mvp_validation_error', { stage: 'offer', error_count: invalidFields.length })
     selectStep(1,'promo-'+invalidFields[0],true)
   }
-  async function launch(prepared:ContractRecord,reuse=false) {
+  function openSubmitted(campaignId:string,message:string) {
+    save.finish()
+    if(legacy){try{sessionStorage.removeItem(draftKey(session))}catch{ /* Кампания уже принята. */ }}
+    void queryClient.invalidateQueries({queryKey:['mvp-campaigns',session.email]})
+    toast(message)
+    void nav('/app/campaigns/'+campaignId,{replace:true})
+  }
+  async function findSubmission() {
+    const result=await readDraftStatus(id,session.email)
+    if(result && 'submissionId' in result && typeof result.submissionId==='string' && result.submissionId) {
+      confirmAttempt.current?.()
+      confirmAttempt.current=null
+      openSubmitted(result.submissionId,'Кампания уже принята')
+      return true
+    }
+    if(result===null || 'data' in result && Number.isSafeInteger(result.version))return false
+    throw new Error('Не удалось проверить статус кампании.')
+  }
+  function unknownSubmission() {
+    setSubmissionState('unknown')
+    setSendFeedback({message:'Не удалось подтвердить отправку. Проверьте, поступила ли кампания.',error:true})
+  }
+  async function checkSubmission() {
     if(pending.current)return
+    pending.current=true
+    setSubmissionState('checking')
+    try {
+      if(await findSubmission())return
+      confirmAttempt.current=null
+      void contract.refetch()
+      setSubmissionState('ready')
+      setSendFeedback({message:save.conflict
+        ? 'Кампания ещё не поступила. Откройте сохранённую версию и повторите отправку.'
+        : 'Кампания ещё не поступила. Отправьте её из черновика.'})
+    } catch {
+      setSubmissionState('unknown')
+      setSendFeedback({message:'Статус пока неизвестен. Проверьте подключение и повторите проверку.',error:true})
+    } finally { pending.current=false }
+  }
+  async function submissionFailed(error:unknown,source:'campaign'|'contract') {
+    analytics.event('mvp_submit_error')
+    const status=(error as {status?:number}|null)?.status
+    if(status && status<500)confirmAttempt.current=null
+    if(status===409) {
+      try { if(await findSubmission())return }
+      catch { unknownSubmission();return }
+      void contract.refetch()
+    }
+    if(status && status<500) {
+      setSubmissionState('ready')
+      const message=status===413 && source==='campaign'
+        ? 'Материалы кампании слишком большие. Загрузите фото меньшего размера.' : errorMessage(error)
+      setSendFeedback({message,error:true})
+    } else unknownSubmission()
+  }
+  async function launch(prepared:ContractRecord,reuse=false) {
+    if(pending.current || needsCheck)return
     if(invalidFields.length){showMissing();return}
-    pending.current = true; setSending(true); setSendError('')
-    const retrying = attempted.current || legacy?.attempted===true
-    attempted.current = true
+    pending.current=true
+    setSubmissionState('sending')
+    setSendFeedback(undefined)
     analytics.event('mvp_submit_attempt', { reused: reuse })
     try {
       const draftVersion=await save.flush()
       const promo = { ...offer, ...submittedTargeting(p) }
+      const parameters={
+        stage: prepared.signedAt ? 'moderation' : 'contract', reused: reuse,
+        online: !!p.online, has_image: !!promo.photo, address_count: promo.addresses?.length ?? 0,
+      } as const
+      confirmAttempt.current=()=>{ analytics.event('mvp_campaign_submitted',parameters) }
       const result = await mvpRequest<{id: string; created: boolean} | null>('/campaigns', {
         key:id, inn:prepared.inn, promo, draftVersion, awaitSignature:!prepared.signedAt,
         ...(reuse && {reusableContract:{id:prepared.id,version:prepared.version}}),
-      }, session.email)
+      },session.email,AbortSignal.timeout(30_000))
       if (!result?.id || typeof result.created !== 'boolean') throw new Error('Не удалось подтвердить отправку кампании')
-      if (result.created || retrying) analytics.event('mvp_campaign_submitted', {
-        stage: prepared.signedAt ? 'moderation' : 'contract', reused: reuse,
-        online: !!p.online, has_image: !!promo.photo, address_count: promo.addresses?.length ?? 0,
-      })
-      save.finish()
-      void queryClient.invalidateQueries({queryKey:['mvp-campaigns',session.email]})
-      toast('Кампания «'+promoOffer(p).title+'» отправлена')
-      void nav('/app/campaigns/'+result.id, {replace:true})
-    } catch (e) { setSendError(errorMessage(e)); analytics.event('mvp_submit_error') }
-    finally { pending.current = false; setSending(false) }
+      if(result.created)confirmAttempt.current()
+      confirmAttempt.current=null
+      openSubmitted(result.id,!result.created ? 'Кампания уже принята' : prepared.signedAt
+        ? 'Кампания принята. Началась модерация.'
+        : partnerDemo ? 'Кампания принята. Подпишите договор и отправьте его по почте.'
+        : 'Кампания принята. Подпишите договор и загрузите его в карточке кампании.')
+    } catch (e) { await submissionFailed(e,'campaign') }
+    finally { pending.current=false }
   }
   const previewButton=<button type="button" className="bl-btn bl-btn--s mvp-preview-toggle" id="promo-preview-open" aria-label="Предпросмотр предложения" onClick={togglePreview}>
     <Eye size={18} aria-hidden="true"/><span>Предпросмотр</span>
   </button>
   const nextHint=record?.signedAt?'Проверьте реквизиты. После отправки начнётся модерация.':'Дальше укажите реквизиты компании. Договор нужно подписать после отправки.'
-  if(record?.submissionId && !attempted.current)return <Navigate to={'/app/campaigns/'+record.submissionId} replace/>
+  if(record?.submissionId && !needsCheck && !sending)return <Navigate to={'/app/campaigns/'+record.submissionId} replace/>
   return (
     <PartnerCabinet confirmLeave={save.confirmLeave}>
       <div className="mvp-editor-head">
@@ -462,7 +547,7 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
           <CampaignStepper items={steps} step={step===3?2:1} onSelect={n=> { if(n===2)openRequisites(); else selectStep(1) }} disabled={sending||uploading||siteBusy||switching}/>}
         <div className="mvp-savebar">
           {save.status ? <>
-            <span role="status">{save.status}</span>
+            <span role="status">Черновик · <span>{save.status}</span></span>
             {save.conflict?
               <button className="bl-btn bl-btn--s" onClick={()=>{save.reload()}}>Открыть сохранённую версию</button>:
               !['Сохраняем…','Сохранено'].includes(save.status)&&<button className="bl-btn bl-btn--s" onClick={()=>void save.flush().catch(()=>{})}>Повторить сохранение</button>}
@@ -470,6 +555,11 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
           </> : <Link className="bl-btn bl-btn--ghost" to="/app/campaigns" replace><ArrowLeft size={16} aria-hidden="true"/>К кампаниям</Link>}
         </div>
       </div>
+      {sendFeedback&&<div className="bl-section mvp-sheet bl-stack">
+        <p ref={sendMessage} tabIndex={-1} role={sendFeedback.error?'alert':'status'} className={sendFeedback.error?'bl-error':undefined}>{sendFeedback.message}</p>
+        {needsCheck&&<div><button type="button" className="bl-btn bl-btn--primary" disabled={checking||uploading||switching}
+          onClick={()=>void checkSubmission()}>{checking?'Проверяем статус…':'Проверить статус'}</button></div>}
+      </div>}
       {step===1 && <form noValidate className={'mvp-promo mvp-offer-editor '+(preview?'is-preview':'')} onSubmit={e=>{
         e.preventDefault()
         if(uploading||siteBusy||sending||switching||reusable.isLoading)return
@@ -502,21 +592,22 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
               <div className="mvp-terms">
                 <div className="is-wide mvp-identity">
                   <MvpPhoto kind="logo" photo={p.logo} initialError={invalidMedia.logo && !p.logo ? "Логотип из черновика не открылся. Загрузите его заново." : undefined} busy={uploading||siteBusy||sending} onBusy={setUploading} onChange={logo=>{setImported(current=>markManual(current,'logo'));setP(current=>({...current,logo}))}}/>
-                  <Field label="Название бренда"><input className="bl-input" value={p.brandName??''} placeholder="Как на вывеске или сайте" maxLength={80} onChange={set('brandName')}/></Field>
+                  <Field label="Название бренда"><input className="bl-input" aria-describedby={!offer.brandName?.trim()?'promo-brand-hint':undefined} value={offer.brandName??''} placeholder="Как на вывеске или сайте" maxLength={80} onChange={set('brandName')}/></Field>
                 </div>
+                {!offer.brandName?.trim() && <p id="promo-brand-hint" className="is-wide mvp-online-help">{advertiser?'Без бренда покажем название компании «'+advertiser+'».':'Без бренда покажем название компании из реквизитов.'}</p>}
                 <Field label="Заголовок предложения" err={validationRequested?err.cond:undefined} wide><input className="bl-input" aria-invalid={validationRequested&&!!err.cond} id="promo-cond" value={p.cond} onChange={set('cond')} placeholder="Например, на первый заказ от 800 ₽" maxLength={60} /></Field>
                 <Field label="промокод" err={validationRequested?err.code:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.code} id="promo-code" placeholder="Например, START15" value={p.code} onChange={set('code')} maxLength={128} autoCapitalize="characters" spellCheck={false} /></Field>
                 <Field label="Скидка, % · от 1 до 90" err={validationRequested?err.off:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.off} inputMode="numeric" id="promo-off" value={p.off} onChange={set('off')} maxLength={32} /></Field>
                 <Field label="Действует до" err={validationRequested?err.till:undefined}><input className="bl-input" aria-invalid={validationRequested&&!!err.till} type="date" id="promo-till" value={p.till} min={promoDay(1)} onChange={set('till')} /></Field>
                 {!p.cond.trim() && !err.off && <div className="is-wide">
-                  <OfferSuggestion key={JSON.stringify([p.brandName,p.activity,p.off,p.till])} session={session} promo={p}
+                  <OfferSuggestion key={JSON.stringify([offer.brandName,p.activity,p.off,p.till])} session={session} promo={offer}
                     onApply={cond=>{
                       setImported(current=>markManual(current,'cond'))
                       setP(current=>current.cond.trim()?current:{...current,cond})
                       document.getElementById('promo-cond')?.focus()
                     }}/>
                 </div>}
-                <Field label="Условия акции" err={validationRequested?err.terms:undefined} wide><textarea id="promo-terms" aria-invalid={validationRequested&&!!err.terms} className="bl-input" rows={3} value={p.terms??''} maxLength={maxOfferSourceLength} onChange={set('terms')} placeholder={p.online?'Например, введите промокод в корзине приложения перед оплатой.':'Например, по будням с 12 до 16 часов. Скидки не суммируются.'}/></Field>
+                <Field label="Условия акции" wide><textarea id="promo-terms" className="bl-input" rows={3} value={p.terms??''} maxLength={maxOfferSourceLength} onChange={set('terms')} placeholder="Например, по будням с 12 до 16 часов. Скидки не суммируются."/></Field>
                 {sourceText && <details className="is-wide mvp-offer-details"><summary>Исходный текст</summary><p className="mvp-terms-copy">{sourceText}</p></details>}
                 {(['fee','check'] as const).map(key=>p[key]!==undefined&&(validationRequested||err[key])&&<Field key={key} label={key==='fee'?'Комиссия':'Средний чек'} err={validationRequested?err[key]:undefined}>
                   <input id={'promo-'+key} className="bl-input" inputMode="numeric" value={p[key]} aria-invalid={validationRequested && !!err[key]} onChange={set(key)}/>
@@ -539,10 +630,13 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
                 aria-describedby="promo-order-help" aria-invalid={validationRequested&&!!err.orderSite} onChange={event=>{setOrderSite(event.target.value)}}/>
             </Field>
             <p className="mvp-online-help" id="promo-order-help">
-              {offer.site.trim()?'На эту страницу клиент перейдёт с витрины. Ссылку можно изменить без повторного заполнения.':<>
-                Без ссылки <button type="button" className="mvp-requisite-link" onClick={()=>document.getElementById('promo-terms')?.focus()}>напишите в условиях</button>, где применить промокод.
-              </>}
+              {offer.site.trim()?'На эту страницу клиент перейдёт с витрины. Ссылку можно изменить без повторного заполнения.':'Без ссылки поясните, где клиент сможет ввести промокод.'}
             </p>
+            {!offer.site.trim() && <Field label="Где применить промокод" err={validationRequested?err.redeemAt:undefined}>
+              <textarea id="promo-redeemAt" className="bl-input" rows={2} maxLength={maxOfferSourceLength}
+                value={p.redeemAt??''} onChange={set('redeemAt')} aria-required="true" aria-invalid={validationRequested&&!!err.redeemAt}
+                placeholder="Например, в корзине приложения перед оплатой"/>
+            </Field>}
           </OfferLocations>
           <MvpAudience value={p} showErrors={validationRequested} outdated={!!outdatedAudience.length}
             onChange={patch=>{
@@ -562,15 +656,12 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
         </div>
 
         <div className="mvp-editor-side">
-          <div className="mvp-preview-column">
+          {!existing && <div className="mvp-preview-column">
             <aside className="bl-section mvp-sheet mvp-live-preview">
               <h2 className="bl-h4">На витрине «Лучшее рядом»</h2>
-              {cardPreview}
-              <details className="mvp-other-surfaces"><summary>Примеры других размещений</summary>
-                <OfferSurfaces compact inlinePlaces>{cardPreview}</OfferSurfaces>
-              </details>
+              <PromoPreview offer={offer} company={advertiser} category={company?.category} examples showAdvertiser/>
             </aside>
-          </div>
+          </div>}
           {!existing && <p className="mvp-mobile-hint">{nextHint}</p>}
           <div className={'bl-section mvp-next-row '+(existing?'mvp-repeat':'mvp-continue')}>
             {existing ? <>
@@ -579,41 +670,37 @@ function PromoEditor({id,remote,legacy}:{id:string;remote:SavedPartnerDraft|null
                 <span>ИНН {existing.inn}</span>
                 <button type="button" className="mvp-requisite-link" disabled={uploading||siteBusy||sending||switching} onClick={openRequisites}>Указать другие реквизиты</button>
               </div>
-              <dl className="mvp-repeat-summary">
-                <div><dt>Промокод</dt><dd>{p.code||'Не указан'}</dd></div>
-                <div><dt>Действует до</dt><dd>{p.till?p.till.split('-').reverse().join('.'):'Укажите дату'}</dd></div>
-                <div><dt>Где покажем</dt><dd>{err.city?'Укажите город':audiencePlace(p)}</dd></div>
-              </dl>
+              <PromoSummary offer={offer} company={existing.company} category={company?.category} repeat/>
               <p>После отправки кампания поступит на модерацию.</p>
-              {sendError&&<p role="alert" className="bl-error">{sendError}</p>}
             </> : <><p>{nextHint}</p>{!preview&&previewButton}</>}
             <button className="bl-btn bl-btn--primary"
               type={existing?'button':'submit'} onClick={existing?()=>void launch(existing,true):undefined}
-              disabled={uploading||siteBusy||sending||save.conflict||reusable.isLoading||switching}>
-              {sending?'Отправляем…':existing?'Отправить кампанию':'Перейти к оформлению'}
+              disabled={uploading||siteBusy||sending||save.conflict||reusable.isLoading||switching||Boolean(existing&&needsCheck)}>
+              {submissionState==='sending'?'Отправляем…':existing?'Отправить кампанию':'Перейти к оформлению'}
             </button>
           </div>
         </div>
-        <OfferTermsDialog dialog={termsDialog} brand={summaryFor(marketCard).brand} offer={marketCard.offer} terms={p.terms}/>
       </form>}
       {step===3&&<div className="mvp-card-stack mvp-setup-sheet">
         <section className="bl-section mvp-sheet bl-stack">
           <h1 className="bl-h3" id="promo-contract" tabIndex={-1}>Реквизиты компании</h1>
-          {contract.isPending?<p role="status">Открываем реквизиты…</p>:contract.isError?
-            <p role="alert">{errorMessage(contract.error)} <button className="bl-btn" onClick={()=>void contract.refetch()}>Повторить</button></p>:
+          {contract.isPending?<p role="status">Открываем реквизиты…</p>:contract.isError&&contract.data===undefined?
+            <p role="alert">Не удалось открыть реквизиты. <button className="bl-btn" onClick={()=>void contract.refetch()}>Повторить</button></p>:record?.submissionId?null:
             <ContractStep fileBusy={uploading||sending} onReading={setUploading} beforeGenerate={save.flush}
               input={contractInput} update={patch=> { setContractInput(v=>({...v,...patch})); }}
-              id={id} record={record} onSave={saveContract} onSubmitCampaign={launch}>
-              {sendError&&<p role="alert" className="bl-error">{sendError}</p>}
-              <div className="mvp-submit">
-                <div><p>Где покажем предложение · {audiencePlace(p)}</p><p>{record?.signedAt?'После отправки начнётся модерация.':'После отправки скачайте договор, подпишите его и загрузите в карточке кампании.'}</p></div>
-                <button className="bl-btn bl-btn--primary" type="submit" form="campaign-requisites" value="send"
-                  disabled={sending||uploading||save.conflict}
-                  onClick={e=>{
-                    if(invalidFields.length){e.preventDefault();showMissing();return}
-                    if(record && !e.currentTarget.form){e.preventDefault();void launch(record)}
-                  }}>{sending?'Отправляем…':'Отправить кампанию'}</button>
-              </div>
+              id={id} record={record} onSave={saveContract} onSubmitCampaign={launch} onSubmitError={error=>submissionFailed(error,'contract')}>
+              {legalName=><>
+                <PromoSummary offer={offer} company={legalName} category={company?.category} inn={inn}/>
+                <div className="mvp-submit">
+                  <div><p>{record?.signedAt?'После отправки начнётся модерация.':partnerDemo?'После отправки скачайте договор, подпишите и отправьте по почте.':'После отправки скачайте договор, подпишите его и загрузите в карточке кампании.'}</p></div>
+                  <button className="bl-btn bl-btn--primary" type="submit" form="campaign-requisites" value="send"
+                    disabled={sending||uploading||save.conflict||needsCheck}
+                    onClick={e=>{
+                      if(invalidFields.length){e.preventDefault();showMissing();return}
+                      if(record && !e.currentTarget.form){e.preventDefault();void launch(record)}
+                    }}>{submissionState==='sending'?'Отправляем…':'Отправить кампанию'}</button>
+                </div>
+              </>}
             </ContractStep>}
         </section>
       </div>}
@@ -647,12 +734,12 @@ export function MvpDone() {
   }
   const note = {
     authorization:'Проверяем данные компании и контакт для связи.',
-    signature:'Кампания отправлена. Для начала модерации нужен подписанный договор.',
-    signature_review:'Подписанный договор у менеджера. После подтверждения начнётся модерация.',
+    signature:partnerDemo?'Заявка получена. Подпишите договор и отправьте его по почте.':'Заявка получена. Загрузите подписанный договор. После подтверждения менеджером начнётся модерация.',
+    signature_review:'Договор у менеджера. После подтверждения подписи начнётся модерация. Пока от вас ничего не требуется.',
     preparing:'Оплата подтверждена. Готовим предложение к публикации.',
     awaiting_payment:'Предложение прошло проверку. Для публикации нужна оплата.',
     contract:'Менеджер проверяет документы по кампании.',
-    review:'Проверяем условия предложения и маркировку.',
+    review:'Кампания на модерации. Проверяем условия предложения и маркировку.',
     published:'Предложение опубликовано на витрине «Лучшее рядом».',
     archived:'Кампания в архиве. Вы можете создать новую на её основе.',
     stopped:'Показы остановлены. Предложение снято с витрины.',
@@ -697,7 +784,11 @@ export function MvpDone() {
         <aside className="bl-section mvp-sheet mvp-preview">
           <h2 className="bl-h4">На витрине «Лучшее рядом»</h2>
           <MarketCardPreview offer={{...promoMarketCard(p,advertiser,me.category),...receipt.data.marketCopy}} advertiser={advertiser}/>
-          <dl className="kv kv--narrow mvp-kv">{p.terms&&<><dt>условия акции</dt><dd className="mvp-terms-copy">{p.terms}</dd></>}{p.site&&<><dt>сайт</dt><dd>{p.site}</dd></>}{p.check && <><dt>средний чек</dt><dd>{rub(+p.check)}</dd></>}{p.fee && <><dt>комиссия</dt><dd>{p.fee} %</dd></>}{p.via && <><dt>передача заказов</dt><dd>{p.via}</dd></>}<dt>аудитория</dt><dd>{audienceText(p)}</dd>
+          <dl className="kv kv--narrow mvp-kv">
+            {p.redeemAt&&<><dt>где применить промокод</dt><dd className="mvp-terms-copy">{p.redeemAt}</dd></>}
+            {p.terms&&<><dt>условия акции</dt><dd className="mvp-terms-copy">{p.terms}</dd></>}{p.site&&<><dt>сайт</dt><dd>{p.site}</dd></>}{p.check && <><dt>средний чек</dt><dd>{rub(+p.check)}</dd></>}{p.fee && <><dt>комиссия</dt><dd>{p.fee} %</dd></>}{p.via && <><dt>передача заказов</dt><dd>{p.via}</dd></>}<dt>аудитория</dt><dd>{audienceText(p)}</dd>
+            {areaOf(p)===geo.choices[0] && <><dt>радиус показа</dt><dd>Не задан</dd></>}
+            {submittedTargeting(p).wishes && <><dt>пожелания к показу</dt><dd>{p.wishes}</dd></>}
             {p.online ? <><dt>точки продаж</dt><dd>только онлайн</dd></> : !!p.addresses?.length && <><dt>точки продаж</dt><dd><ul className="mvp-submitted-points">{p.addresses.map(a => <li key={a}>{a}</li>)}</ul></dd></>}
           </dl>
         </aside>

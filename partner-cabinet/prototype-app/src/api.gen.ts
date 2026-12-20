@@ -574,7 +574,7 @@ export interface paths {
         };
         get: operations["listMvpCampaigns"];
         put?: never;
-        /** @description Отправка на модерацию. Сервер проверяет подписанный договор, привязанный к ключу кампании, компании и партнёру. */
+        /** @description Приём кампании. При наличии подтверждённого договора начинается модерация. С awaitSignature без подтверждения кампания остаётся на этапе договора. */
         post: operations["submitMvpCampaign"];
         delete?: never;
         options?: never;
@@ -1622,9 +1622,11 @@ export interface components {
             addr: string;
             category?: string;
             website?: string;
+            /** @description Бренд из последней кампании этого партнёра с тем же ИНН */
+            readonly suggestedBrand?: string;
         };
         PartnerDraftData: {
-            /** @description Оффер → Аудитория → Договор */
+            /** @description 1 — предложение с аудиторией, 3 — оформление. Старый шаг 2 открывается как 1. */
             step: number;
             adReviewed: boolean;
             audienceReviewed: boolean;
@@ -1647,6 +1649,8 @@ export interface components {
             /** @description Редактируемые поля промокампании, допускающие частичное заполнение */
             promo: {
                 terms?: string;
+                /** @description Где применить код при заказе онлайн без ссылки */
+                redeemAt?: string;
                 locationPoints?: components["schemas"]["OfferLocationPoint"][];
             } & {
                 [key: string]: unknown;
@@ -1704,6 +1708,8 @@ export interface components {
             off: string;
             cond: string;
             terms?: string;
+            /** @description Где применить код при заказе онлайн без ссылки */
+            redeemAt?: string;
             site: string;
             /** Format: date */
             till: string;
@@ -1922,6 +1928,17 @@ export interface components {
              * @enum {string}
              */
             milestone?: "received" | "signed" | "verified" | "published";
+            /** @description Прохождение до модерации. Только для карточек кампаний. */
+            intake?: {
+                /** @description По кампании загружали подписанный экземпляр её договора. Повторно использованный договор не учитывается. */
+                hasSignedCopy: boolean;
+                /** @description Кампания хотя бы раз дошла до модерации. */
+                reachedReview: boolean;
+                /** @description Дата первой загрузки в миллисекундах Unix. Null при пропущенном этапе или неизвестной дате. */
+                firstUploadAt: number | null;
+                /** @description Дата подтверждения договора этой кампании в миллисекундах Unix. Null при пропущенном этапе или неизвестной дате. */
+                confirmedAt: number | null;
+            };
         };
         CabinetDashboardOverview: {
             /** @description Номер календарного дня по Москве от начала Unix-эпохи */
@@ -3692,7 +3709,10 @@ export interface operations {
                     };
                     /** @description Передать готовые материалы менеджеру на этапе договора до подтверждения подписи */
                     awaitSignature?: boolean;
-                    promo: components["schemas"]["MvpPromo"];
+                    /** @description При отправке нужен заголовок. Для онлайн-акции без ссылки укажите место применения кода. */
+                    promo: components["schemas"]["MvpPromo"] & {
+                        cond?: string;
+                    };
                 };
             };
         };

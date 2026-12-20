@@ -34,7 +34,7 @@ function PartnerRowAction({row}:{row:DashboardRow}) {
   if(row.status==='published' && row.publicId)return <Link to={partnerPreviewPath(row.publicId)} state={{fromCampaign:true}} onClick={()=> { analytics.event('mvp_public_offer_click',{source:'cabinet'}); }}>Открыть на витрине</Link>
   const path=campaignRowPath(row,false)
   if(row.progress==='awaiting_payment')return <Link to={path}>Как оплатить</Link>
-  if(row.progress==='signature')return <Link to={path+'?section=contract'}>Как подписать договор</Link>
+  if(row.progress==='signature')return <Link to={path+'?section=contract'}>{partnerDemo?'Как подписать договор':'Загрузить подписанный договор'}</Link>
   if(row.progress==='signature_review'||row.progress==='preparing')return <Link to={path}>Открыть кампанию</Link>
   if(row.status==='contract')return <Link to={row.kind==='contract'?path:path+'?section=contract'}>Открыть договор</Link>
   return <Link to={path}>{row.status==='review'?'Посмотреть условия':'Открыть кампанию'}</Link>

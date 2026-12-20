@@ -40,6 +40,45 @@ export function campaignsIn(board:BoardCard[],[first,last]:Selection,channel:Cha
   })
 }
 
+function median(values:number[]) {
+  if(!values.length)return {value:null,count:0}
+  const sorted=values.toSorted((a,b)=>a-b)
+  const middle=Math.floor(sorted.length/2)
+  const value=sorted.length%2 ? sorted[middle] : (sorted[middle-1]+sorted[middle])/2
+  return {value,count:sorted.length}
+}
+
+export function intakeStats(campaigns:BoardCard[]) {
+  const rows=new Map(campaigns.map(campaign=>[campaign.id,campaign]))
+  const partnerTimes:number[]=[]
+  const managerTimes:number[]=[]
+  let uploaded=0, reachedReview=0, complete=true
+  for(const {intake,submittedAt} of rows.values()){
+    if(!intake){complete=false;continue}
+    if(intake.hasSignedCopy)uploaded++
+    if(intake.reachedReview)reachedReview++
+    const {firstUploadAt,confirmedAt}=intake
+    if(firstUploadAt===null || !Number.isFinite(firstUploadAt) || !Number.isFinite(submittedAt) || firstUploadAt<submittedAt)continue
+    partnerTimes.push(firstUploadAt-submittedAt)
+    if(confirmedAt!==null && Number.isFinite(confirmedAt) && confirmedAt>=firstUploadAt)
+      managerTimes.push(confirmedAt-firstUploadAt)
+  }
+  return {
+    received:rows.size,uploaded:complete ? uploaded : null,reachedReview:complete ? reachedReview : null,
+    partner:median(partnerTimes),manager:median(managerTimes),
+  }
+}
+
+export function intakeDuration(ms:number|null) {
+  if(ms===null)return 'Нет данных'
+  if(ms>0 && ms<60_000)return 'Меньше минуты'
+  const minutes=Math.floor(ms/60_000)
+  const days=Math.floor(minutes/1440), hours=Math.floor(minutes%1440/60)
+  if(days)return String(days)+' д'+(hours ? ' '+String(hours)+' ч' : '')
+  if(hours)return String(hours)+' ч'+(minutes%60 ? ' '+String(minutes%60)+' мин' : '')
+  return String(minutes)+' мин'
+}
+
 // День относится к поступлению кампании. Публикация могла произойти позже.
 export function seriesFor(rows:BoardCard[],step:Step,[first,last]:Selection,slots:number) {
   const hour=dayMs/24

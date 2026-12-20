@@ -190,6 +190,7 @@ function SubmissionCard({ value, assetBase, draft }: { value: V4Submission; asse
           ...(value.mvp?.check ? [['Средний чек', value.mvp.check + ' ₽'] as [string,string]] : []),
           ...(value.mvp?.fee ? [['Комиссия', value.mvp.fee + ' %'] as [string,string]] : []),
           ...(value.mvp?.via ? [['Передача заказов', value.mvp.via] as [string,string]] : []),
+          ...(value.mvp?.redeemAt ? [['Где применить промокод', value.mvp.redeemAt] as [string,string]] : []),
           ...(value.mvp?.terms ? [['Условия акции', value.mvp.terms] as [string,string]] : []),
           ['Текст', offer.title], ['Скидка', offer.discount && offer.discount + '%'], ['Промокод', offer.promo],
           ['Действует до', offer.until && offer.until.split('-').reverse().join('.')], ['Акция 1 + 1', offer.gift ? 'Да' : 'Нет'],
@@ -231,6 +232,7 @@ function StaffInformation({value}:{value:V4Submission}) {
           <Fields rows={[
             ...(value.mvp ? [['Настройка аудитории', value.mvp.mode === 'manual' ? 'Вручную' : 'Автоматически'] as [string,string]] : []),
             ['География', audienceGroups[0].choices[value.audience[0]]],
+            ...(value.audience[0] === 0 && !value.online ? [['Радиус показа', 'Не задан'] as [string,string]] : []),
             ...(value.audience[0] === 1 ? [['Город показа', value.audienceCity ?? business.city] as [string, string]] : []),
             ...audienceGroups.slice(1).map((group, i): [string, string] => [group.title[0].toUpperCase() + group.title.slice(1), group.choices[value.audience[i + 1]]]),
             ['Пожелания', value.triggers],

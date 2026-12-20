@@ -72,6 +72,17 @@ db.exec(`
     contract_id text primary key references campaign_contracts(id) on delete cascade,
     version integer not null, name text not null, type text not null, document blob not null, uploaded_at integer not null
   );
+  create table if not exists campaign_contract_first_uploads (
+    contract_id text not null references campaign_contracts(id) on delete cascade,
+    version integer not null, uploaded_at integer not null,
+    primary key(contract_id,version)
+  );
+  -- uploaded_at в текущем файле меняется при замене. Исторические даты первой загрузки неизвестны.
+  create trigger if not exists campaign_contract_first_upload after insert on campaign_contract_signed_copies
+  begin
+    insert into campaign_contract_first_uploads values (new.contract_id,new.version,new.uploaded_at)
+    on conflict(contract_id,version) do nothing;
+  end;
   create table if not exists campaign_contract_reuse_permissions (
     contract_id text primary key references campaign_contracts(id) on delete cascade, contract_version integer not null
   );

@@ -110,6 +110,7 @@ export function MvpLogin() {
   const params = new URLSearchParams(location.search)
   const previewRole = localPreview || partnerDemo ? params.get('preview') : null
   const staffEntry = previewRole === 'staff' || /^\/app\/staff(?:[/?]|$)/.test(params.get('return') ?? '')
+  const campaignEntry = params.get('start') === 'campaign' && !staffEntry
   const staffDemo = partnerDemo && previewRole === 'staff'
   const previewEmail = previewRole === 'partner' || previewRole === 'staff' ? previewAccounts[previewRole] : ''
   const [saved] = useState(() => {
@@ -171,6 +172,10 @@ export function MvpLogin() {
     if(codeRejected || resent) { codeField.current?.focus(); codeField.current?.select() }
   },[codeRejected,resent])
   const requestLabel = partnerDemo ? 'Получить тестовый код' : openTestLogin ? 'Перейти к тестовому входу' : 'получить код'
+  const emailHint = partnerDemo
+    ? (staffDemo ? 'Демо-вход сотрудника. ' : 'Демо-вход партнёра. ') + 'Тестовый код появится на следующем шаге.'
+    : 'Пришлём одноразовый код на вашу рабочую почту.'
+  const campaignHint = 'После входа откроется редактор кампании. Отдельная регистрация не нужна.'
   return <div className="login cabinet-entry" data-step={step}><div className="login__form">
     <header className="login__head"><Brand to="/"/><Link className="bl-btn bl-btn--ghost" to="/"><ArrowLeft size={18}/>на главную</Link></header>
     <main key={step} className="login__body bl-stack ym-hide-content ym-disable-keys">
@@ -180,7 +185,7 @@ export function MvpLogin() {
         email: staffEntry ? 'вход в кабинет' : 'вход в кабинет партнера',
         code: partnerDemo ? 'тестовый код' : 'проверьте почту',
       }[step]}</h1>
-      <p id={hintId} className="bl-body bl-secondary">{{ email: partnerDemo ? (staffDemo ? 'Демо-вход сотрудника. ' : 'Демо-вход партнёра. ')+'Тестовый код появится на следующем шаге.' : 'Пришлём одноразовый код на вашу рабочую почту.', code: partnerDemo ? 'Введите тестовый код '+demoCode : localPreview ? 'Код для ' + email + ' доступен в тестовой почте и действует 10 минут.' : 'Отправили код на ' + email + '. Он действует 10 минут.' }[step]}</p>
+      <p id={hintId} className="bl-body bl-secondary">{{ email: campaignEntry ? emailHint + ' ' + campaignHint : emailHint, code: partnerDemo ? 'Введите тестовый код '+demoCode : localPreview ? 'Код для ' + email + ' доступен в тестовой почте и действует 10 минут.' : 'Отправили код на ' + email + '. Он действует 10 минут.' }[step]}</p>
       <form className="bl-stack" onSubmit={e => { e.preventDefault(); if (allowed) void submit() }}>
         {step === 'email' && <label className="bl-field"><span className="bl-field__label">рабочая почта</span><input className="bl-input" type="email" autoComplete="email" readOnly={partnerDemo} required maxLength={254} autoFocus disabled={busy} value={email}
           aria-invalid={invalidEmail||undefined} aria-describedby={invalidEmail?errorId:hintId} onBlur={()=> { setEmailTouched(true); }}
@@ -223,9 +228,9 @@ export async function savePartnerCompany(session:MvpSession,company:Profile,bind
   void queryClient.invalidateQueries({queryKey:['partner-drafts',session.email]})
 }
 
-export function CompanyInnForm({session,onClose,manualEntry=false,detectedInn,draft,onDraftChange,contractDraft,onConfirm,disabled=false,onBusy}:{
+export function CompanyInnForm({session,onClose,manualEntry=false,detectedInn,draft,onDraftChange,contractDraft,onConfirm,onManualEntry,disabled=false,onBusy}:{
   session:MvpSession;onClose?:()=>void;manualEntry?:boolean;detectedInn?:string;draft?:CompanyDraft;onDraftChange?:(values:CompanyDraft)=>void
-  contractDraft?:{id:string;flush:()=>Promise<number>};onConfirm?:(profile:Profile,fromLookup:boolean)=>void;disabled?:boolean;onBusy?:(busy:boolean)=>void
+  contractDraft?:{id:string;flush:()=>Promise<number>};onConfirm?:(profile:Profile,fromLookup:boolean)=>void;onManualEntry?:()=>void;disabled?:boolean;onBusy?:(busy:boolean)=>void
 }) {
   const [local,setLocal]=useState<CompanyDraft>({})
   const {inn='',companyName:manual=''}=draft??local
@@ -257,9 +262,19 @@ export function CompanyInnForm({session,onClose,manualEntry=false,detectedInn,dr
     if (!allowed || pending.current) return
     const controller=new AbortController()
     pending.current=controller
-    setBusy(true);onBusy?.(true);setError('')
+    setBusy(true);onBusy?.(true);setError('');if(searchOnSubmit)setLookupError('')
     try {
-      const registry=searchOnSubmit ? await lookupCompany(inn,controller.signal) : found
+      let registry=found
+      if (searchOnSubmit) {
+        try {
+          registry = await lookupCompany(inn, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]))
+        } catch (e) {
+          if (controller.signal.aborted) return
+          if (!onManualEntry || jsonObject(e)?.status === 409) throw e
+          setLookupError('Не удалось получить реквизиты по ИНН. Продолжите вручную или повторите поиск.')
+          return
+        }
+      }
       if(controller.signal.aborted)return
       const company=registry ?? {inn,company:manual.trim(),addr:''}
       const binding=contractDraft ? {draftId:contractDraft.id,draftVersion:await contractDraft.flush()} : {}
@@ -302,6 +317,10 @@ export function CompanyInnForm({session,onClose,manualEntry=false,detectedInn,dr
       onBlur={()=> { setNameTouched(true); }} onChange={e => {update({inn,companyName:e.target.value});setError('')}}/></label>
       {nameTouched&&nameError&&<small id={errorId+'-name'} className="bl-error">{nameError}</small>}</>}
     {contractDraft&&session.profile&&validInn&&!mismatch&&session.profile.inn!==inn&&<p className="bl-caption">После подтверждения эта компания станет текущей в кабинете.</p>}
+    {searchOnSubmit && lookupError && <>
+      <p role="alert" className="bl-caption bl-error">{lookupError}</p>
+      <button type="button" className="mvp-requisite-link" disabled={disabled||busy} onClick={onManualEntry}>Продолжить вручную</button>
+    </>}
     {error && <p role="alert" className="bl-caption bl-error">{error}</p>}
     {!searchOnSubmit&&<div className={onClose ? "bl-row" : "bl-stack"}>
       {submit}

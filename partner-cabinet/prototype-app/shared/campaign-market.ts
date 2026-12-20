@@ -1,6 +1,6 @@
 import { normalizeBusinessWebsite, offerTheme } from './campaign-business.ts'
 import { emptyOffer, type OfferDraft } from './campaign-offer.ts'
-import { designs, type Promo } from './mvp-promo.ts'
+import { designs, offerDetails, type Promo } from './mvp-promo.ts'
 import type { MarketOffer } from './market.ts'
 import { matchingOfferLocationPoints, type OfferLocationPoint } from './offer-location.ts'
 
@@ -12,13 +12,13 @@ export function promoOffer(p: Promo): OfferDraft {
 export function campaignMarketCard(input:{
   id:string; name:string; category:string; website:string; online:boolean; addresses:string[]; offer:OfferDraft;
   locationPoints?: OfferLocationPoint[];
-  partner?:Pick<Promo,'brandName'|'activity'|'terms'|'design'>; image:string; logo:string; erid:string;
+  partner?:Pick<Promo,'brandName'|'activity'|'terms'|'redeemAt'|'design'>; image:string; logo:string; erid:string;
 }): MarketOffer {
   const {id,name,category,online,partner,logo,erid}=input
   const {title,promo,discount,until,tone,background,gift,zoom,layout}=input.offer
   const theme=offerTheme(category)
   const design=designs.find(d=>d.file===partner?.design)
-  const description=partner?.terms?.trim() || partner?.activity
+  const description=partner && (offerDetails(partner) || partner.activity)
   const brand=partner?.brandName?.trim()
   const addresses=online ? [] : input.addresses.filter(Boolean)
   const locationPoints=matchingOfferLocationPoints(addresses,input.locationPoints)

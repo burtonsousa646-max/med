@@ -4,7 +4,7 @@ import { ArrowRight, ChevronRight, CircleHelp, Info } from 'lucide-react'
 import type { BoardCard } from '../../shared/cabinet-dashboard'
 import { CabinetDialog } from './AccountCabinet'
 import { staffReturnState } from './staff-flow'
-import { hasReached, percent, stateOf, states, steps, type Step, type CurrentState } from './staff-analytics'
+import { hasReached, intakeDuration, intakeStats, percent, stateOf, states, steps, type Step, type CurrentState } from './staff-analytics'
 import { number } from './partner-statistics'
 
 type Breakdown={step:Step}|{status:CurrentState}|{pending:true}
@@ -115,6 +115,43 @@ function Statuses({current,open}:{current:BoardCard[];open:Drill}){
   </section>
 }
 
+function Intake({current,previous,dates,priorDates}:Group){
+  const counts=intakeStats(current)
+  const prior=previous && intakeStats(previous)
+  const formatCount=(count:number|null)=>count===null ? 'Нет данных' : number.format(count)
+  return <section className="crm-card ca-intake" aria-label="До модерации">
+    <h2>До модерации</h2>
+    <p className="ca-dates">Поступили {dates}{prior&&<> · Ранее {priorDates}</>}</p>
+    <dl className="ca-intake-metrics">
+      {([
+        ['received','Получены'],
+        ['uploaded','Загрузили подписанный договор'],
+        ['reachedReview','Дошли до модерации'],
+      ] as const).map(([key,label])=><div key={key}>
+        <dt>{label}</dt>
+        <dd><strong>{formatCount(counts[key])}</strong>
+          {prior&&<small>Ранее · {formatCount(prior[key])}</small>}
+        </dd>
+      </div>)}
+    </dl>
+    <h3>Медианное время по кампаниям с известными датами</h3>
+    <dl className="ca-intake-metrics ca-intake-times">
+      {([
+        ['partner','От приёма до первой загрузки'],
+        ['manager','От первой загрузки до подтверждения менеджером'],
+      ] as const).map(([key,label])=><div key={key}>
+        <dt>{label}</dt>
+        <dd><strong>{intakeDuration(counts[key].value)}</strong>
+          {counts[key].count>0&&<small>Кампаний · {number.format(counts[key].count)}</small>}
+          {prior&&<small>Ранее · {intakeDuration(prior[key].value)}
+            {prior[key].count>0&&<> · Кампаний {number.format(prior[key].count)}</>}
+          </small>}
+        </dd>
+      </div>)}
+    </dl>
+  </section>
+}
+
 export function StaffFunnel(props:Group){
   const [filter,open]=useState<Breakdown|null>(null)
   if(!props.current.length)return <section className="crm-card ca-none" aria-label="Воронка публикации" role="status">
@@ -124,6 +161,7 @@ export function StaffFunnel(props:Group){
   return <div className="ps-grid ca-panels">
     <Funnel {...props} open={open}/>
     <Statuses current={props.current} open={open}/>
+    <Intake {...props}/>
     {filter&&<Campaigns {...props} filter={filter} close={()=> { open(null) }}/>}
   </div>
 }

@@ -19,6 +19,7 @@
 }
 
 .carnica-journey__question p,
+.carnica-journey__checklist,
 .carnica-journey__invitation > p {
   color: var(--color-text-secondary);
   font-size: 1rem;
@@ -59,6 +60,13 @@
   max-width: 58ch;
   padding-bottom: var(--space-l);
 }
+
+.carnica-journey__checklist {
+  max-width: 58ch;
+  margin: 0 0 var(--space-m);
+  padding-inline-start: var(--space-l);
+}
+.carnica-journey__checklist li + li { margin-block-start: var(--space-xs); }
 
 .carnica-journey__callout {
   position: relative;

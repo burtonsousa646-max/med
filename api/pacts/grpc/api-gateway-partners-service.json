@@ -291,6 +291,88 @@
       ],
       "transport": "grpc",
       "type": "Synchronous/Messages"
+    },
+    {
+      "description": "создать приглашение с ролью сотрудника партнёра",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage CreateRoleInvitationResponse {\n    message .platform.partners.v1.Invitation invitation = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "d091258b756e1946229635a0adffab17",
+          "expectations": {
+            "request": {
+              "actor_user_id": "018f4ca0-f068-7762-8a00-000000001002",
+              "idempotency_key": "018f4ca0-f068-7762-8a00-000000001003",
+              "recipient_email": "person@example.test",
+              "role_code": "partner-employee"
+            },
+            "response": {
+              "invitation": {
+                "expires_at": {
+                  "nanos": "matching(type, 0)",
+                  "seconds": "matching(type, '1800000000')"
+                },
+                "invitation_id": "018f4ca0-f068-7762-8a00-000000001003"
+              }
+            }
+          },
+          "service": ".platform.partners.v1.PartnersService/CreateRoleInvitation"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "первый представитель может пригласить"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDEwMDISE3BlcnNvbkBleGFtcGxlLnRlc3QaJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwMTAwMyIQcGFydG5lci1lbXBsb3llZQ==",
+          "contentType": "application/protobuf;message=.platform.partners.v1.CreateRoleInvitationRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.partners.v1.CreateRoleInvitationRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CjAKJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwMTAwMxIICICkp9oGEAA=",
+            "contentType": "application/protobuf;message=.platform.partners.v1.CreateRoleInvitationResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "matchingRules": {
+            "body": {
+              "$.invitation.expires_at.nanos": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "type"
+                  }
+                ]
+              },
+              "$.invitation.expires_at.seconds": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "type"
+                  }
+                ]
+              }
+            }
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.partners.v1.CreateRoleInvitationResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
     }
   ],
   "metadata": {

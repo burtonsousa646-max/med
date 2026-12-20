@@ -25,8 +25,6 @@ paths:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/launch
   /v1/partners/organizations:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/registerOrganization
-  /v2/partners/invitations/{invitationId}:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/roleInvitation
   /v1/campaign/drafts/{draftId}/contracts/{contractVersionId}:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/getCampaignContract
   /v1/campaign/drafts/{draftId}/contracts/{contractVersionId}/copies:

@@ -115,6 +115,16 @@ describe('Профиль пользователя через gRPC', () => {
     return result.userId
   }
 
+  const personalPermissions = [
+    'campaigns.create',
+    'campaigns.delete',
+    'campaigns.edit',
+    'campaigns.read',
+    'my-campaigns.access',
+    'organization.access',
+  ]
+  const beforeMembership = [...personalPermissions, 'organization.register'].sort()
+
   it('006 R1.1, 010 R5.1 и R5.2 — назначает роль новому пользователю и не меняет её при повторе регистрации', async () => {
     const registrationId = randomUUID()
     const request = { registrationId, verifiedEmail: registrationId + '@example.test' }
@@ -122,10 +132,10 @@ describe('Профиль пользователя через gRPC', () => {
     const read = () => firstValueFrom(partners.getUserAccess({ userId }))
 
     try {
-      expect(await read()).toEqual({ roleCode: 'partner-manager', permissions: [] })
+      expect(await read()).toEqual({ roleCode: 'partner-manager', permissions: beforeMembership })
       await db.userProfile.update({ where: { id: userId }, data: { roleCode: 'partner-employee' } })
       expect(await firstValueFrom(partners.ensureUserProfile(request))).toEqual({ userId })
-      expect(await read()).toEqual({ roleCode: 'partner-employee', permissions: [] })
+      expect(await read()).toEqual({ roleCode: 'partner-employee', permissions: beforeMembership })
       await expect(
         firstValueFrom(partners.getUserAccess({ userId, organizationId: randomUUID() })),
       ).rejects.toMatchObject({ code: status.NOT_FOUND })
@@ -134,7 +144,122 @@ describe('Профиль пользователя через gRPC', () => {
     }
   })
 
-  it('R5.4: читает изменения прав и исключает действие без права на раздел', async () => {
+  it('R4.1, R4.6, R4.7, R5.3 — учитывает членство и первого представителя при каждом запросе', async () => {
+    const owner = await newUser()
+    const colleague = await newUser()
+    try {
+      const { organization } = await resolve(owner, freeInn())
+      const organizationId = organization!.organizationId
+      const memberPermissions = [...personalPermissions, 'campaigns.submit'].sort()
+      const managerPermissions = [
+        ...memberPermissions,
+        'campaigns.approve',
+        'campaigns.launch',
+      ].sort()
+      const founderPermissions = [...managerPermissions, 'organization.invite'].sort()
+      const current = (userId: string) =>
+        firstValueFrom(partners.getUserAccess({ userId, organizationId }))
+
+      expect(await current(owner)).toEqual({
+        roleCode: 'partner-manager',
+        permissions: founderPermissions,
+      })
+      await expect(current(colleague)).rejects.toMatchObject({ code: status.NOT_FOUND })
+      await db.userProfile.update({
+        where: { id: colleague },
+        data: { organizationId, roleCode: 'partner-employee' },
+      })
+      expect(await current(colleague)).toEqual({
+        roleCode: 'partner-employee',
+        permissions: memberPermissions,
+      })
+      await db.userProfile.update({
+        where: { id: colleague },
+        data: { roleCode: 'partner-manager' },
+      })
+      expect(await current(colleague)).toEqual({
+        roleCode: 'partner-manager',
+        permissions: managerPermissions,
+      })
+
+      await db.userProfile.update({ where: { id: owner }, data: { organizationId: null } })
+      await expect(current(owner)).rejects.toMatchObject({ code: status.NOT_FOUND })
+      expect(await firstValueFrom(partners.getUserAccess({ userId: owner }))).toEqual({
+        roleCode: 'partner-manager',
+        permissions: beforeMembership,
+      })
+    } finally {
+      await removeFixture([owner, colleague])
+    }
+  })
+
+  it('R4.8–R4.11 — оплату, распределение и управление сотрудниками получает только менеджер платформы', async () => {
+    const userId = await newUser()
+    const common = [
+      'staff-tasks.access',
+      'staff-campaigns.access',
+      'staff.signature',
+      'staff.reuse',
+      'staff.moderate',
+      'staff.erid',
+    ].sort()
+    try {
+      for (const roleCode of ['platform-manager-employee', 'platform-branch-employee']) {
+        await db.userProfile.update({ where: { id: userId }, data: { roleCode } })
+        const permissions =
+          roleCode === 'platform-branch-employee'
+            ? common
+            : [
+                ...common,
+                'staff.payment',
+                'staff.assign',
+                'staff-team.access',
+                'staff.manage',
+              ].sort()
+        expect(await firstValueFrom(partners.getUserAccess({ userId }))).toEqual({
+          roleCode,
+          permissions,
+        })
+      }
+    } finally {
+      await removeFixture([userId])
+    }
+  })
+
+  it('R4.3 — каждое действие связано со своим разделом', async () => {
+    const sections = {
+      'my-campaigns.access': [
+        'campaigns.read',
+        'campaigns.create',
+        'campaigns.edit',
+        'campaigns.delete',
+        'campaigns.submit',
+        'campaigns.approve',
+        'campaigns.launch',
+      ],
+      'organization.access': ['organization.register', 'organization.invite'],
+      'staff-campaigns.access': [
+        'staff.signature',
+        'staff.reuse',
+        'staff.moderate',
+        'staff.erid',
+        'staff.payment',
+        'staff.assign',
+      ],
+      'staff-team.access': ['staff.manage'],
+    }
+    const expected = Object.entries(sections).flatMap(([sectionCode, codes]) =>
+      codes.map((code) => ({ code, sectionCode, kind: 'action' })),
+    )
+    const actions = await db.accessPermission.findMany({
+      where: { code: { in: expected.map(({ code }) => code) } },
+      take: expected.length,
+    })
+    expect(actions).toHaveLength(expected.length)
+    expect(actions).toEqual(expect.arrayContaining(expected))
+  })
+
+  it('R4.3, R4.5, R5.4 — проверяет раздел и действие независимо без повторного входа', async () => {
     const userId = await newUser()
     const roleCode = randomUUID()
     const section = 'section-' + roleCode
@@ -154,6 +279,10 @@ describe('Профиль пользователя через gRPC', () => {
       expect(await read()).toEqual({ roleCode, permissions: [] })
       await db.accessRolePermission.create({ data: { roleCode, permissionCode: section } })
       expect(await read()).toEqual({ roleCode, permissions: [action, section] })
+      await db.accessRolePermission.delete({
+        where: { roleCode_permissionCode: { roleCode, permissionCode: action } },
+      })
+      expect(await read()).toEqual({ roleCode, permissions: [section] })
       await db.accessRolePermission.delete({
         where: { roleCode_permissionCode: { roleCode, permissionCode: section } },
       })

@@ -78,6 +78,7 @@ export class PrismaProfileRepository implements ProfileRepository {
         const profile = await tx.userProfile.findUnique({
           where: { id: userId, ...(organizationId && { organizationId }) },
           select: {
+            organization: { select: { firstRepresentativeId: true } },
             role: {
               select: {
                 code: true,
@@ -90,6 +91,8 @@ export class PrismaProfileRepository implements ProfileRepository {
         })
         if (!profile) return null
         return {
+          hasMembership: profile.organization !== null,
+          isFirstRepresentative: profile.organization?.firstRepresentativeId === userId,
           role: {
             code: profile.role.code,
             permissions: profile.role.permissions.map(({ permission }) => permission),

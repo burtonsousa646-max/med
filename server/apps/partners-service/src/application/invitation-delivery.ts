@@ -68,7 +68,8 @@ export class InvitationDeliveryWorker {
       WITH candidate AS (
         SELECT d.invitation_id FROM invitation_deliveries d JOIN invitations i ON i.id = d.invitation_id
         WHERE d.state IN ('pending','sending') AND d.next_attempt_at <= ${now}
-          AND (d.lock_until IS NULL OR d.lock_until <= ${now}) AND i.state = 'pending' AND i.expires_at > ${now}
+          AND (d.lock_until IS NULL OR d.lock_until <= ${now}) AND i.role_code IS NOT NULL
+          AND i.state = 'pending' AND i.expires_at > ${now}
         ORDER BY d.next_attempt_at FOR UPDATE OF d SKIP LOCKED LIMIT 1
       )
       UPDATE invitation_deliveries d SET lock_owner = ${owner}::uuid,

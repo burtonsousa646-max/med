@@ -82,6 +82,7 @@ describe('Partners выполняет контракт Gateway', () => {
           id: invitationId,
           organizationId,
           creatorId,
+          roleCode: 'partner-employee',
           recipientEmail: email,
           createdAt: new Date(),
           expiresAt: new Date(Date.now() + 86400000),

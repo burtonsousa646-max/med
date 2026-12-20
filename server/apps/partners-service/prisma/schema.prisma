@@ -49,6 +49,8 @@ enum InvitationState {
 }
 
 model Invitation {
+  roleCode       String?             @map("role_code")
+  role           AccessRole?         @relation(fields: [roleCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
   id             String              @id @db.Uuid
   organizationId String              @map("organization_id") @db.Uuid
   organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -84,6 +86,7 @@ model InvitationDelivery {
 }
 
 model AccessRole {
+  invitations Invitation[]
   code        String                 @id
   title       String
   users       UserProfile[]

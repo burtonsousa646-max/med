@@ -1,4 +1,4 @@
-import { checkedId, registrationEmail } from '../domain'
+import { checkedId, checkedInvitationRole, registrationEmail } from '../domain'
 import type { InvitationRepository } from './invitation.repository.ts'
 
 /** Принимает от Gateway подтверждённую личность и нормализует параметры команды. */
@@ -9,6 +9,16 @@ export class Invitations {
   /** Проверяет ключ и нормализует адрес приглашённого. */
   async create(actor: string, email: string, key: string) {
     return this.invitations.create(checkedId(actor), registrationEmail(email), checkedId(key))
+  }
+
+  /** Создаёт приглашение с обязательной ролью, выбранной первым представителем. */
+  async createWithRole(actor: string, email: string, key: string, roleCode: string) {
+    return this.invitations.create(
+      checkedId(actor),
+      registrationEmail(email),
+      checkedId(key),
+      checkedInvitationRole(roleCode),
+    )
   }
 
   /** Использует адрес, подтверждённый в сессии получателя. */

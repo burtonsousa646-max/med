@@ -80,12 +80,46 @@ describe('Доставка приглашений через PostgreSQL', () => 
     return { creatorId, email, organizationId }
   }
 
+  it('R4.8 — не передаёт в Notifications ссылку без роли', async () => {
+    const fixture = await invitationFixture()
+    const id = randomUUID()
+    try {
+      await new PrismaInvitations(db).create(fixture.creatorId, 'old@example.test', id)
+      let calls = 0
+      const worker = new InvitationDeliveryWorker(
+        db,
+        {
+          send() {
+            calls++
+            return response(id, SubmissionStatus.SUBMISSION_STATUS_SENT)
+          },
+        },
+        intervals,
+      )
+      await worker.runOnce()
+      expect(calls).toBe(0)
+    } finally {
+      await db.invitation.deleteMany({ where: { id } })
+      await db.userProfile.update({
+        where: { id: fixture.creatorId },
+        data: { organizationId: null },
+      })
+      await db.organization.delete({ where: { id: fixture.organizationId } })
+      await db.userProfile.delete({ where: { id: fixture.creatorId } })
+    }
+  })
+
   it('R4.2, R4.6: сохраняет задание атомарно и не отправляет заменённое приглашение', async () => {
     const fixture = await invitationFixture()
     const firstId = randomUUID()
     const secondId = randomUUID()
     const repository = new PrismaInvitations(db, () => new Date(), 'https://partners.example.test')
-    const first = await repository.create(fixture.creatorId, 'colleague@example.test', firstId)
+    const first = await repository.create(
+      fixture.creatorId,
+      'colleague@example.test',
+      firstId,
+      'partner-employee',
+    )
     const stored = await db.invitationDelivery.findUniqueOrThrow({
       where: { invitationId: firstId },
     })
@@ -103,13 +137,18 @@ describe('Доставка приглашений через PostgreSQL', () => 
       db,
       undefined,
       'https://changed.example.test',
-    ).create(fixture.creatorId, 'colleague@example.test', firstId)
+    ).create(fixture.creatorId, 'colleague@example.test', firstId, 'partner-employee')
     expect(replay).toEqual(first)
     expect(
       (await db.invitationDelivery.findUniqueOrThrow({ where: { invitationId: firstId } })).link,
     ).toBe(stored.link)
 
-    await repository.create(fixture.creatorId, 'colleague@example.test', secondId)
+    await repository.create(
+      fixture.creatorId,
+      'colleague@example.test',
+      secondId,
+      'partner-employee',
+    )
     expect((await db.invitation.findUniqueOrThrow({ where: { id: firstId } })).state).toBe(
       'replaced',
     )
@@ -143,7 +182,12 @@ describe('Доставка приглашений через PostgreSQL', () => 
     const fixture = await invitationFixture()
     const invitationId = randomUUID()
     const repository = new PrismaInvitations(db, undefined, 'https://partners.example.test')
-    await repository.create(fixture.creatorId, 'colleague@example.test', invitationId)
+    await repository.create(
+      fixture.creatorId,
+      'colleague@example.test',
+      invitationId,
+      'partner-employee',
+    )
     const retryAttemptId = randomUUID()
     const retryIds: Array<string | undefined> = []
     const worker = new InvitationDeliveryWorker(
@@ -181,6 +225,7 @@ describe('Доставка приглашений через PostgreSQL', () => 
       fixture.creatorId,
       'colleague@example.test',
       invitationId,
+      'partner-employee',
     )
     let retryId: string | undefined
     const worker = new InvitationDeliveryWorker(
@@ -208,6 +253,7 @@ describe('Доставка приглашений через PostgreSQL', () => 
       fixture.creatorId,
       'colleague@example.test',
       invitationId,
+      'partner-employee',
     )
     const worker = new InvitationDeliveryWorker(
       db,
@@ -229,7 +275,12 @@ describe('Доставка приглашений через PostgreSQL', () => 
     const fixture = await invitationFixture()
     const invitationId = randomUUID()
     const repository = new PrismaInvitations(db)
-    await repository.create(fixture.creatorId, 'colleague@example.test', invitationId)
+    await repository.create(
+      fixture.creatorId,
+      'colleague@example.test',
+      invitationId,
+      'partner-employee',
+    )
     await repository.revoke(fixture.creatorId, invitationId)
     let calls = 0
     const worker = new InvitationDeliveryWorker(
@@ -252,7 +303,12 @@ describe('Доставка приглашений через PostgreSQL', () => 
     const acceptedId = randomUUID()
     const expiredId = randomUUID()
     const repository = new PrismaInvitations(db)
-    await repository.create(fixture.creatorId, 'accepted@example.test', acceptedId)
+    await repository.create(
+      fixture.creatorId,
+      'accepted@example.test',
+      acceptedId,
+      'partner-employee',
+    )
     const recipientId = randomUUID()
     await db.userProfile.create({
       data: {
@@ -263,7 +319,12 @@ describe('Доставка приглашений через PostgreSQL', () => 
     })
     await repository.accept(recipientId, 'accepted@example.test', acceptedId)
 
-    await repository.create(fixture.creatorId, 'expired@example.test', expiredId)
+    await repository.create(
+      fixture.creatorId,
+      'expired@example.test',
+      expiredId,
+      'partner-employee',
+    )
     const expiredAt = new Date(Date.now() - 1000)
     await db.invitation.update({ where: { id: expiredId }, data: { expiresAt: expiredAt } })
     await db.invitationDelivery.update({
@@ -294,6 +355,7 @@ describe('Доставка приглашений через PostgreSQL', () => 
       fixture.creatorId,
       'colleague@example.test',
       invitationId,
+      'partner-employee',
     )
     const firstCalls: unknown[][] = []
     const firstWorker = new InvitationDeliveryWorker(
@@ -314,6 +376,7 @@ describe('Доставка приглашений через PostgreSQL', () => 
       fixture.creatorId,
       'colleague@example.test',
       invitationId,
+      'partner-employee',
     )
     await db.invitationDelivery.update({
       where: { invitationId },
@@ -350,6 +413,7 @@ describe('Доставка приглашений через PostgreSQL', () => 
       fixture.creatorId,
       'colleague@example.test',
       invitationId,
+      'partner-employee',
     )
     let calls = 0
     let release!: () => void

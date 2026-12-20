@@ -1,5 +1,5 @@
 import type { InvitationRepository } from '../../application'
-import { ProfileError } from '../../domain'
+import { checkedInvitationRole, ProfileError, type InvitationRole } from '../../domain'
 import type { PartnersDatabase } from './database.ts'
 import type { Prisma, Invitation } from './generated/client.ts'
 
@@ -17,7 +17,7 @@ async function lockInvitation(tx: Prisma.TransactionClient, id: string) {
   const [invitation] = await tx.$queryRaw<Invitation[]>`
     SELECT id, creator_id AS "creatorId", recipient_email AS "recipientEmail",
            organization_id AS "organizationId", state, accepted_by_id AS "acceptedById", expires_at AS "expiresAt",
-           created_at AS "createdAt"
+           created_at AS "createdAt", role_code AS "roleCode"
     FROM invitations WHERE id = ${id}::uuid FOR UPDATE`
   if (!invitation) throw new ProfileError('not_found')
   return invitation
@@ -39,11 +39,16 @@ export class PrismaInvitations implements InvitationRepository {
   ) {}
 
   /** Сериализует команды представителя и возвращает прежнюю квитанцию при повторе. */
-  create(actor: string, email: string, id: string) {
+  create(actor: string, email: string, id: string, roleCode: InvitationRole | null = null) {
     return this.db.$transaction(async (tx) => {
       const profile = await lockProfile(tx, actor)
       const previous = await tx.invitation.findUnique({ where: { id } })
-      if (previous && (previous.creatorId !== actor || previous.recipientEmail !== email))
+      if (
+        previous &&
+        (previous.creatorId !== actor ||
+          previous.recipientEmail !== email ||
+          previous.roleCode !== roleCode)
+      )
         throw new ProfileError('invitation_conflict')
       const organizationId = profile?.organizationId
       if (!organizationId) throw new ProfileError('forbidden')
@@ -51,7 +56,24 @@ export class PrismaInvitations implements InvitationRepository {
         where: { id: organizationId },
       })
       if (organization.firstRepresentativeId !== actor) throw new ProfileError('forbidden')
+      if (previous && previous.organizationId !== organizationId)
+        throw new ProfileError('invitation_conflict')
       if (previous) return { id, expiresAt: previous.expiresAt }
+
+      // Старый клиент не должен отменять уже отправленное приглашение с явной ролью.
+      if (
+        roleCode === null &&
+        (await tx.invitation.findFirst({
+          where: {
+            organizationId,
+            recipientEmail: email,
+            state: 'pending',
+            roleCode: { not: null },
+          },
+          select: { id: true },
+        }))
+      )
+        throw new ProfileError('invitation_conflict')
 
       await tx.invitation.updateMany({
         where: { organizationId, recipientEmail: email, state: 'pending' },
@@ -61,7 +83,15 @@ export class PrismaInvitations implements InvitationRepository {
       const expiresAt = new Date(createdAt.getTime() + VALIDITY_MS)
       const link = new URL(`/app/invitations/${id}`, this.origin).toString()
       const created = await tx.invitation.createMany({
-        data: { id, organizationId, creatorId: actor, recipientEmail: email, createdAt, expiresAt },
+        data: {
+          id,
+          organizationId,
+          creatorId: actor,
+          recipientEmail: email,
+          roleCode,
+          createdAt,
+          expiresAt,
+        },
         skipDuplicates: true,
       })
       // Другой создатель мог одновременно занять тот же UUID. Исключение откатывает и замену.
@@ -90,11 +120,15 @@ export class PrismaInvitations implements InvitationRepository {
       if (invitation.recipientEmail !== email) throw new ProfileError('not_found')
       if (invitation.state === 'accepted' && invitation.acceptedById === actor) return
       requirePending(invitation, this.clock())
-      if (profile.organizationId && profile.organizationId !== invitation.organizationId)
+      if (profile.organizationId || invitation.roleCode === null) {
         throw new ProfileError('invitation_conflict')
+      }
       await tx.userProfile.update({
         where: { id: actor },
-        data: { organizationId: invitation.organizationId },
+        data: {
+          organizationId: invitation.organizationId,
+          roleCode: checkedInvitationRole(invitation.roleCode),
+        },
       })
       await tx.invitation.update({
         where: { id },

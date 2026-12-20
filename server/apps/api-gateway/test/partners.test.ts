@@ -36,6 +36,9 @@ const partners = {
   createRoleInvitation: vi.fn().mockResolvedValue({
     invitation: { invitationId, expiresAt: { seconds: '1800000000', nanos: 0 } },
   }),
+  checkInvitation: vi.fn().mockResolvedValue({
+    invitation: { invitationId, expiresAt: { seconds: '1800000000', nanos: 123000000 } },
+  }),
   acceptInvitation: vi.fn().mockResolvedValue({}),
   revokeInvitation: vi.fn().mockResolvedValue({}),
 }
@@ -228,6 +231,60 @@ describe('010/T3: допуск до обработчика Gateway', () => {
     expect(sectionHandler).not.toHaveBeenCalled()
   })
 })
+describe('010/T5, R1.6 — чтение приглашения', () => {
+  const path = '/api/v1/partners/invitations/' + invitationId
+
+  it('берёт пользователя и адрес из Auth без проверки прав раздела и продления сессии', async () => {
+    const result = await fetch(base + path, { headers: { cookie: headers.cookie } })
+    expect(result.status).toBe(200)
+    expect(result.headers.get('cache-control')).toBe('no-store')
+    expect(await result.json()).toEqual({ invitationId, expiresAt: '2027-01-15T08:00:00.123Z' })
+    expect(auth.validateSession).toHaveBeenCalledWith(
+      { accessToken: 'token', userActivity: false },
+      expect.anything(),
+    )
+    expect(partners.checkInvitation).toHaveBeenCalledWith(
+      { userId, verifiedEmail: identity.verifiedEmail, invitationId },
+      expect.anything(),
+    )
+    expect(partners.getUserAccess).not.toHaveBeenCalled()
+    expect(partners.acceptInvitation).not.toHaveBeenCalled()
+  })
+
+  it('отсекает гостя, подмену личности и некорректный UUID до обращения в Partners', async () => {
+    expect((await fetch(base + path)).status).toBe(401)
+    for (const url of [
+      path + '?verifiedEmail=other@example.test',
+      path + '?userId=' + userId,
+      '/api/v1/partners/invitations/invalid',
+    ]) {
+      expect((await fetch(base + url, { headers })).status).toBe(400)
+    }
+    expect(partners.checkInvitation).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [status.NOT_FOUND, 404, 'not_found'],
+    [status.ABORTED, 409, 'conflict'],
+    [status.UNAVAILABLE, 503, 'service_unavailable'],
+  ] as const)('скрывает внутренние данные при gRPC-коде %i', async (code, http, machineCode) => {
+    partners.checkInvitation.mockRejectedValueOnce({ code, details: identity.verifiedEmail })
+    const response = await fetch(base + path, { headers })
+    expect(response.status).toBe(http)
+    const body: unknown = await response.json()
+    expect(body).toMatchObject({ code: machineCode })
+    expect(JSON.stringify(body)).not.toContain(identity.verifiedEmail)
+    expect(partners.acceptInvitation).not.toHaveBeenCalled()
+  })
+
+  it('не выдаёт квитанцию с чужим UUID', async () => {
+    partners.checkInvitation.mockResolvedValueOnce({
+      invitation: { invitationId: userId, expiresAt: { seconds: '1800000000', nanos: 0 } },
+    })
+    expect((await fetch(base + path, { headers })).status).toBe(503)
+  })
+})
+
 describe('006/T4: профиль и приглашения', () => {
   it('не продлевает сессию при чтении профиля и использует пользователя из Auth', async () => {
     const response = await fetch(base + '/api/v1/partners/profile', { headers })

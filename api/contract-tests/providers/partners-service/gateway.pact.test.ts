@@ -26,6 +26,8 @@ async function availablePort() {
   )
   return port
 }
+const branchId = '018f4ca0-f068-7762-8a00-000000001011'
+const idempotencyKey = '018f4ca0-f068-7762-8a00-000000001012'
 const userId = '018f4ca0-f068-7762-8a00-000000001002'
 const invitationId = '018f4ca0-f068-7762-8a00-000000001003'
 const founderId = '018f4ca0-f068-7762-8a00-000000001004'
@@ -48,6 +50,8 @@ describe('Partners выполняет контракты Gateway и Launcher', (
     const app = await createPartnersApp({ ...config, http: { host: '127.0.0.1', port: 0 }, grpc })
     const db = app.app.get<PartnersDatabase>(PARTNERS_DATABASE)
     async function reset() {
+      await db.employeeBranchAssignment.deleteMany({ where: { idempotencyKey } })
+      await db.branch.deleteMany({ where: { id: branchId } })
       await db.invitation.deleteMany({ where: { OR: [{ id: invitationId }, { organizationId }] } })
       await db.userProfile.updateMany({
         where: { id: { in: [userId, founderId] } },
@@ -89,6 +93,18 @@ describe('Partners выполняет контракты Gateway и Launcher', (
         },
       })
     }
+    async function staff() {
+      await reset()
+      await db.userProfile.update({
+        where: { id: userId },
+        data: { roleCode: 'platform-manager-employee' },
+      })
+      await db.userProfile.update({
+        where: { id: founderId },
+        data: { roleCode: 'platform-branch-employee' },
+      })
+      await db.branch.create({ data: { id: branchId } })
+    }
     try {
       await app.listen()
       await new Verifier({
@@ -107,6 +123,19 @@ describe('Partners выполняет контракты Gateway и Launcher', (
           ),
         ],
         stateHandlers: {
+          'менеджер и сотрудник без назначения существуют': staff,
+          'сотруднику назначен филиал': async () => {
+            await staff()
+            await db.employeeBranchAssignment.create({
+              data: {
+                actorUserId: userId,
+                employeeId: founderId,
+                idempotencyKey,
+                branchId,
+                revision: 1,
+              },
+            })
+          },
           'менеджер зарегистрировал организацию': async () => {
             await reset()
             await organization(userId)

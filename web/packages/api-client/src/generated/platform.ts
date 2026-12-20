@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/v1/staff/employees/{employeeId}/branch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Назначить филиал сотруднику платформы */
+        put: operations["assignEmployeeBranch"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/campaign/drafts": {
         parameters: {
             query?: never;
@@ -313,9 +330,48 @@ export interface components {
             "app.section.stats"?: boolean;
             /** @description Доступность раздела «Организация». */
             "app.section.organization"?: boolean;
+            /** @description Очередь сотрудника. */
+            "app.section.staff-tasks"?: boolean;
+            /** @description Кампании филиалов. */
+            "app.section.staff-campaigns"?: boolean;
+            /** @description Управление сотрудниками. */
+            "app.section.staff-team"?: boolean;
+            /** @description Реестр витрины. */
+            "app.section.staff-showcase"?: boolean;
+            /** @description Воронка сотрудника. */
+            "app.section.staff-stats"?: boolean;
         };
         /** @description Белый список флагов бэкофиса. */
         BackofficeFeatureFlags: Record<string, never>;
+        EmployeeBranchInput: {
+            /** Format: uuid */
+            branchId: string;
+            expectedRevision: number;
+        };
+        EmployeeBranch: {
+            /** Format: uuid */
+            branchId: string;
+            revision: number;
+        };
+        AuthPartnersError: {
+            code: string;
+            message: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        CampaignError: {
+            /** @description Машинный код в lower_snake_case. */
+            code: string;
+            /** @description Сообщение на русском языке. */
+            message: string;
+            details?: {
+                /** @description Путь к ошибочному полю и машинный код нарушения без исходного значения. */
+                fields: {
+                    [key: string]: string;
+                };
+            };
+        };
         CampaignLocation: {
             name?: string;
             address?: string;
@@ -377,13 +433,6 @@ export interface components {
             items: components["schemas"]["CampaignDraft"][];
             nextCursor?: string;
         };
-        AuthPartnersError: {
-            code: string;
-            message: string;
-            details?: {
-                [key: string]: unknown;
-            };
-        };
         /** @description Первое изменение. Пустые вложенные объекты без введённых значений отклоняются. */
         CampaignCreate: {
             business?: components["schemas"]["CampaignBusinessInput"];
@@ -392,18 +441,6 @@ export interface components {
             business: Record<string, never>;
         } | {
             proposal: Record<string, never>;
-        };
-        CampaignError: {
-            /** @description Машинный код в lower_snake_case. */
-            code: string;
-            /** @description Сообщение на русском языке. */
-            message: string;
-            details?: {
-                /** @description Путь к ошибочному полю и машинный код нарушения без исходного значения. */
-                fields: {
-                    [key: string]: string;
-                };
-            };
         };
         /** @description Полный снимок редактируемых полей. Отсутствующие редактируемые значения очищаются. */
         CampaignSave: {
@@ -609,6 +646,36 @@ export interface components {
                 "application/json": components["schemas"]["AuthPartnersError"];
             };
         };
+        /** @description Тело запроса слишком велико. */
+        TooLarge: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Неподдерживаемый тип тела запроса. */
+        Unsupported: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Нарушено бизнес-правило. Для ошибок заполнения передать details.fields. */
+        CampaignInvalidBusinessData: {
+            headers: {
+                "Cache-Control": components["headers"]["Cache-Control"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["CampaignError"];
+            };
+        };
         /** @description Превышено ограничение частоты или числа попыток. */
         Limited: {
             headers: {
@@ -647,36 +714,6 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["CampaignDraft"];
-            };
-        };
-        /** @description Тело запроса слишком велико. */
-        TooLarge: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Неподдерживаемый тип тела запроса. */
-        Unsupported: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Нарушено бизнес-правило. Для ошибок заполнения передать details.fields. */
-        CampaignInvalidBusinessData: {
-            headers: {
-                "Cache-Control": components["headers"]["Cache-Control"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["CampaignError"];
             };
         };
         /** @description Ошибка структуры JSON, неизвестные поля или параметры, неверный тип или длина нормализованного ввода более 150 символов. */
@@ -774,6 +811,46 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    assignEmployeeBranch: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                employeeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmployeeBranchInput"];
+            };
+        };
+        responses: {
+            /** @description Новое назначение сотрудника. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmployeeBranch"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            415: components["responses"]["Unsupported"];
+            422: components["responses"]["CampaignInvalidBusinessData"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listCampaigns: {
         parameters: {
             query?: {

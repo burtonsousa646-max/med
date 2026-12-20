@@ -11,6 +11,8 @@ import {
 import { loadSync } from '@grpc/proto-loader'
 import { PROTO_LOADER_OPTIONS, protoPath } from '@platform/contracts'
 import type {
+  AssignEmployeeBranchRequest,
+  AssignEmployeeBranchResponse,
   GetUserAccessRequest,
   GetUserAccessResponse,
   GetUserProfileRequest,
@@ -35,6 +37,7 @@ type Unary<I, O> = (
   callback: (error: ServiceError | null, result?: O) => void,
 ) => ClientUnaryCall
 interface NativePartners extends Client {
+  assignEmployeeBranch: Unary<AssignEmployeeBranchRequest, AssignEmployeeBranchResponse>
   getUserAccess: Unary<GetUserAccessRequest, GetUserAccessResponse>
   getUserProfile: Unary<GetUserProfileRequest, GetUserProfileResponse>
   createInvitation: Unary<CreateInvitationRequest, CreateInvitationResponse>
@@ -62,6 +65,14 @@ export class PartnersGrpcClient {
       'grpc.enable_retries': 0,
     })
     this.executor = new GrpcCallExecutor(timeoutMs)
+  }
+  /** Назначает филиал с исходным ключом повтора и ожидаемой версией. */
+  assignEmployeeBranch(request: AssignEmployeeBranchRequest, scope: RequestScope) {
+    return this.executor.execute<AssignEmployeeBranchResponse>(
+      (metadata, deadline, callback) =>
+        this.client.assignEmployeeBranch(request, metadata, { deadline }, callback),
+      scope,
+    )
   }
   getUserAccess(request: GetUserAccessRequest, scope: RequestScope) {
     return this.executor.execute<GetUserAccessResponse>(

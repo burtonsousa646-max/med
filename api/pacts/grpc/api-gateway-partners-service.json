@@ -4,6 +4,64 @@
   },
   "interactions": [
     {
+      "description": "назначить филиал сотруднику",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage AssignEmployeeBranchResponse {\n    string branch_id = 1;\n    uint32 revision = 2;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "d091258b756e1946229635a0adffab17",
+          "expectations": {
+            "request": {
+              "actor_user_id": "018f4ca0-f068-7762-8a00-000000001002",
+              "branch_id": "018f4ca0-f068-7762-8a00-000000001011",
+              "employee_id": "018f4ca0-f068-7762-8a00-000000001004",
+              "expected_revision": 0.0,
+              "idempotency_key": "018f4ca0-f068-7762-8a00-000000001012"
+            },
+            "response": {
+              "branch_id": "018f4ca0-f068-7762-8a00-000000001011",
+              "revision": 1.0
+            }
+          },
+          "service": ".platform.partners.v1.PartnersService/AssignEmployeeBranch"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "менеджер и сотрудник без назначения существуют"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDEwMDISJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwMTAwNBokMDE4ZjRjYTAtZjA2OC03NzYyLThhMDAtMDAwMDAwMDAxMDExIAAqJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwMTAxMg==",
+          "contentType": "application/protobuf;message=.platform.partners.v1.AssignEmployeeBranchRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.partners.v1.AssignEmployeeBranchRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDEwMTEQAQ==",
+            "contentType": "application/protobuf;message=.platform.partners.v1.AssignEmployeeBranchResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.partners.v1.AssignEmployeeBranchResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
       "description": "отозвать приглашение",
       "interactionMarkup": {
         "markup": "```protobuf\nmessage RevokeInvitationResponse {\n}\n```\n",
@@ -286,6 +344,60 @@
           },
           "metadata": {
             "contentType": "application/protobuf;message=.platform.partners.v1.GetUserProfileResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "прочитать филиал сотрудника",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage GetUserAccessResponse {\n    string role_code = 1;\n    string branch_id = 3;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "d091258b756e1946229635a0adffab17",
+          "expectations": {
+            "request": {
+              "user_id": "018f4ca0-f068-7762-8a00-000000001004"
+            },
+            "response": {
+              "branch_id": "018f4ca0-f068-7762-8a00-000000001011",
+              "role_code": "platform-branch-employee"
+            }
+          },
+          "service": ".platform.partners.v1.PartnersService/GetUserAccess"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "сотруднику назначен филиал"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDEwMDQ=",
+          "contentType": "application/protobuf;message=.platform.partners.v1.GetUserAccessRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.partners.v1.GetUserAccessRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "ChhwbGF0Zm9ybS1icmFuY2gtZW1wbG95ZWUaJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwMTAxMQ==",
+            "contentType": "application/protobuf;message=.platform.partners.v1.GetUserAccessResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.partners.v1.GetUserAccessResponse"
           }
         }
       ],

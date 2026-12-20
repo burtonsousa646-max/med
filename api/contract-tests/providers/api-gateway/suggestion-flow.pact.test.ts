@@ -241,6 +241,11 @@ it('R1–R4/R6.1–R6.5: четыре вида работают в общем AP
             'app.section.my-campaigns': false,
             'app.section.organization': false,
             'app.section.stats': false,
+            'app.section.staff-tasks': false,
+            'app.section.staff-campaigns': false,
+            'app.section.staff-team': false,
+            'app.section.staff-showcase': false,
+            'app.section.staff-stats': false,
           }
         : {},
     )

@@ -255,7 +255,8 @@ export async function createGateway(options: GatewayOptions) {
         if (typeof policy === 'object') {
           const identity = options.authPolicy?.getIdentity(req)
           if (!identity || !sectionAccess) throw new GatewayError(503)
-          await sectionAccess.authorize(policy, identity, scope)
+          const staff = await sectionAccess.authorize(policy, identity, scope)
+          if (staff) contexts.setStaff(req, staff)
         }
         if (scope.signal.aborted || res.writableEnded) throw new GatewayError(503)
         next()

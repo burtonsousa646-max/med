@@ -3,6 +3,7 @@ import { GatewayError, OperationAccessDeniedError, SectionAccessDeniedError } fr
 import type { RequestScope } from '../grpc'
 import type { SectionOperationAccess } from '../openapi'
 import type { PartnersGrpcClient } from '../partners/client.ts'
+import type { StaffScope } from './section-access-policy.types.ts'
 import type { SessionIdentity } from './policy.ts'
 
 /** Проверяет допуск к операции по свежему набору прав подтверждённого пользователя. */
@@ -16,8 +17,8 @@ export class SectionAccessPolicy {
     access: SectionOperationAccess,
     identity: SessionIdentity,
     scope: RequestScope,
-  ): Promise<void> {
-    const { roleCode, permissions } = await this.partners
+  ): Promise<StaffScope | undefined> {
+    const { roleCode, permissions, branchId } = await this.partners
       .getUserAccess({ userId: identity.userId }, scope)
       .catch(() => {
         throw new GatewayError(503)
@@ -35,5 +36,12 @@ export class SectionAccessPolicy {
     if (access.actionPermissions?.some((permission) => !effective.has(permission))) {
       throw new OperationAccessDeniedError()
     }
+
+    if (!access.section.startsWith('staff-')) return undefined
+    const { userId } = identity
+    if (roleCode === 'platform-manager-employee') return { userId, kind: 'all' }
+    if (access.section === 'staff-team' || roleCode !== 'platform-branch-employee' || !branchId)
+      throw new SectionAccessDeniedError(access.section)
+    return { userId, kind: 'branch', branchId }
   }
 }

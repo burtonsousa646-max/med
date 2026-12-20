@@ -3,7 +3,8 @@ import type { PartnerAccessResponse } from '../api/user-access'
 import type { RemoteLoader } from '../components/RemoteBoundary/RemoteBoundary.types'
 import { SECTION_FLAGS } from '../model/feature-flags'
 
-export type SectionId = keyof typeof SECTION_FLAGS
+// Флаги сотрудников опубликованы до подключения маршрутов в T13.
+export type SectionId = Exclude<keyof typeof SECTION_FLAGS, `staff-${string}`>
 
 export interface SectionMetadata {
   id: SectionId

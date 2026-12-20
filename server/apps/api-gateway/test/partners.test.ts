@@ -1,4 +1,7 @@
-import { Controller, Get } from '@nestjs/common'
+import type { Request } from 'express'
+import { RequestContexts } from '../src/context.ts'
+import { GatewayError } from '../src/errors.ts'
+import { Controller, Get, Inject, Param, Req } from '@nestjs/common'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
@@ -12,6 +15,8 @@ import {
   MY_CAMPAIGNS_SECTION,
   ORGANIZATION_SECTION,
   STATS_SECTION,
+  STAFF_TEAM_SECTION,
+  STAFF_CAMPAIGNS_SECTION,
 } from '../src/auth/feature-flags.ts'
 import { AuthGrpcClient } from '../src/auth/client.ts'
 import { AUTH_ORIGINS } from '../src/auth/controller.ts'
@@ -29,6 +34,7 @@ const identity = { userId, verifiedEmail: 'verified@example.test' }
 const auth = { validateSession: vi.fn().mockResolvedValue(identity) }
 const partners = {
   getUserAccess: vi.fn().mockResolvedValue({ roleCode: 'partner-employee', permissions: [] }),
+  assignEmployeeBranch: vi.fn(),
   getUserProfile: vi.fn().mockResolvedValue({ profile: { userId, canInvite: false } }),
   createInvitation: vi.fn().mockResolvedValue({
     invitation: { invitationId, expiresAt: { seconds: '1800000000', nanos: 0 } },
@@ -45,10 +51,21 @@ const partners = {
 let gateway: Awaited<ReturnType<typeof createGateway>> | undefined
 let base: string
 let folder: string
+const fixtureBranch = '018f4ca0-f068-7762-8a00-000000000015'
 const sectionHandler = vi.fn(() => ({ ok: true }))
 
 @Controller('/api')
 class SectionFixtureController {
+  constructor(@Inject(RequestContexts) private readonly contexts: RequestContexts) {}
+
+  @Get('/v1/test-staff/:id')
+  readStaff(@Req() req: Request, @Param('id') id: string) {
+    const scope = this.contexts.staff(req)
+    if (id !== 'item' || (scope.kind === 'branch' && scope.branchId !== fixtureBranch))
+      throw new GatewayError(404)
+    return { ok: true }
+  }
+
   @Get('/v1/test-section')
   readSection() {
     return sectionHandler()
@@ -70,7 +87,7 @@ beforeAll(async () => {
   const document = JSON.parse(await readFile(platform.documentFile, 'utf8')) as {
     paths: Record<string, unknown>
   }
-  document.paths['/v1/test-section'] = {
+  const testSection = {
     get: {
       operationId: 'readSection',
       security: [{ Access: [] }],
@@ -101,6 +118,18 @@ beforeAll(async () => {
       },
     },
   }
+  document.paths['/v1/test-section'] = testSection
+  document.paths['/v1/test-staff/{id}'] = {
+    get: {
+      ...testSection.get,
+      operationId: 'readStaff',
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+      responses: {
+        ...testSection.get.responses,
+        '404': { $ref: '#/components/responses/NotFound' },
+      },
+    },
+  }
   folder = await mkdtemp(join(tmpdir(), 'med-section-test-'))
   const documentFile = join(folder, 'platform.json')
   await writeFile(documentFile, JSON.stringify(document))
@@ -112,6 +141,19 @@ beforeAll(async () => {
         documentFile,
         operations: [
           ...platform.operations,
+          {
+            operationId: 'readStaff',
+            method: 'GET',
+            path: '/v1/test-staff/{id}',
+            controller: SectionFixtureController,
+            handler: 'readStaff',
+            userActivity: false,
+            access: {
+              section: 'staff-campaigns',
+              sectionPermission: 'staff-campaigns.access',
+              flag: STAFF_CAMPAIGNS_SECTION,
+            },
+          },
           {
             operationId: 'readSection',
             method: 'GET',
@@ -130,7 +172,12 @@ beforeAll(async () => {
       },
     ],
     authPolicy: new AuthPolicy(auth as unknown as AuthGrpcClient, ['https://example.test']),
-    testFlags: { [STATS_SECTION]: true, [ORGANIZATION_SECTION]: true },
+    testFlags: {
+      [STAFF_CAMPAIGNS_SECTION]: true,
+      [STAFF_TEAM_SECTION]: true,
+      [STATS_SECTION]: true,
+      [ORGANIZATION_SECTION]: true,
+    },
     validateResponses: true,
     beforeRequest: () => Promise.resolve(),
     providers: [
@@ -533,4 +580,134 @@ describe('004/T5 — доступность раздела кампаний', ()
     expect((await fetch(base + path + '/current/business', { headers })).status).toBe(404)
     expect(partners.getUserAccess).not.toHaveBeenCalled()
   })
+})
+
+describe('010/T15 — назначение филиала', () => {
+  const employeeId = '018f4ca0-f068-7762-8a00-000000000004'
+  const branchId = '018f4ca0-f068-7762-8a00-000000000005'
+  const idempotencyKey = '018f4ca0-f068-7762-8a00-000000000006'
+  const path = '/api/v1/staff/employees/' + employeeId + '/branch'
+  const manager = {
+    roleCode: 'platform-manager-employee',
+    permissions: ['staff-team.access', 'staff.manage'],
+  }
+  const options = {
+    method: 'PUT',
+    headers: { ...headers, 'Idempotency-Key': idempotencyKey },
+    body: JSON.stringify({ branchId, expectedRevision: 1 }),
+  }
+
+  it('передаёт менеджера из сессии, ключ и версию без изменений при повторе', async () => {
+    const receipt = { branchId, revision: 2 }
+    for (let i = 0; i < 2; i++) {
+      partners.getUserAccess.mockResolvedValueOnce(manager)
+      partners.assignEmployeeBranch.mockResolvedValueOnce(receipt)
+      const response = await fetch(base + path, options)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(await response.json()).toEqual(receipt)
+      expect(partners.assignEmployeeBranch).toHaveBeenLastCalledWith(
+        {
+          actorUserId: userId,
+          employeeId,
+          branchId,
+          expectedRevision: 1,
+          idempotencyKey,
+        },
+        expect.anything(),
+      )
+    }
+    expect(auth.validateSession).toHaveBeenCalledWith(
+      { accessToken: 'token', userActivity: true },
+      expect.anything(),
+    )
+    expect(partners.getUserAccess).toHaveBeenCalledTimes(2)
+    expect(partners.assignEmployeeBranch).toHaveBeenCalledTimes(2)
+  })
+
+  it('отсекает гостя, подмену менеджера, неверный UUID и запрос без ключа', async () => {
+    expect(
+      (await fetch(base + path, { ...options, headers: { ...options.headers, cookie: '' } }))
+        .status,
+    ).toBe(401)
+    expect(
+      (
+        await fetch(base + path, {
+          ...options,
+          body: JSON.stringify({ actorUserId: userId, branchId, expectedRevision: 0 }),
+        })
+      ).status,
+    ).toBe(400)
+    expect((await fetch(base + path.replace(employeeId, 'invalid'), options)).status).toBe(400)
+    expect((await fetch(base + path, { ...options, headers })).status).toBe(400)
+    expect(partners.assignEmployeeBranch).not.toHaveBeenCalled()
+  })
+
+  it('R4.11 — требует роль менеджера, оба права и включённый раздел', async () => {
+    for (const access of [
+      { ...manager, roleCode: 'platform-branch-employee', branchId },
+      { ...manager, permissions: ['staff.manage'] },
+      { ...manager, permissions: ['staff-team.access'] },
+    ]) {
+      partners.getUserAccess.mockResolvedValueOnce(access)
+      expect((await fetch(base + path, options)).status).toBe(403)
+    }
+    const flags = gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient)
+    flags.set(STAFF_TEAM_SECTION, false)
+    try {
+      partners.getUserAccess.mockResolvedValueOnce(manager)
+      expect((await fetch(base + path, options)).status).toBe(403)
+    } finally {
+      flags.set(STAFF_TEAM_SECTION, true)
+    }
+    expect(partners.assignEmployeeBranch).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [status.NOT_FOUND, 404],
+    [status.PERMISSION_DENIED, 403],
+    [status.ABORTED, 409],
+    [status.UNAVAILABLE, 503],
+  ] as const)('не раскрывает данные при отказе Partners %i', async (code, http) => {
+    partners.getUserAccess.mockResolvedValueOnce(manager)
+    partners.assignEmployeeBranch.mockRejectedValueOnce({ code, details: employeeId })
+    const response = await fetch(base + path, options)
+    expect(response.status).toBe(http)
+    expect(await response.text()).not.toContain(employeeId)
+  })
+
+  it('отклоняет ответ с чужим филиалом или неверной ревизией', async () => {
+    for (const receipt of [
+      { branchId: employeeId, revision: 2 },
+      { branchId, revision: 1 },
+    ]) {
+      partners.getUserAccess.mockResolvedValueOnce(manager)
+      partners.assignEmployeeBranch.mockResolvedValueOnce(receipt)
+      expect((await fetch(base + path, options)).status).toBe(503)
+    }
+  })
+})
+
+it('010/T15 — в той же сессии после перевода прежняя ссылка неотличима от отсутствующей', async () => {
+  const employee = { roleCode: 'platform-branch-employee', permissions: ['staff-campaigns.access'] }
+  const moved = { ...employee, branchId: '018f4ca0-f068-7762-8a00-000000000016' }
+  const read = (id = 'item') => fetch(base + '/api/v1/test-staff/' + id, { headers })
+  partners.getUserAccess.mockResolvedValueOnce(employee)
+  expect((await read()).status).toBe(403)
+  partners.getUserAccess.mockResolvedValueOnce({ ...employee, branchId: fixtureBranch })
+  expect((await read()).status).toBe(200)
+  partners.getUserAccess.mockResolvedValueOnce(moved).mockResolvedValueOnce(moved)
+  const previous = await read()
+  const missing = await read('missing')
+  expect(previous.status).toBe(404)
+  expect(missing.status).toBe(404)
+  expect(await previous.json()).toEqual(await missing.json())
+  const flags = gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient)
+  flags.set(STAFF_CAMPAIGNS_SECTION, false)
+  try {
+    partners.getUserAccess.mockResolvedValueOnce({ ...employee, branchId: fixtureBranch })
+    expect((await read()).status).toBe(403)
+  } finally {
+    flags.set(STAFF_CAMPAIGNS_SECTION, true)
+  }
 })

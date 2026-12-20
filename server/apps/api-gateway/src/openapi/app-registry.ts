@@ -1,6 +1,10 @@
 import { fileURLToPath } from 'node:url'
 import { CampaignController } from '../campaigns'
-import { MY_CAMPAIGNS_SECTION, ORGANIZATION_SECTION } from '../auth/feature-flags.ts'
+import {
+  MY_CAMPAIGNS_SECTION,
+  ORGANIZATION_SECTION,
+  STAFF_TEAM_SECTION,
+} from '../auth/feature-flags.ts'
 import { AuthController } from '../auth/controller.ts'
 import { PlatformFeatureFlagsController } from '../feature-flags.ts'
 import { PartnersController } from '../partners/controller.ts'
@@ -73,6 +77,20 @@ export function createAppRegistry(
           controller: PartnersController,
           handler: operationId,
         })),
+        {
+          operationId: 'assignEmployeeBranch',
+          method: 'PUT',
+          path: '/v1/staff/employees/{employeeId}/branch',
+          controller: PartnersController,
+          handler: 'assignEmployeeBranch',
+          userActivity: true,
+          access: {
+            section: 'staff-team',
+            sectionPermission: 'staff-team.access',
+            actionPermissions: ['staff.manage'],
+            flag: STAFF_TEAM_SECTION,
+          },
+        },
         {
           operationId: 'createRoleInvitation',
           method: 'POST',

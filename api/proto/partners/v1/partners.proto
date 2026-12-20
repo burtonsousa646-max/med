@@ -9,6 +9,10 @@ import "google/protobuf/timestamp.proto";
 // ABORTED (409). Для занятого ИНН — ALREADY_EXISTS с кодом invitation_required.
 // Временная недоступность — UNAVAILABLE. Профиль и контакты выдаются доверенным потребителям.
 service PartnersService {
+  // Только Launcher. Возвращает филиал, когда все регионы однозначно указывают на него.
+  rpc ResolvePlacementBranch(ResolvePlacementBranchRequest) returns (ResolvePlacementBranchResponse);
+  // Только менеджер платформы. Повтор и конфликт проверяются по ключу и ревизии.
+  rpc AssignEmployeeBranch(AssignEmployeeBranchRequest) returns (AssignEmployeeBranchResponse);
   // Auth передаёт стабильный UUID регистрации. Повтор возвращает прежний user_id.
   rpc EnsureUserProfile(EnsureUserProfileRequest) returns (EnsureUserProfileResponse);
   // Возвращает профиль для подтверждённого пользователя. До членства организация отсутствует.
@@ -17,12 +21,14 @@ service PartnersService {
   rpc GetUserAccess(GetUserAccessRequest) returns (GetUserAccessResponse);
   // Проверяет ожидающее приглашение без изменения данных.
   rpc CheckInvitation(CheckInvitationRequest) returns (CheckInvitationResponse);
-  // Для оформления кампании. Сначала используется текущее членство, иначе регистрируется свободный ИНН.
+  // Для кабинета и оформления кампании. Первому представителю атомарно назначается partner-manager. Сначала используется текущее членство, иначе регистрируется свободный ИНН.
   rpc ResolveCampaignOrganization(ResolveCampaignOrganizationRequest) returns (ResolveCampaignOrganizationResponse);
   // Проверяет действующую пару. Для неподтверждённой пары NOT_FOUND без данных организации.
   rpc GetRepresentative(GetRepresentativeRequest) returns (GetRepresentativeResponse);
   // Новый ключ заменяет приглашение для той же организации и адреса. Повтор ключа возвращает тот же результат.
   rpc CreateInvitation(CreateInvitationRequest) returns (CreateInvitationResponse);
+  // Новые приглашения. Роль обязательна, прежний RPC выводится после перехода потребителей.
+  rpc CreateRoleInvitation(CreateRoleInvitationRequest) returns (CreateRoleInvitationResponse);
   // Подтверждённый адрес берётся из сессии Auth. Повтор тем же получателем идемпотентен.
   rpc AcceptInvitation(AcceptInvitationRequest) returns (AcceptInvitationResponse);
   // Создатель отзывает ожидающее приглашение. Повтор отзыва им же идемпотентен.
@@ -99,6 +105,17 @@ message CreateInvitationResponse {
   Invitation invitation = 1;
 }
 
+message CreateRoleInvitationRequest {
+  string actor_user_id = 1;
+  string recipient_email = 2;
+  string idempotency_key = 3;
+  string role_code = 4; // Только partner-manager или partner-employee.
+}
+
+message CreateRoleInvitationResponse {
+  Invitation invitation = 1;
+}
+
 message AcceptInvitationRequest {
   string actor_user_id = 1;
   string verified_email = 2;
@@ -163,6 +180,7 @@ message GetUserAccessRequest {
 message GetUserAccessResponse {
   string role_code = 1;
   repeated string permissions = 2;
+  optional string branch_id = 3; // Без филиала сотруднику филиала недоступны кампании.
 }
 
 message CheckInvitationRequest {
@@ -173,4 +191,26 @@ message CheckInvitationRequest {
 
 message CheckInvitationResponse {
   Invitation invitation = 1;
+}
+
+message ResolvePlacementBranchRequest {
+  repeated string region_ids = 1;
+}
+
+message ResolvePlacementBranchResponse {
+  // Нет значения — требуется распределение менеджером. Сбой справочника — UNAVAILABLE.
+  optional string branch_id = 1;
+}
+
+message AssignEmployeeBranchRequest {
+  string actor_user_id = 1;
+  string employee_id = 2;
+  string branch_id = 3;
+  uint32 expected_revision = 4; // 0 для первого назначения.
+  string idempotency_key = 5;
+}
+
+message AssignEmployeeBranchResponse {
+  string branch_id = 1;
+  uint32 revision = 2;
 }

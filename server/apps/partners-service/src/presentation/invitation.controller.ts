@@ -6,6 +6,7 @@ import type {
   CreateRoleInvitationRequest,
   RevokeInvitationRequest,
   AcceptInvitationRequest,
+  CheckInvitationRequest,
 } from '@platform/contracts/partners/v1/partners'
 import { Invitations } from '../application'
 import { rpcFailure } from './rpc-failure.ts'
@@ -14,7 +15,11 @@ import { rpcFailure } from './rpc-failure.ts'
 @Controller()
 export class InvitationController implements Pick<
   PartnersServiceController,
-  'createInvitation' | 'createRoleInvitation' | 'acceptInvitation' | 'revokeInvitation'
+  | 'createInvitation'
+  | 'createRoleInvitation'
+  | 'checkInvitation'
+  | 'acceptInvitation'
+  | 'revokeInvitation'
 > {
   /** Подключает сценарии приглашений. */
   constructor(@Inject(Invitations) private readonly invitations: Invitations) {}
@@ -42,7 +47,16 @@ export class InvitationController implements Pick<
     return this.receipt(id, expiresAt)
   }
 
-  /** Преобразует дату истечения в Timestamp обеих версий RPC. */
+  /** Возвращает только UUID и срок действия для подтверждённого адресата. */
+  @GrpcMethod('PartnersService', 'CheckInvitation')
+  async checkInvitation(request: CheckInvitationRequest) {
+    const { id, expiresAt } = await this.invitations
+      .check(request.userId, request.verifiedEmail, request.invitationId)
+      .catch(rpcFailure)
+    return this.receipt(id, expiresAt)
+  }
+
+  /** Преобразует дату истечения в Timestamp для создания и проверки. */
   private receipt(id: string, expiresAt: Date) {
     const ms = expiresAt.getTime()
     return {

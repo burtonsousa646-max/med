@@ -24,9 +24,20 @@ async function lockInvitation(tx: Prisma.TransactionClient, id: string) {
 }
 
 /** Команда допустима до точной границы срока ожидающего приглашения. */
-function requirePending(invitation: Invitation, now: Date) {
+function requirePending(invitation: Pick<Invitation, 'state' | 'expiresAt'>, now: Date) {
   if (invitation.state !== 'pending' || invitation.expiresAt <= now)
     throw new ProfileError('invitation_conflict')
+}
+
+/** Общие условия просмотра и вступления. При принятии проверяются заново под блокировкой. */
+function requireJoinable(
+  invitation: Pick<Invitation, 'state' | 'expiresAt' | 'roleCode'>,
+  organizationId: string | null,
+  now: Date,
+) {
+  requirePending(invitation, now)
+  if (organizationId || invitation.roleCode === null) throw new ProfileError('invitation_conflict')
+  return checkedInvitationRole(invitation.roleCode)
 }
 
 /** Атомарно меняет приглашения и членство в PostgreSQL. */
@@ -111,6 +122,22 @@ export class PrismaInvitations implements InvitationRepository {
     })
   }
 
+  /** Читает приглашение и членство в одном снимке без блокировок строк. */
+  async check(actor: string, email: string, id: string) {
+    const [row] = await this.db.$queryRaw<
+      (Pick<Invitation, 'state' | 'expiresAt' | 'roleCode'> & {
+        memberOrganizationId: string | null
+      })[]
+    >`
+      SELECT i.state, i.expires_at AS "expiresAt", i.role_code AS "roleCode",
+             p.organization_id AS "memberOrganizationId"
+      FROM invitations i JOIN user_profiles p ON p.id = ${actor}::uuid
+      WHERE i.id = ${id}::uuid AND i.recipient_email = ${email}`
+    if (!row) throw new ProfileError('not_found')
+    requireJoinable(row, row.memberOrganizationId, this.clock())
+    return { id, expiresAt: row.expiresAt }
+  }
+
   /** Связывает подтверждённого получателя с организацией при действующем приглашении. */
   accept(actor: string, email: string, id: string) {
     return this.db.$transaction(async (tx) => {
@@ -119,15 +146,12 @@ export class PrismaInvitations implements InvitationRepository {
       const invitation = await lockInvitation(tx, id)
       if (invitation.recipientEmail !== email) throw new ProfileError('not_found')
       if (invitation.state === 'accepted' && invitation.acceptedById === actor) return
-      requirePending(invitation, this.clock())
-      if (profile.organizationId || invitation.roleCode === null) {
-        throw new ProfileError('invitation_conflict')
-      }
+      const roleCode = requireJoinable(invitation, profile.organizationId, this.clock())
       await tx.userProfile.update({
         where: { id: actor },
         data: {
           organizationId: invitation.organizationId,
-          roleCode: checkedInvitationRole(invitation.roleCode),
+          roleCode,
         },
       })
       await tx.invitation.update({

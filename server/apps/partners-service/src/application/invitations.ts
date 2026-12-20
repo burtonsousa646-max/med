@@ -21,6 +21,11 @@ export class Invitations {
     )
   }
 
+  /** Проверяет доступ по подтверждённому адресу без принятия приглашения. */
+  async check(actor: string, verifiedEmail: string, id: string) {
+    return this.invitations.check(checkedId(actor), registrationEmail(verifiedEmail), checkedId(id))
+  }
+
   /** Использует адрес, подтверждённый в сессии получателя. */
   async accept(actor: string, verifiedEmail: string, id: string) {
     return this.invitations.accept(

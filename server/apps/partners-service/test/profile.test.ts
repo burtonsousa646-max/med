@@ -505,6 +505,8 @@ describe('Профиль пользователя через gRPC', () => {
       firstValueFrom(
         partners.createRoleInvitation({ actorUserId, recipientEmail, idempotencyKey, roleCode }),
       )
+    const check = (invitationId: string, verifiedEmail = email, userId = recipient) =>
+      firstValueFrom(partners.checkInvitation({ userId, verifiedEmail, invitationId }))
     const accept = (invitationId: string, verifiedEmail = email, actorUserId = recipient) =>
       firstValueFrom(partners.acceptInvitation({ actorUserId, verifiedEmail, invitationId }))
     const revoke = (invitationId: string, actorUserId = creator) =>
@@ -513,10 +515,80 @@ describe('Профиль пользователя через gRPC', () => {
       await db.invitation.deleteMany({ where: { organizationId: org.organizationId } })
       await removeFixture([creator, recipient])
     })
-    return { creator, org, recipient, email, create, invite, accept, revoke }
+    return { creator, org, recipient, email, create, invite, check, accept, revoke }
   }
 
   describe('Приглашения через gRPC', () => {
+    it('010 R1.6 — повторное чтение возвращает квитанцию и не меняет приглашение, доставку и профиль', async () => {
+      const f = await invitationFixture()
+      const key = randomUUID()
+      const receipt = await f.invite(key, 'partner-employee')
+      const readInvitation = () =>
+        db.invitation.findUniqueOrThrow({ where: { id: key }, include: { delivery: true } })
+      const readProfile = () => db.userProfile.findUniqueOrThrow({ where: { id: f.recipient } })
+      const before = await readInvitation()
+      const profile = await readProfile()
+      expect(await f.check(key.toUpperCase(), f.email.toUpperCase())).toEqual(receipt)
+      expect(await f.check(key)).toEqual(receipt)
+      expect(await readInvitation()).toEqual(before)
+      expect(await readProfile()).toEqual(profile)
+      await f.accept(key)
+      await expect(f.check(key)).rejects.toMatchObject({ code: status.ABORTED })
+      await f.accept(key)
+      expect(await access(f.recipient, f.org.organizationId)).toBe('partner-employee')
+    })
+
+    it('010 R1.6 — скрывает чужую ссылку и проверяет идентификаторы и адрес сессии', async () => {
+      const f = await invitationFixture()
+      const key = randomUUID()
+      await f.invite(key, 'partner-manager')
+      const hidden = { code: status.NOT_FOUND, details: 'Ресурс не найден' }
+      await expect(f.check(randomUUID())).rejects.toMatchObject(hidden)
+      await expect(f.check(key, 'other@example.test')).rejects.toMatchObject(hidden)
+      await expect(f.check(key, f.email, randomUUID())).rejects.toMatchObject(hidden)
+      await expect(f.check('bad')).rejects.toMatchObject({ code: status.INVALID_ARGUMENT })
+      await expect(f.check(key, 'bad')).rejects.toMatchObject({ code: status.INVALID_ARGUMENT })
+      await expect(f.check(key, f.email, 'bad')).rejects.toMatchObject({
+        code: status.INVALID_ARGUMENT,
+      })
+    })
+
+    it('010 R1.6 — после просмотра замена и отзыв закрывают и чтение, и принятие', async () => {
+      const f = await invitationFixture()
+      const legacy = randomUUID()
+      await f.create(legacy)
+      await expect(f.check(legacy)).rejects.toMatchObject({ code: status.ABORTED })
+      const first = randomUUID()
+      const next = randomUUID()
+      await f.invite(first, 'partner-manager')
+      await f.check(first)
+      await f.invite(next, 'partner-employee')
+      await f.check(next)
+      await f.revoke(next)
+      for (const id of [first, next]) {
+        await expect(f.check(id)).rejects.toMatchObject({ code: status.ABORTED })
+        await expect(f.accept(id)).rejects.toMatchObject({ code: status.ABORTED })
+        await expect(f.check(id, 'other@example.test')).rejects.toMatchObject({
+          code: status.NOT_FOUND,
+        })
+      }
+      expect(await db.userProfile.findUniqueOrThrow({ where: { id: f.recipient } })).toMatchObject({
+        organizationId: null,
+        roleCode: 'partner-manager',
+      })
+    })
+
+    it('010 R1.6 — членство, возникшее после просмотра, исключает вступление по ссылке', async () => {
+      const f = await invitationFixture()
+      const key = randomUUID()
+      await f.invite(key, 'partner-employee')
+      await f.check(key)
+      const { organization } = await resolve(f.recipient, freeInn())
+      await expect(f.check(key)).rejects.toMatchObject({ code: status.ABORTED })
+      await expect(f.accept(key)).rejects.toMatchObject({ code: status.ABORTED })
+      expect(await access(f.recipient, organization!.organizationId)).toBe('partner-manager')
+    })
+
     it.each(['partner-manager', 'partner-employee'])(
       'R4.2, R4.3 — назначает %s только при вступлении, повтор не меняет роль',
       async (roleCode) => {
@@ -696,10 +768,14 @@ describe('Профиль пользователя через gRPC', () => {
       const second = await repo.create(f.creator, otherEmail, key, 'partner-employee')
       expect(second.expiresAt.getTime()).toBe(start + 5 * 24 * 60 * 60_000)
       now = second.expiresAt.getTime() - 1
+      expect(await repo.check(f.recipient, f.email, first.id)).toEqual(first)
       await repo.accept(f.recipient, f.email, first.id)
       now += 1
       const expiredRecipient = await newUser()
       onTestFinished(() => removeFixture([expiredRecipient]))
+      await expect(repo.check(expiredRecipient, otherEmail, key)).rejects.toThrow(
+        'invitation_conflict',
+      )
       await expect(repo.accept(expiredRecipient, otherEmail, key)).rejects.toThrow(
         'invitation_conflict',
       )

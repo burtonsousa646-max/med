@@ -7,3 +7,7 @@ CREATE DATABASE unleash;
 -- Базы Offers Service для локальной работы и интеграционных тестов.
 CREATE DATABASE offers_service;
 CREATE DATABASE offers_service_test;
+
+-- Раздельные базы Campaign Launcher для локальной работы и интеграционных тестов.
+CREATE DATABASE campaign_launcher_service;
+CREATE DATABASE campaign_launcher_service_test;

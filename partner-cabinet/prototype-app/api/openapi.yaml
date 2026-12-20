@@ -1924,6 +1924,15 @@ components:
           type: string
           enum: [received, signed, verified, published]
           description: Этап кампании для воронки. У опубликованных ранее кампаний сохраняется published. Только для карточек кампаний.
+        intake:
+          type: object
+          description: Прохождение до модерации. Только для карточек кампаний.
+          required: [hasSignedCopy, reachedReview, firstUploadAt, confirmedAt]
+          properties:
+            hasSignedCopy: { type: boolean, description: По кампании загружали подписанный экземпляр её договора. Повторно использованный договор не учитывается. }
+            reachedReview: { type: boolean, description: Кампания хотя бы раз дошла до модерации. }
+            firstUploadAt: { type: [integer, 'null'], description: Дата первой загрузки в миллисекундах Unix. Null при пропущенном этапе или неизвестной дате. }
+            confirmedAt: { type: [integer, 'null'], description: Дата подтверждения договора этой кампании в миллисекундах Unix. Null при пропущенном этапе или неизвестной дате. }
     CabinetDashboardOverview:
       type: object
       required: [today, groups, recent]

@@ -1928,6 +1928,17 @@ export interface components {
              * @enum {string}
              */
             milestone?: "received" | "signed" | "verified" | "published";
+            /** @description Прохождение до модерации. Только для карточек кампаний. */
+            intake?: {
+                /** @description По кампании загружали подписанный экземпляр её договора. Повторно использованный договор не учитывается. */
+                hasSignedCopy: boolean;
+                /** @description Кампания хотя бы раз дошла до модерации. */
+                reachedReview: boolean;
+                /** @description Дата первой загрузки в миллисекундах Unix. Null при пропущенном этапе или неизвестной дате. */
+                firstUploadAt: number | null;
+                /** @description Дата подтверждения договора этой кампании в миллисекундах Unix. Null при пропущенном этапе или неизвестной дате. */
+                confirmedAt: number | null;
+            };
         };
         CabinetDashboardOverview: {
             /** @description Номер календарного дня по Москве от начала Unix-эпохи */

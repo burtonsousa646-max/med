@@ -757,7 +757,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const innTab=page.getByRole('tab',{name:'По ИНН',exact:true})
   const innPanel=page.getByRole('tabpanel',{name:'По ИНН',exact:true})
   const innNext=innPanel.getByRole('button',{name:'Заполнить по ИНН',exact:true})
-  const requisitesHint=page.getByText('Введите ИНН или загрузите карточку компании с реквизитами. Мы автоматически подставим данные в договор.',{exact:true})
+  const requisitesHint=page.getByText('Заполните реквизиты по ИНН, загрузите карточку компании или внесите данные вручную. Чтобы продолжить позже, сохраните черновик.',{exact:true})
   await requisitesHint.waitFor()
   await innTab.click()
   await innPanel.getByLabel('ИНН компании или ИП').fill('0000000000')

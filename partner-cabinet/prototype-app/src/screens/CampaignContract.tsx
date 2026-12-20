@@ -245,7 +245,7 @@ function Requisites({id,initial,record,onSave,onSubmitCampaign,file,fileSource,f
   const additional=useRef<HTMLDetailsElement>(null)
   function field(key:DetailKey) {
     return <ContractField key={key} field={key} inn={inn} value={fields[key]??''} required={required.includes(key)}
-      autoFocus={!manualInn&&key==='legalName'} onChange={value=> { setDraft({...fields,[key]:value}); }}/>
+      autoFocus={!manualInn&&key==='legalName'} onChange={value=> { setDraft({...(manualInn?fields:overrides),[key]:value}); }}/>
   }
   function startEditing() {
     originalFile.current={file,fileSource,fileFields}
@@ -317,14 +317,15 @@ function Requisites({id,initial,record,onSave,onSubmitCampaign,file,fileSource,f
       </fieldset>}
     </>}
     {!manualInn&&<>
-        {allowAttachment&&(!editing||!!record)&&<RequisitesFile pendingPhoto={pendingPhoto} onReading={onReading} name={fileSource?.name ?? file?.name} disabled={busy}
+        {allowAttachment&&<RequisitesFile pendingPhoto={pendingPhoto} onReading={onReading} name={fileSource?.name ?? file?.name} disabled={busy}
           onRemove={()=> { setFile(undefined); }} onAttach={image=> { setFile(image,fileSource); }}
           onImport={(result,source,annex)=>{
             if(result.inn && result.inn!==inn)throw new Error('ИНН в файле отличается от ИНН договора. Проверьте файл.')
             if(!result.inn)throw new Error('Не удалось проверить ИНН. Выберите файл с ИНН компании.')
-            const edited=Object.fromEntries(Object.entries(overrides??{}).filter(([key,value])=>value!==initial[key as DetailKey]))
+            const previous={...initial,...fileFields}
+            const edited=Object.fromEntries(Object.entries(overrides??{}).filter(([key,value])=>value!==previous[key as DetailKey]))
             setFile(annex,source,result.details)
-            setDraft({...result.details,...edited})
+            setDraft(record?{...result.details,...edited}:edited)
           }}/>}
       {record?.attachmentName&&!file&&<small>Чтобы включить прежнее приложение в новую версию, выберите файл снова.</small>}
     </>}
@@ -423,7 +424,7 @@ export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onR
   const savePrepared=(r:ContractRecord)=>{onSave(r);update({editing:false,fields:undefined,beforeEdit:undefined,manual:undefined,rightsHolder:undefined,lookupInn:undefined})}
   if(record&&(!editing||record.signedAt||record.submissionId))return <>{preview&&<ContractPreview record={preview} onClose={()=> { setPreview(null); }}/>}<ContractDocument record={record}/>{delivery&&<p role={delivery.error?'alert':'status'} className={delivery.error?'bl-error':undefined}>{delivery.text}</p>}{!record.signedAt&&!record.submissionId&&<button className="mvp-requisite-link" type="button" onClick={()=> { setEditing(true); }}><Pencil size={15} aria-hidden="true"/>Изменить реквизиты</button>}{children}</>
   if(!record&&(!confirmed||method==='manual'))return <><div className="mvp-contract-entry" data-method={method}>
-    <p className="bl-body bl-secondary" id={tabsId+'-hint'}>Введите ИНН или загрузите карточку компании с реквизитами. Мы автоматически подставим данные в договор.</p>
+    <p className="bl-body bl-secondary" id={tabsId+'-hint'}>Заполните реквизиты по ИНН, загрузите карточку компании или внесите данные вручную. Чтобы продолжить позже, сохраните черновик.</p>
     <div className="mvp-method-tabs" role="tablist" aria-label="Способ заполнения реквизитов" aria-describedby={tabsId+'-hint'}>
       {contractMethods.map(({value,label,Icon},index)=><button key={value} id={tabsId+'-tab-'+value} role="tab" type="button"
         aria-selected={method===value} aria-controls={tabsId+'-panel-'+value} tabIndex={method===value?0:-1} disabled={fileBusy}
@@ -450,7 +451,8 @@ export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onR
             onImport={async (info,fileSource,attachment,signal)=>{
               const company=info.details.legalName?.trim().slice(0,80)??''
               const inn=info.inn
-              flushSync(()=> { update({attachment,fileSource,fileFields:info.details,inn,companyName:company,confirmedInn:undefined,fields:undefined,...resetRightsHolderFor(inn)}); })
+              flushSync(()=> { update({attachment,fileSource,fileFields:info.details,inn,companyName:company,confirmedInn:undefined,
+                fields:input.inn===inn?input.fields:undefined,...resetRightsHolderFor(inn)}); })
               if(innError(inn)||partnerFieldError('legalName',company,inn,true))return
               const draftVersion=await beforeGenerate()
               signal?.throwIfAborted()
@@ -472,9 +474,13 @@ export function ContractStep({id,record,onSave,onSubmitCampaign,input,update,onR
           key={method==='file'?[input.fileSource?.name,input.fileSource?.inn].join('/'):method}
           disabled={fileBusy} onBusy={onReading} session={session} manualEntry={method==='file'} draft={input}
           detectedInn={method==='file'?input.fileSource?.inn:undefined}
+          onManualEntry={()=> {
+            selectMethod('manual')
+            document.getElementById(tabsId+'-tab-manual')?.focus()
+          }}
           onDraftChange={({inn,companyName})=> { update({inn,confirmedInn:undefined,...resetRightsHolderFor(inn??''),
             ...(method==='file'&&input.fileSource?{companyName,fileSource:{...input.fileSource,enteredInn:inn}}:{lookupInn:inn})}); }}
-          contractDraft={{id,flush:beforeGenerate}} onConfirm={(company,fromLookup)=> { update({inn:company.inn,confirmedInn:company.inn,fields:undefined,
+          contractDraft={{id,flush:beforeGenerate}} onConfirm={(company,fromLookup)=> { update({inn:company.inn,confirmedInn:company.inn,fields:method==='file'&&input.inn===company.inn?input.fields:undefined,
             ...(method!=='file' && {attachment:undefined,fileSource:undefined,fileFields:undefined}),method:method==='file'?'file':fromLookup?'inn':'manual',editing:false,...resetRightsHolderFor(company.inn)}); }}/>}
       </>}
     </div>)}

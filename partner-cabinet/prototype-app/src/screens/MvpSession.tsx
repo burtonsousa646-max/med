@@ -228,9 +228,9 @@ export async function savePartnerCompany(session:MvpSession,company:Profile,bind
   void queryClient.invalidateQueries({queryKey:['partner-drafts',session.email]})
 }
 
-export function CompanyInnForm({session,onClose,manualEntry=false,detectedInn,draft,onDraftChange,contractDraft,onConfirm,disabled=false,onBusy}:{
+export function CompanyInnForm({session,onClose,manualEntry=false,detectedInn,draft,onDraftChange,contractDraft,onConfirm,onManualEntry,disabled=false,onBusy}:{
   session:MvpSession;onClose?:()=>void;manualEntry?:boolean;detectedInn?:string;draft?:CompanyDraft;onDraftChange?:(values:CompanyDraft)=>void
-  contractDraft?:{id:string;flush:()=>Promise<number>};onConfirm?:(profile:Profile,fromLookup:boolean)=>void;disabled?:boolean;onBusy?:(busy:boolean)=>void
+  contractDraft?:{id:string;flush:()=>Promise<number>};onConfirm?:(profile:Profile,fromLookup:boolean)=>void;onManualEntry?:()=>void;disabled?:boolean;onBusy?:(busy:boolean)=>void
 }) {
   const [local,setLocal]=useState<CompanyDraft>({})
   const {inn='',companyName:manual=''}=draft??local
@@ -262,9 +262,19 @@ export function CompanyInnForm({session,onClose,manualEntry=false,detectedInn,dr
     if (!allowed || pending.current) return
     const controller=new AbortController()
     pending.current=controller
-    setBusy(true);onBusy?.(true);setError('')
+    setBusy(true);onBusy?.(true);setError('');if(searchOnSubmit)setLookupError('')
     try {
-      const registry=searchOnSubmit ? await lookupCompany(inn,controller.signal) : found
+      let registry=found
+      if (searchOnSubmit) {
+        try {
+          registry = await lookupCompany(inn, AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]))
+        } catch (e) {
+          if (controller.signal.aborted) return
+          if (!onManualEntry || jsonObject(e)?.status === 409) throw e
+          setLookupError('Не удалось получить реквизиты по ИНН. Продолжите вручную или повторите поиск.')
+          return
+        }
+      }
       if(controller.signal.aborted)return
       const company=registry ?? {inn,company:manual.trim(),addr:''}
       const binding=contractDraft ? {draftId:contractDraft.id,draftVersion:await contractDraft.flush()} : {}
@@ -307,6 +317,10 @@ export function CompanyInnForm({session,onClose,manualEntry=false,detectedInn,dr
       onBlur={()=> { setNameTouched(true); }} onChange={e => {update({inn,companyName:e.target.value});setError('')}}/></label>
       {nameTouched&&nameError&&<small id={errorId+'-name'} className="bl-error">{nameError}</small>}</>}
     {contractDraft&&session.profile&&validInn&&!mismatch&&session.profile.inn!==inn&&<p className="bl-caption">После подтверждения эта компания станет текущей в кабинете.</p>}
+    {searchOnSubmit && lookupError && <>
+      <p role="alert" className="bl-caption bl-error">{lookupError}</p>
+      <button type="button" className="mvp-requisite-link" disabled={disabled||busy} onClick={onManualEntry}>Продолжить вручную</button>
+    </>}
     {error && <p role="alert" className="bl-caption bl-error">{error}</p>}
     {!searchOnSubmit&&<div className={onClose ? "bl-row" : "bl-stack"}>
       {submit}

@@ -6,6 +6,8 @@ info:
 servers:
   - url: /api
 tags:
+  - name: feature-flags
+    description: Флаги разделов кабинета.
   - name: partners
     description: Доступ к кабинету и приглашения партнёров.
 security:
@@ -49,9 +51,112 @@ paths:
           $ref: ../openapi-shared/auth-partners.yaml#/components/responses/Internal
         '503':
           $ref: ../openapi-shared/auth-partners.yaml#/components/responses/Unavailable
+  /v1/feature-flags/{web-app}:
+    get:
+      operationId: getFeatureFlags
+      parameters:
+        - name: web-app
+          in: path
+          required: true
+          description: Идентификатор веб-приложения. Поддерживаются landing, app и backoffice.
+          schema:
+            type: string
+            pattern: '^[a-z][a-z0-9-]*$'
+      x-web-app-feature-flags:
+        landing: LandingFeatureFlags
+        app: AppFeatureFlags
+        backoffice: BackofficeFeatureFlags
+      summary: Флаги функциональности приложения
+      tags:
+        - feature-flags
+      security: []
+      responses:
+        '200':
+          description: Флаги из белого списка запрошенного веб-приложения.
+          headers:
+            Cache-Control:
+              description: Ответ не хранится в HTTP-кешах.
+              schema:
+                type: string
+                const: no-store
+            X-Request-Id:
+              description: Идентификатор запроса, созданный Gateway.
+              schema:
+                type: string
+                format: uuid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureFlags'
+        '400':
+          $ref: ../openapi-shared/suggestions.yaml#/components/responses/InvalidRequest
+        '404':
+          description: Веб-приложение с указанным идентификатором не зарегистрировано.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                $ref: ../openapi-shared/suggestions.yaml#/components/schemas/Error
+        '500':
+          $ref: ../openapi-shared/suggestions.yaml#/components/responses/InternalError
+        '503':
+          $ref: ../openapi-shared/suggestions.yaml#/components/responses/ServiceUnavailable
 components:
   securitySchemes:
     Access:
       type: apiKey
       in: cookie
       name: access_token
+  schemas:
+    FeatureFlags:
+      description: Набор флагов определяется значением web-app.
+      anyOf:
+        - $ref: '#/components/schemas/LandingFeatureFlags'
+        - $ref: '#/components/schemas/AppFeatureFlags'
+        - $ref: '#/components/schemas/BackofficeFeatureFlags'
+    LandingFeatureFlags:
+      type: object
+      description: Белый список флагов лендинга.
+      additionalProperties: false
+      properties: {}
+    AppFeatureFlags:
+      type: object
+      description: Белый список флагов личного кабинета.
+      additionalProperties: false
+      properties:
+        app.section.dashboard:
+          description: Доступность раздела «Главная».
+          type: boolean
+        app.section.my-campaigns:
+          description: Доступность раздела «Мои кампании».
+          type: boolean
+        app.section.stats:
+          description: Доступность раздела «Статистика».
+          type: boolean
+        app.section.organization:
+          description: Доступность раздела «Организация».
+          type: boolean
+        app.section.staff-tasks:
+          description: Очередь сотрудника.
+          type: boolean
+        app.section.staff-campaigns:
+          description: Кампании филиалов.
+          type: boolean
+        app.section.staff-team:
+          description: Управление сотрудниками.
+          type: boolean
+        app.section.staff-showcase:
+          description: Реестр витрины.
+          type: boolean
+        app.section.staff-stats:
+          description: Воронка сотрудника.
+          type: boolean
+    BackofficeFeatureFlags:
+      type: object
+      description: Белый список флагов бэкофиса.
+      additionalProperties: false
+      properties: {}

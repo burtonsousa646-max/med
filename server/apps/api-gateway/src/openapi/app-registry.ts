@@ -59,6 +59,7 @@ export function createAppRegistry(
           [
             ['getPartnerAccess', 'GET', '/v1/partners/access', false],
             ['getOwnPartnerProfile', 'GET', '/v1/partners/profile', false],
+            ['checkPartnerInvitation', 'GET', '/v1/partners/invitations/{invitationId}', false],
             ['createPartnerInvitation', 'POST', '/v1/partners/invitations/{invitationId}', true],
             ['acceptPartnerInvitation', 'PATCH', '/v1/partners/invitations/{invitationId}', true],
             ['revokePartnerInvitation', 'DELETE', '/v1/partners/invitations/{invitationId}', true],

@@ -192,6 +192,34 @@ paths:
         schema:
           type: string
           format: uuid
+    get:
+      operationId: checkPartnerInvitation
+      summary: Проверить действительность приглашения и право получателя
+      tags: [partners]
+      security:
+        - Access: []
+      responses:
+        '200':
+          description: Приглашение доступно текущему пользователю и может быть принято.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: no-store }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+        '400':
+          $ref: '#/components/responses/AuthPartnersInvalidRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/Internal'
+        '503':
+          $ref: '#/components/responses/Unavailable'
     post:
       operationId: createPartnerInvitation
       summary: Пригласить коллегу в свою организацию

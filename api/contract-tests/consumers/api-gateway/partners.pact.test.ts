@@ -38,6 +38,23 @@ describe('Контракт Gateway → Partners', () => {
           client.getUserProfile({ userId }, new RequestScope(3000)),
       },
       {
+        name: 'проверить приглашение без принятия',
+        state: 'приглашение ожидает получателя',
+        method: 'CheckInvitation',
+        request: { user_id: userId, verified_email: email, invitation_id: invitationId },
+        response: {
+          invitation: {
+            invitation_id: invitationId,
+            expires_at: { seconds: "matching(type, '1800000000')", nanos: 'matching(type, 0)' },
+          },
+        },
+        call: (client: PartnersGrpcClient) =>
+          client.checkInvitation(
+            { userId, verifiedEmail: email, invitationId },
+            new RequestScope(3000),
+          ),
+      },
+      {
         name: 'создать приглашение',
         state: 'первый представитель может пригласить',
         method: 'CreateInvitation',

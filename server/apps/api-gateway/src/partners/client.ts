@@ -19,6 +19,8 @@ import type {
   CreateInvitationResponse,
   CreateRoleInvitationRequest,
   CreateRoleInvitationResponse,
+  CheckInvitationRequest,
+  CheckInvitationResponse,
   AcceptInvitationRequest,
   AcceptInvitationResponse,
   RevokeInvitationRequest,
@@ -37,6 +39,7 @@ interface NativePartners extends Client {
   getUserProfile: Unary<GetUserProfileRequest, GetUserProfileResponse>
   createInvitation: Unary<CreateInvitationRequest, CreateInvitationResponse>
   createRoleInvitation: Unary<CreateRoleInvitationRequest, CreateRoleInvitationResponse>
+  checkInvitation: Unary<CheckInvitationRequest, CheckInvitationResponse>
   acceptInvitation: Unary<AcceptInvitationRequest, AcceptInvitationResponse>
   revokeInvitation: Unary<RevokeInvitationRequest, RevokeInvitationResponse>
 }
@@ -86,6 +89,15 @@ export class PartnersGrpcClient {
     return this.executor.execute<CreateRoleInvitationResponse>(
       (metadata, deadline, callback) =>
         this.client.createRoleInvitation(request, metadata, { deadline }, callback),
+      scope,
+    )
+  }
+
+  /** Проверяет адресата по сессии, не отправляя команду принятия. */
+  checkInvitation(request: CheckInvitationRequest, scope: RequestScope) {
+    return this.executor.execute<CheckInvitationResponse>(
+      (metadata, deadline, callback) =>
+        this.client.checkInvitation(request, metadata, { deadline }, callback),
       scope,
     )
   }

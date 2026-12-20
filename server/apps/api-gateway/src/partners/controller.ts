@@ -125,15 +125,34 @@ export class PartnersController {
     this.sendInvitation(res, invitationId.toLowerCase(), result.invitation)
   }
 
-  /** Обе версии возвращают одну квитанцию после проверки ключа и срока действия. */
-  private sendInvitation(res: Response, invitationId: string, invitation: Invitation | undefined) {
+  /** Читает приглашение по подтверждённой личности без изменения членства. */
+  @Get('/v1/partners/invitations/:invitationId')
+  async checkPartnerInvitation(
+    @Param('invitationId') invitationId: string,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { userId, verifiedEmail } = this.identity(req)
+    const result = await this.partners
+      .checkInvitation({ userId, verifiedEmail, invitationId }, this.contexts.get(req))
+      .catch(partnersFailure)
+    this.sendInvitation(res, invitationId.toLowerCase(), result.invitation, 200)
+  }
+
+  /** Выдаёт только UUID и срок действия после проверки ответа Partners. */
+  private sendInvitation(
+    res: Response,
+    invitationId: string,
+    invitation: Invitation | undefined,
+    httpStatus: 200 | 201 = 201,
+  ) {
     if (!invitation?.expiresAt || invitation.invitationId !== invitationId)
       throw new GatewayError(503)
     const milliseconds =
       Number(invitation.expiresAt.seconds) * 1000 + Math.floor(invitation.expiresAt.nanos / 1000000)
     if (!Number.isFinite(milliseconds) || !Number.isFinite(new Date(milliseconds).getTime()))
       throw new GatewayError(503)
-    res.status(201).json({
+    res.status(httpStatus).json({
       invitationId: invitation.invitationId,
       expiresAt: new Date(milliseconds).toISOString(),
     })

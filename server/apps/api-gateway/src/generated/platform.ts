@@ -87,7 +87,8 @@ export interface paths {
             };
             cookie?: never;
         };
-        get?: never;
+        /** Проверить действительность приглашения и право получателя */
+        get: operations["checkPartnerInvitation"];
         put?: never;
         /**
          * Пригласить коллегу в свою организацию
@@ -425,15 +426,15 @@ export interface components {
             organization?: components["schemas"]["Organization"];
             canInvite: boolean;
         };
-        InvitationRequest: {
-            /** Format: email */
-            recipientEmail: string;
-        };
         Invitation: {
             /** Format: uuid */
             invitationId: string;
             /** Format: date-time */
             expiresAt: string;
+        };
+        InvitationRequest: {
+            /** Format: email */
+            recipientEmail: string;
         };
         RoleInvitation: {
             /** Format: email */
@@ -966,6 +967,35 @@ export interface operations {
             400: components["responses"]["AuthPartnersInvalidRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    checkPartnerInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Приглашение доступно текущему пользователю и может быть принято. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invitation"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["Internal"];
             503: components["responses"]["Unavailable"];
         };

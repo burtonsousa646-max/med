@@ -60,6 +60,126 @@
       }
     },
     {
+      "description": "создание без права",
+      "providerStates": [
+        {
+          "name": "нет права создания кампании"
+        }
+      ],
+      "request": {
+        "body": {
+          "proposal": {
+            "title": "Скидка без прав"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "018f4ca0-f068-7762-8a00-000000004006"
+        },
+        "method": "POST",
+        "path": "/api/v1/campaign/drafts"
+      },
+      "response": {
+        "body": {
+          "code": "operation_access_denied"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 403
+      }
+    },
+    {
+      "description": "создание без реквизитов бизнеса",
+      "providerStates": [
+        {
+          "name": "партнёр впервые меняет предложение"
+        }
+      ],
+      "request": {
+        "body": {
+          "proposal": {
+            "title": "Скидка"
+          }
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "018f4ca0-f068-7762-8a00-000000004006"
+        },
+        "method": "POST",
+        "path": "/api/v1/campaign/drafts"
+      },
+      "response": {
+        "body": {
+          "authorId": "018f4ca0-f068-7762-8a00-000000000002",
+          "id": "018f4ca0-f068-7762-8a00-000000004005",
+          "lockedFields": [],
+          "proposal": {
+            "title": "Скидка"
+          },
+          "revision": 1,
+          "status": "draft"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 201
+      }
+    },
+    {
+      "description": "сохранение старой версии",
+      "providerStates": [
+        {
+          "name": "версия кампании изменилась"
+        }
+      ],
+      "request": {
+        "body": {
+          "business": {},
+          "proposal": {
+            "title": "Скидка"
+          },
+          "revision": 1
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "018f4ca0-f068-7762-8a00-000000004006"
+        },
+        "method": "PUT",
+        "path": "/api/v1/campaign/drafts/018f4ca0-f068-7762-8a00-000000004005"
+      },
+      "response": {
+        "body": {
+          "code": "conflict"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 409
+      }
+    },
+    {
+      "description": "чтение без входа",
+      "providerStates": [
+        {
+          "name": "нет сессии партнёра"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/campaign/drafts"
+      },
+      "response": {
+        "body": {
+          "code": "unauthenticated"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 401
+      }
+    },
+    {
       "description": "чтение доступов кабинета",
       "providerStates": [
         {
@@ -103,6 +223,27 @@
           "Content-Type": "application/json"
         },
         "status": 200
+      }
+    },
+    {
+      "description": "чтение чужой кампании",
+      "providerStates": [
+        {
+          "name": "кампания недоступна партнёру"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/campaign/drafts/018f4ca0-f068-7762-8a00-000000004005"
+      },
+      "response": {
+        "body": {
+          "code": "not_found"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 404
       }
     }
   ],

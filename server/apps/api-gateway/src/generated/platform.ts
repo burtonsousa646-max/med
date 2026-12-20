@@ -4,6 +4,43 @@
  */
 
 export interface paths {
+    "/v1/campaign/drafts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить доступные черновики и кампании */
+        get: operations["listCampaigns"];
+        put?: never;
+        /** Сохранить первое изменение */
+        post: operations["createCampaignDraft"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaign/drafts/{draftId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Прочитать сохранённую версию */
+        get: operations["getCampaignDraft"];
+        /** Заменить данные черновика */
+        put: operations["saveCampaignDraft"];
+        post?: never;
+        /** Удалить черновик */
+        delete: operations["deleteCampaignDraft"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/partners/access": {
         parameters: {
             query?: never;
@@ -278,12 +315,100 @@ export interface components {
         };
         /** @description Белый список флагов бэкофиса. */
         BackofficeFeatureFlags: Record<string, never>;
+        CampaignLocation: {
+            name?: string;
+            address?: string;
+            /** Format: uuid */
+            salesPointId?: string;
+        };
+        CampaignBusinessInput: {
+            inn?: string;
+            phone?: string;
+            email?: string;
+            customerName?: string;
+            industry?: string;
+            city?: string;
+            website?: string;
+            kpp?: string;
+            ogrn?: string;
+            okved?: string;
+            registryAddress?: string;
+            businessName?: string;
+            offerAccepted?: boolean;
+            locations?: components["schemas"]["CampaignLocation"][];
+        };
+        CampaignProposal: {
+            title?: string;
+            terms?: string;
+            promoCode?: string;
+            activationUrl?: string;
+            discountPercent?: number;
+            /** @enum {string} */
+            channel?: "online" | "offline";
+            /** Format: date */
+            startsOn?: string;
+            /** Format: date */
+            endsOn?: string;
+            regionIds?: string[];
+        };
+        CampaignDraft: {
+            /** Format: uuid */
+            id: string;
+            revision: number;
+            /** Format: uuid */
+            authorId: string;
+            /** Format: uuid */
+            organizationId?: string;
+            /** Format: uuid */
+            offerId?: string;
+            rejectionReason?: string;
+            lockedFields: ("inn" | "phone" | "email" | "customer_name")[];
+            /** @enum {string} */
+            status: "draft" | "pending" | "changes_required" | "approved" | "signature_required" | "signature_review" | "moderation" | "awaiting_publication" | "dispatched" | "published" | "delivery_rejected";
+            business?: components["schemas"]["CampaignBusinessInput"];
+            proposal?: components["schemas"]["CampaignProposal"];
+            /** Format: uuid */
+            contractVersionId?: string;
+            /** Format: uuid */
+            signedCopyId?: string;
+        };
+        CampaignList: {
+            items: components["schemas"]["CampaignDraft"][];
+            nextCursor?: string;
+        };
         AuthPartnersError: {
             code: string;
             message: string;
             details?: {
                 [key: string]: unknown;
             };
+        };
+        /** @description Первое изменение. Пустые вложенные объекты без введённых значений отклоняются. */
+        CampaignCreate: {
+            business?: components["schemas"]["CampaignBusinessInput"];
+            proposal?: components["schemas"]["CampaignProposal"];
+        } | {
+            business: Record<string, never>;
+        } | {
+            proposal: Record<string, never>;
+        };
+        CampaignError: {
+            /** @description Машинный код в lower_snake_case. */
+            code: string;
+            /** @description Сообщение на русском языке. */
+            message: string;
+            details?: {
+                /** @description Путь к ошибочному полю и машинный код нарушения без исходного значения. */
+                fields: {
+                    [key: string]: string;
+                };
+            };
+        };
+        /** @description Полный снимок редактируемых полей. Отсутствующие редактируемые значения очищаются. */
+        CampaignSave: {
+            revision: number;
+            business: components["schemas"]["CampaignBusinessInput"];
+            proposal: components["schemas"]["CampaignProposal"];
         };
         Organization: {
             /** Format: uuid */
@@ -315,18 +440,6 @@ export interface components {
             recipientEmail: string;
             /** @enum {string} */
             roleCode: "partner-manager" | "partner-employee";
-        };
-        CampaignError: {
-            /** @description Машинный код в lower_snake_case. */
-            code: string;
-            /** @description Сообщение на русском языке. */
-            message: string;
-            details?: {
-                /** @description Путь к ошибочному полю и машинный код нарушения без исходного значения. */
-                fields: {
-                    [key: string]: string;
-                };
-            };
         };
         EmailCodeRequest: {
             /** Format: email */
@@ -445,8 +558,58 @@ export interface components {
         };
     };
     responses: {
+        /** @description Ошибка параметров или тела запроса. */
+        AuthPartnersInvalidRequest: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
         /** @description Неверный код или недействительная сессия. Код access_expired допускает тихое обновление. */
         Unauthorized: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Действие запрещено или источник запроса не прошёл проверку. */
+        Forbidden: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Ресурс отсутствует или недоступен пользователю. */
+        NotFound: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Конфликт состояния приглашения, членства или повтор ключа с другими данными. */
+        Conflict: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Превышено ограничение частоты или числа попыток. */
+        Limited: {
             headers: {
                 "Cache-Control"?: "no-store";
                 [name: string]: unknown;
@@ -475,44 +638,14 @@ export interface components {
                 "application/json": components["schemas"]["AuthPartnersError"];
             };
         };
-        /** @description Ошибка параметров или тела запроса. */
-        AuthPartnersInvalidRequest: {
+        /** @description Доступная версия кампании. */
+        CampaignSnapshot: {
             headers: {
                 "Cache-Control"?: "no-store";
                 [name: string]: unknown;
             };
             content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Ресурс отсутствует или недоступен пользователю. */
-        NotFound: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Действие запрещено или источник запроса не прошёл проверку. */
-        Forbidden: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Конфликт состояния приглашения, членства или повтор ключа с другими данными. */
-        Conflict: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
+                "application/json": components["schemas"]["CampaignDraft"];
             };
         };
         /** @description Тело запроса слишком велико. */
@@ -543,16 +676,6 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["CampaignError"];
-            };
-        };
-        /** @description Превышено ограничение частоты или числа попыток. */
-        Limited: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
             };
         };
         /** @description Ошибка структуры JSON, неизвестные поля или параметры, неверный тип или длина нормализованного ввода более 150 символов. */
@@ -636,7 +759,11 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        IdempotencyKey: string;
+        draftId: string;
+        revision: number;
+    };
     requestBodies: never;
     headers: {
         /** @description Запрет HTTP-кеширования. */
@@ -646,6 +773,153 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listCampaigns: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Получить доступные черновики и кампании. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignList"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createCampaignDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignCreate"];
+            };
+        };
+        responses: {
+            201: components["responses"]["CampaignSnapshot"];
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            415: components["responses"]["Unsupported"];
+            422: components["responses"]["CampaignInvalidBusinessData"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getCampaignDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draftId: components["parameters"]["draftId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["CampaignSnapshot"];
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    saveCampaignDraft: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                draftId: components["parameters"]["draftId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignSave"];
+            };
+        };
+        responses: {
+            200: components["responses"]["CampaignSnapshot"];
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            415: components["responses"]["Unsupported"];
+            422: components["responses"]["CampaignInvalidBusinessData"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    deleteCampaignDraft: {
+        parameters: {
+            query: {
+                revision: components["parameters"]["revision"];
+            };
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                draftId: components["parameters"]["draftId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Удалить черновик. */
+            204: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     getPartnerAccess: {
         parameters: {
             query?: never;

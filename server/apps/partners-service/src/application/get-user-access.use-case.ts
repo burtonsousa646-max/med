@@ -21,6 +21,20 @@ export class GetUserAccess {
       roleCode: profile.role.code,
       permissions: profile.role.permissions
         .filter(({ sectionCode }) => sectionCode === null || permissions.has(sectionCode))
+        .filter(({ code }) => {
+          switch (code) {
+            case 'organization.register':
+              return !profile.hasMembership
+            case 'organization.invite':
+              return profile.isFirstRepresentative
+            case 'campaigns.submit':
+            case 'campaigns.approve':
+            case 'campaigns.launch':
+              return profile.hasMembership
+            default:
+              return true
+          }
+        })
         .map(({ code }) => code)
         .sort(),
     }

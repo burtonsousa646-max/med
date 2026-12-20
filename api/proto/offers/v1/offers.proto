@@ -8,6 +8,8 @@ import "google/protobuf/timestamp.proto";
 // Неверные идентификаторы и параметры — INVALID_ARGUMENT; неактуальный или
 // отсутствующий оффер — NOT_FOUND; недоступность Partners — UNAVAILABLE.
 service OffersService {
+  // Только Launcher. Возвращает и будущие, остановленные и истёкшие офферы.
+  rpc BatchGetCampaignOffers(BatchGetCampaignOffersRequest) returns (BatchGetCampaignOffersResponse);
   rpc ListActiveOffers(ListActiveOffersRequest) returns (ListActiveOffersResponse);
   rpc GetActiveOffer(GetActiveOfferRequest) returns (GetActiveOfferResponse);
 }
@@ -82,4 +84,37 @@ message OfferSalesPoint {
   string sales_point_id = 1;
   string name = 2;
   string address = 3;
+}
+
+// Проверить принадлежность каждой тройки внутреннему источнику Launcher.
+// Ошибочная пара или чужая организация дают NOT_FOUND для запроса целиком.
+message CampaignOfferKey {
+  string organization_id = 1;
+  string campaign_id = 2;
+  string offer_id = 3;
+}
+
+message BatchGetCampaignOffersRequest {
+  repeated CampaignOfferKey keys = 1; // 1–100 уникальных троек.
+}
+
+message BatchGetCampaignOffersResponse {
+  repeated CampaignOffer items = 1; // В порядке запроса.
+}
+
+// Статус хранения не определяет фактический показ без проверки срока.
+message CampaignOffer {
+  CampaignOfferKey key = 1;
+  string status = 2; // active или stopped.
+  string title = 3;
+  optional string subtitle = 4;
+  google.protobuf.Timestamp starts_at = 5;
+  OfferEnd ends_at = 6;
+  string promo_code = 7;
+  uint32 discount_percent = 8;
+  string terms = 9;
+  optional string activation_url = 10;
+  OfferVisual visual = 11;
+  repeated string sales_point_ids = 12;
+  OfferType type = 13;
 }

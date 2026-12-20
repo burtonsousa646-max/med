@@ -13,7 +13,7 @@ model UserProfile {
   registrationEmail String     @map("registration_email")
   contactEmail      String?    @map("contact_email")
   phone             String?
-  roleCode          String     @default("partner-employee") @map("role_code")
+  roleCode          String     @default("partner-manager") @map("role_code")
   role              AccessRole @relation(fields: [roleCode], references: [code], onDelete: Restrict, onUpdate: Restrict)
 
   organizationId       String?        @map("organization_id") @db.Uuid

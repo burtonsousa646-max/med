@@ -26,7 +26,7 @@ export class PrismaProfileRepository implements ProfileRepository {
               registrationId,
               registrationEmail: email,
               contactEmail: email,
-              roleCode: 'partner-employee',
+              roleCode: 'partner-manager',
             },
           ],
           skipDuplicates: true,
@@ -61,7 +61,10 @@ export class PrismaProfileRepository implements ProfileRepository {
           skipDuplicates: true,
         })
         if (!created.count) throw new ProfileError('invitation_required')
-        await tx.userProfile.update({ where: { id: userId }, data: { organizationId: id } })
+        await tx.userProfile.update({
+          where: { id: userId },
+          data: { organizationId: id, roleCode: 'partner-manager' },
+        })
         return organizationView({ id, inn, customerName: customerName ?? null })
       },
       { isolationLevel: 'ReadCommitted' },

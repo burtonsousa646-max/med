@@ -826,6 +826,10 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
     const showContract=page.getByRole('button',{name:'Показать договор',exact:true})
     const dialog=page.getByRole('dialog',{name:'Договор для подписи'})
     await showContract.click()
+    const [previewDownload]=await Promise.all([
+      page.waitForEvent('download'),dialog.getByRole('link',{name:'Скачать PDF'}).click(),
+    ])
+    assert.equal((await readFile(await previewDownload.path())).subarray(0,5).toString(),'%PDF-')
     await dialog.getByRole('button',{name:'Закрыть'}).click()
     const link=page.getByRole('link',{name:'Скачать договор'})
     await editDetails.click()
@@ -1490,7 +1494,12 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const onlinePdfUrl=new URL(await onlinePdf.getAttribute('href'),base)
   const onlineContractId=onlinePdfUrl.pathname.split('/').at(-2)
   const signedCopy={name:'signed-online.pdf',mimeType:'application/pdf',buffer:await (await page.request.get(onlinePdfUrl.href)).body()}
-  await contractDetails.getByLabel('Загрузить подписанный экземпляр').setInputFiles(signedCopy)
+  await uploadAction.setInputFiles({...signedCopy,buffer:Buffer.alloc(3*1024*1024+1)})
+  await contractDetails.getByRole('alert').filter({hasText:'Файл больше 3 МБ'}).waitFor()
+  await uploadAction.setInputFiles(signedCopy)
+  const replaceCopy=contractDetails.getByLabel('Заменить подписанный экземпляр')
+  await replaceCopy.setInputFiles({...signedCopy,name:'file.zip'})
+  await contractDetails.getByRole('alert').filter({hasText:'Выберите файл в формате PDF, PNG или JPG.'}).waitFor()
   await contractDetails.getByText(signedCopy.name,{exact:true}).waitFor()
   await page.getByText('Проверяем подпись',{exact:true}).waitFor()
   await page.getByRole('link',{name:'К моим кампаниям',exact:true}).click()
@@ -2156,7 +2165,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   for(const goal of expected) { const next = goals.indexOf(goal,index+1); assert.ok(next>index,goal); index=next }
   assert.deepEqual(events.filter(e=>e.target==='mvp_campaign_submitted').map(e=>[e.params.stage,e.params.reused]),
     [['moderation',false],['contract',false],['moderation',true]])
-  assert.deepEqual(events.filter(e=>e.target==='mvp_signed_copy_result').map(e=>e.params.result),['success'])
+  assert.deepEqual(events.filter(e=>e.target==='mvp_signed_copy_result').map(e=>e.params.result),['error','success','error'])
   for(const name of ['mvp_invoice_click','mvp_contract_action','mvp_requisites_method','mvp_create_click'])assert.ok(goals.includes(name),name)
   assert.deepEqual(events.filter(e=>e.target==='mvp_audience_mode').map(e=>e.params.method),['manual','automatic','manual','automatic','manual'])
   assert.ok(events.some(e=>e.target==='mvp_upload_result' && e.params.result==='error'))

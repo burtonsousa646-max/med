@@ -3,6 +3,7 @@ import { analytics } from '../analytics'
 import { Select } from '../ui'
 import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react'
 import { flushSync } from 'react-dom'
+import { jsonObject } from '../../shared/json-data'
 import { innError } from '../../shared/campaign-business'
 import { Link } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -26,19 +27,39 @@ const signedFileTypes:Record<string,ContractAttachment['type']>={
 function pdfPath(record:ContractRecord,staff=false){return `${staff ? staffBase : apiBase}/contracts/${record.id}/pdf?version=${record.version}`}
 function ContractPreview({record,staff=false,onClose}:{record:ContractRecord;staff?:boolean;onClose:()=>void}){
   const dialog=useRef<HTMLDialogElement>(null)
-  const [url,setUrl]=useState(partnerDemo?'':pdfPath(record,staff)+'&view=inline'),[error,setError]=useState('')
+  const downloadPath=pdfPath(record,staff)
+  const [url,setUrl]=useState(partnerDemo?'':downloadPath+'&view=inline'),[error,setError]=useState('')
+  const [downloading,setDownloading]=useState(false)
+  const trackDownload=()=>{if(!staff)analytics.event('mvp_contract_action',{action:'download'})}
+  async function downloadDemo() {
+    trackDownload()
+    setDownloading(true)
+    setError('')
+    try { await (await import('./demo-contract')).downloadDemoContract(record) }
+    catch { setError('Не удалось скачать PDF. Попробуйте ещё раз.') }
+    finally { setDownloading(false) }
+  }
   useEffect(()=>{
     dialog.current?.showModal()
     if(!partnerDemo)return
     let closed=false,blob=''
     void import('./demo-contract').then(m=>m.demoContractUrl(record)).then(value=>{
       if(closed)URL.revokeObjectURL(value);else {blob=value;setUrl(value)}
-    }).catch((e: unknown)=>{if(!closed)setError(errorMessage(e))})
+    }).catch(()=>{if(!closed)setError('Не удалось открыть PDF. Попробуйте скачать его.')})
     return ()=>{closed=true;if(blob)URL.revokeObjectURL(blob)}
   },[record.id,record.version])
   return <dialog ref={dialog} className="mvp-pdf-preview" aria-label="Договор для подписи" onClose={onClose}>
-    <div><h3>Договор для подписи</h3><button type="button" className="bl-btn bl-btn--s" onClick={()=>dialog.current?.close()}>Закрыть</button></div>
-    {url?<iframe title="Договор в формате PDF" src={url}/>:<p role="status">{error||'Открываем PDF…'}</p>}
+    <div>
+      <h3>Договор для подписи</h3>
+      <div className="mvp-pdf-preview__actions">
+        {partnerDemo
+          ? <button type="button" className="bl-btn bl-btn--s" disabled={downloading} onClick={()=>void downloadDemo()}><Download size={16} aria-hidden="true"/>Скачать PDF</button>
+          : <a className="bl-btn bl-btn--s" href={downloadPath} download onClick={trackDownload}><Download size={16} aria-hidden="true"/>Скачать PDF</a>}
+        <button type="button" className="bl-btn bl-btn--s" onClick={()=>dialog.current?.close()}>Закрыть</button>
+      </div>
+    </div>
+    {error&&<p role="alert" className="bl-error">{error}</p>}
+    {url?<iframe title="Договор в формате PDF" src={url}/>:!error&&<p role="status">Открываем PDF…</p>}
   </dialog>
 }
 export function ContractDocument({record,staff=false,onChange}:{record:ContractRecord;staff?:boolean;onChange?:(r:ContractRecord)=>void}) {
@@ -70,10 +91,15 @@ export function ContractDocument({record,staff=false,onChange}:{record:ContractR
   async function upload(file:File) {
     if(working || !record.submissionId || record.signedAt)return
     setMessage('');setError('')
-    const extension=file.name.split('.').at(-1)?.toLowerCase()??''
-    if(!Object.hasOwn(signedFileTypes,extension) || !file.size || file.size>contractFileLimit || file.name.length>200) {
+    const extension=/\.([^.]+)$/.exec(file.name)?.[1].toLowerCase()??''
+    let validation=''
+    if(file.size>contractFileLimit)validation='Файл больше 3 МБ. Уменьшите его или выберите другой.'
+    else if(!Object.hasOwn(signedFileTypes,extension))validation='Выберите файл в формате PDF, PNG или JPG.'
+    else if(!file.size)validation='Файл пуст. Выберите другой.'
+    else if(file.name.length>200)validation='Сократите название файла до 200 символов и выберите его снова.'
+    if(validation) {
       analytics.event('mvp_signed_copy_result', { result: 'error' })
-      setError('Выберите PDF, PNG или JPG до 3 МБ.')
+      setError(validation)
       return
     }
     setWorking(true)
@@ -89,7 +115,11 @@ export function ContractDocument({record,staff=false,onChange}:{record:ContractR
       setMessage('Подписанный экземпляр загружен.')
     } catch (e) {
       analytics.event('mvp_signed_copy_result', { result: 'error' })
-      setError(errorMessage(e))
+      const status=jsonObject(e)?.status
+      if(status===413)setError('Файл больше 3 МБ. Уменьшите его или выберите другой.')
+      else if(status===422)setError('Проверьте, открывается ли файл как PDF, PNG или JPG. Выберите другой файл.')
+      else if(status===409)setError(errorMessage(e))
+      else setError('Не удалось загрузить файл. Выберите его ещё раз.')
     } finally { setWorking(false) }
   }
   const signing=!staff&&!partnerDemo&&!record.signedAt&&!!record.submissionId

@@ -38,7 +38,8 @@
 }
 .mvp-pdf-preview { width: min(58rem, 96vw); max-width: 96vw; padding: 16px; border: 0; border-radius: 20px; background: var(--crm-paper); color: var(--crm-ink); }
 .mvp-pdf-preview::backdrop { background: rgb(0 0 0 / 45%); }
-.mvp-pdf-preview > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.mvp-pdf-preview > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.mvp-pdf-preview__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .mvp-pdf-preview h3 { margin: 0; }
 .mvp-pdf-preview iframe { display: block; width: 100%; height: 72dvh; border: 0; }
 .mvp-card-stack { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: inherit; min-width: 0; }

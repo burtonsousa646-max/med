@@ -1,10 +1,11 @@
 import { fileURLToPath } from 'node:url'
-import { ORGANIZATION_SECTION } from '../auth/feature-flags.ts'
+import { CampaignController } from '../campaigns'
+import { MY_CAMPAIGNS_SECTION, ORGANIZATION_SECTION } from '../auth/feature-flags.ts'
 import { AuthController } from '../auth/controller.ts'
 import { PlatformFeatureFlagsController } from '../feature-flags.ts'
 import { PartnersController } from '../partners/controller.ts'
 import { createSuggestionsController } from '../suggestions'
-import type { AppDefinition } from './registry.types.ts'
+import type { AppDefinition, OperationBinding } from './registry.types.ts'
 
 /** Создаёт реестр приложений по упакованным контрактам OpenAPI. */
 export function createAppRegistry(
@@ -32,6 +33,28 @@ export function createAppRegistry(
       documentFile: fileURLToPath(new URL('platform.json', folder)),
       operations: [
         ...operations,
+        ...(
+          [
+            ['createCampaignDraft', 'POST', '/v1/campaign/drafts', 'campaigns.create'],
+            ['listCampaigns', 'GET', '/v1/campaign/drafts', 'campaigns.read'],
+            ['getCampaignDraft', 'GET', '/v1/campaign/drafts/{draftId}', 'campaigns.read'],
+            ['saveCampaignDraft', 'PUT', '/v1/campaign/drafts/{draftId}', 'campaigns.edit'],
+            ['deleteCampaignDraft', 'DELETE', '/v1/campaign/drafts/{draftId}', 'campaigns.delete'],
+          ] as const
+        ).map<OperationBinding>(([operationId, method, path, permission]) => ({
+          operationId,
+          method,
+          path,
+          handler: operationId,
+          controller: CampaignController,
+          userActivity: method !== 'GET',
+          access: {
+            section: 'my-campaigns',
+            sectionPermission: 'my-campaigns.access',
+            actionPermissions: [permission],
+            flag: MY_CAMPAIGNS_SECTION,
+          },
+        })),
         ...(
           [
             ['getPartnerAccess', 'GET', '/v1/partners/access', false],

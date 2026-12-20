@@ -111,6 +111,13 @@ export function readGatewayConfig(
       Number(partners.split(':').pop()) > 65535)
   )
     r.issues.push('GATEWAY_PARTNERS_GRPC_TARGET')
+  const launcher = r.text('GATEWAY_CAMPAIGN_LAUNCHER_GRPC_TARGET', '127.0.0.1:50056')
+  if (
+    !/^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+):[0-9]+$/i.test(launcher) ||
+    !Number(launcher.split(':').pop()) ||
+    Number(launcher.split(':').pop()) > 65535
+  )
+    r.issues.push('GATEWAY_CAMPAIGN_LAUNCHER_GRPC_TARGET')
   if (auth && suggestions) {
     try {
       const authRedis = new URL(auth.redisUrl)
@@ -125,7 +132,7 @@ export function readGatewayConfig(
     }
   }
   r.check()
-  return Object.freeze({ ...base, http, grpc, suggestions, auth, partners })
+  return Object.freeze({ ...base, http, grpc, suggestions, auth, partners, launcher })
 }
 
 /** Настройки Auth и общих для экземпляров Gateway защит входа. */

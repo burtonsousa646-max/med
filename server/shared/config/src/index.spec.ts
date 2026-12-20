@@ -315,3 +315,16 @@ describe('конфигурация входа Gateway', () => {
     expect(() => readGatewayConfig({ ...authEnv, [name]: value }, { auth: true })).toThrow(name)
   })
 })
+
+it('004/T5 — проверяет адрес Launcher и использует его локальный порт по умолчанию', () => {
+  expect(readGatewayConfig(valid).launcher).toBe('127.0.0.1:50056')
+  expect(
+    readGatewayConfig({ ...valid, GATEWAY_CAMPAIGN_LAUNCHER_GRPC_TARGET: 'launcher:50100' })
+      .launcher,
+  ).toBe('launcher:50100')
+  for (const target of ['', 'https://launcher:50056', 'launcher:0', 'launcher:65536']) {
+    expect(() =>
+      readGatewayConfig({ ...valid, GATEWAY_CAMPAIGN_LAUNCHER_GRPC_TARGET: target }),
+    ).toThrow('GATEWAY_CAMPAIGN_LAUNCHER_GRPC_TARGET')
+  }
+})

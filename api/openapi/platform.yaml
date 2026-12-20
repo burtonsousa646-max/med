@@ -14,7 +14,13 @@ tags:
     description: Регистрация и вход по email.
   - name: partners
     description: Профиль и приглашения партнёра.
+  - name: campaign-launcher
+    description: Черновики рекламных кампаний.
 paths:
+  /v1/campaign/drafts:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/drafts
+  /v1/campaign/drafts/{draftId}:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/draft
   /v1/partners/access:
     $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1partners~1access
   /v1/partners/profile:

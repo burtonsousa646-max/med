@@ -22,6 +22,7 @@ import { FeatureFlagsService } from './feature-flags.ts'
 import { RequestScope } from './grpc'
 import { ShutdownCoordinator } from './lifecycle'
 import { APP_REGISTRY, OpenApiRegistry } from './openapi'
+import { CampaignController, LauncherGrpcClient } from './campaigns'
 import { PartnersGrpcClient } from './partners/client.ts'
 
 /** Создаёт HTTP и gRPC инфраструктуру Gateway с заданным реестром приложений. */
@@ -99,6 +100,14 @@ export async function createGateway(options: GatewayOptions) {
       { provide: OpenApiRegistry, useValue: registry },
       { provide: RequestContexts, useValue: contexts },
       FeatureFlagsService,
+      ...(controllers.includes(CampaignController)
+        ? [
+            {
+              provide: LauncherGrpcClient,
+              useFactory: () => new LauncherGrpcClient(config.launcher, config.grpc.callTimeoutMs),
+            },
+          ]
+        : []),
       ...(options.authPolicy ? [{ provide: AuthPolicy, useValue: options.authPolicy }] : []),
       ...(options.providers ?? []),
     ],

@@ -8,7 +8,11 @@ import { FeatureFlagsClient, type InMemoryFeatureFlags } from '@platform/feature
 import { readGatewayConfig } from '@platform/config'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGateway } from '../src/app.ts'
-import { ORGANIZATION_SECTION, STATS_SECTION } from '../src/auth/feature-flags.ts'
+import {
+  MY_CAMPAIGNS_SECTION,
+  ORGANIZATION_SECTION,
+  STATS_SECTION,
+} from '../src/auth/feature-flags.ts'
 import { AuthGrpcClient } from '../src/auth/client.ts'
 import { AUTH_ORIGINS } from '../src/auth/controller.ts'
 import { VisitorCookies } from '../src/auth/cookies.ts'
@@ -417,5 +421,59 @@ describe('006/T11 — приглашение с выбором роли', () => 
       invitation: { invitationId: userId, expiresAt: { seconds: '1800000000', nanos: 0 } },
     })
     expect((await invite(request)).status).toBe(503)
+  })
+})
+
+describe('004/T5 — доступность раздела кампаний', () => {
+  const path = '/api/v1/campaign/drafts'
+  const item = path + '/' + invitationId
+  const proposal = { title: 'Акция' }
+  const requests = [
+    ['GET', path],
+    ['POST', path, { proposal }],
+    ['GET', item],
+    ['PUT', item, { revision: 1, business: {}, proposal }],
+    ['DELETE', item + '?revision=1'],
+  ] as const
+
+  it('R2.4 — выключенный раздел закрывает все пять операций даже при наличии прав', async () => {
+    const flags = gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient)
+    flags.set(MY_CAMPAIGNS_SECTION, false)
+    for (const [method, url, body] of requests) {
+      partners.getUserAccess.mockResolvedValueOnce({
+        roleCode: 'partner-manager',
+        permissions: [
+          'my-campaigns.access',
+          'campaigns.create',
+          'campaigns.read',
+          'campaigns.edit',
+          'campaigns.delete',
+        ],
+      })
+      const result = await fetch(base + url, {
+        method,
+        headers: { ...headers, 'Idempotency-Key': invitationId },
+        ...(body && { body: JSON.stringify(body) }),
+      })
+      expect(result.status).toBe(403)
+      expect(await result.json()).toMatchObject({ details: { section: 'my-campaigns' } })
+    }
+  })
+
+  it('R2.1 — параметры владельца и гостевые пути не принимаются', async () => {
+    for (const extra of [
+      { owner: { visitorId: userId } },
+      { organizationId: userId },
+      { profile: { phone: '7' } },
+    ]) {
+      const response = await fetch(base + path, {
+        method: 'POST',
+        headers: { ...headers, 'Idempotency-Key': invitationId },
+        body: JSON.stringify({ proposal, ...extra }),
+      })
+      expect(response.status).toBe(400)
+    }
+    expect((await fetch(base + path + '/current/business', { headers })).status).toBe(404)
+    expect(partners.getUserAccess).not.toHaveBeenCalled()
   })
 })

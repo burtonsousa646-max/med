@@ -47,6 +47,7 @@ describe('004/T2 — Launcher → Partners', () => {
             'my-campaigns.access',
             'organization.access',
             'organization.invite',
+            'organization.points.manage',
           ],
         },
       },

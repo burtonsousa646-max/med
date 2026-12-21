@@ -178,7 +178,7 @@ design: design.md
   - Отдельный порт выключен по умолчанию. Для включения задайте `PARTNERS_SALES_POINTS_GRPC_PORT`, пути к файлам `PARTNERS_SALES_POINTS_TLS_CA_FILE`, `PARTNERS_SALES_POINTS_TLS_CERT_FILE`, `PARTNERS_SALES_POINTS_TLS_KEY_FILE` и `PARTNERS_SALES_POINTS_CLIENT_CERTIFICATES`.
   - В JSON-объекте `PARTNERS_SALES_POINTS_CLIENT_CERTIFICATES` ключом служит SHA-256 клиентского сертификата в DER (64 шестнадцатеричных символа без разделителей). Значение `offers-service` разрешает обе операции, `campaign-launcher-service` — только `CheckSalesPointOrganization`.
 
-### [ ] T17. Управление точками и чтение для редактора в Partners
+### [x] T17. Управление точками и чтение для редактора в Partners
 
 - **Исполнитель:** BE
 - **Пакет:** `@platform/partners-service`

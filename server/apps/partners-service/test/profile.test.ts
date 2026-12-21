@@ -152,6 +152,7 @@ describe('Профиль пользователя через gRPC', () => {
       const organizationId = organization!.organizationId
       const memberPermissions = [...personalPermissions, 'campaigns.submit'].sort()
       const managerPermissions = [
+        'organization.points.manage',
         ...memberPermissions,
         'campaigns.approve',
         'campaigns.launch',
@@ -237,7 +238,11 @@ describe('Профиль пользователя через gRPC', () => {
         'campaigns.approve',
         'campaigns.launch',
       ],
-      'organization.access': ['organization.register', 'organization.invite'],
+      'organization.access': [
+        'organization.register',
+        'organization.invite',
+        'organization.points.manage',
+      ],
       'staff-campaigns.access': [
         'staff.signature',
         'staff.reuse',

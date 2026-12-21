@@ -83,7 +83,7 @@ async function availablePort() {
   return port
 }
 
-describe('006/T12, T14 — справочники Partners по gRPC', () => {
+describe('006/T12, T14, T17 — справочники Partners по gRPC', () => {
   const clients: ClientGrpcProxy[] = []
   let service: Awaited<ReturnType<typeof createPartnersApp>> | undefined
   let db: PartnersDatabase
@@ -151,6 +151,222 @@ describe('006/T12, T14 — справочники Partners по gRPC', () => {
     for (const client of clients) client.close()
     await service?.close()
     if (directory) rmSync(directory, { recursive: true, force: true })
+  })
+
+  describe('006/T17 — управление справочником через основной порт', () => {
+    /** Коллега не является первым представителем. Его роль и членство можно менять между запросами. */
+    async function pointFixture() {
+      const f = await salesPointFixture(db)
+      const colleague = randomUUID()
+      onTestFinished(async () => {
+        await db.userProfile.deleteMany({ where: { id: colleague } })
+        await f.dispose()
+      })
+      await db.userProfile.create({
+        data: {
+          id: colleague,
+          registrationId: randomUUID(),
+          registrationEmail: colleague + '@example.test',
+          organizationId: f.organizationId,
+          roleCode: 'partner-employee',
+        },
+      })
+      const create = {
+        actorUserId: f.userId,
+        idempotencyKey: randomUUID(),
+        name: ' Центр ',
+        address: ' ' + f.active.address + ' ',
+      }
+      const update = {
+        ...create,
+        idempotencyKey: randomUUID(),
+        salesPointId: f.active.id,
+        expectedRevision: 1,
+        isActive: false,
+      }
+      return { ...f, colleague, create, update }
+    }
+
+    it('R5.6, R5.9 — два одновременных создания дают один результат, совпадение адреса не объединяет записи', async () => {
+      const f = await pointFixture()
+      const create = () => firstValueFrom(plain.createSalesPoint(f.create))
+      const [first, second] = await Promise.all([create(), create()])
+      expect(first).toEqual(second)
+      expect(first.point).toMatchObject({
+        revision: 1,
+        isActive: true,
+        name: 'Центр',
+        address: f.active.address,
+      })
+      expect(first.point?.salesPointId).not.toBe(f.active.id)
+      expect(await db.salesPoint.count({ where: { organizationId: f.organizationId } })).toBe(3)
+      await expect(
+        firstValueFrom(plain.createSalesPoint({ ...f.create, name: 'Другое' })),
+      ).rejects.toMatchObject({ code: status.ABORTED })
+      await expect(
+        firstValueFrom(
+          plain.updateSalesPoint({ ...f.update, idempotencyKey: f.create.idempotencyKey }),
+        ),
+      ).rejects.toMatchObject({ code: status.ABORTED })
+      await expect(
+        firstValueFrom(plain.createSalesPoint({ ...f.create, name: ' ' })),
+      ).rejects.toMatchObject({ code: status.INVALID_ARGUMENT })
+    })
+
+    it('R5.2, R5.7, R5.9 — отключение, повторная активация и исходная квитанция после следующей правки', async () => {
+      const f = await pointFixture()
+      const disable = () => firstValueFrom(plain.updateSalesPoint(f.update))
+      const first = await disable()
+      expect(first.point).toMatchObject({ salesPointId: f.active.id, isActive: false, revision: 2 })
+      const choices = await firstValueFrom(
+        plain.listCampaignSalesPoints({ actorUserId: f.colleague, limit: 100 }),
+      )
+      expect(choices.items).toEqual([])
+      const selection = { organizationId: f.organizationId, salesPointId: f.active.id }
+      expect((await firstValueFrom(launcher.checkSalesPointOrganization(selection))).isActive).toBe(
+        false,
+      )
+      const enabled = await firstValueFrom(
+        plain.updateSalesPoint({
+          ...f.update,
+          address: 'Новый адрес',
+          isActive: true,
+          expectedRevision: 2,
+          idempotencyKey: randomUUID(),
+        }),
+      )
+      expect(enabled.point).toMatchObject({
+        salesPointId: f.active.id,
+        isActive: true,
+        revision: 3,
+      })
+      expect(await disable()).toEqual(first)
+      const published = await firstValueFrom(
+        offers.getOfferOrganization({
+          organizationId: f.organizationId,
+          salesPointIds: [f.active.id],
+        }),
+      )
+      expect(published.salesPoints[0]?.address).toBe('Новый адрес')
+      await db.userProfile.update({
+        where: { id: f.userId },
+        data: { roleCode: 'partner-employee' },
+      })
+      await expect(disable()).rejects.toMatchObject({ code: status.PERMISSION_DENIED })
+    })
+
+    it('R5.8 — два менеджера меняют одну версию, сохраняется только одна правка', async () => {
+      const f = await pointFixture()
+      await db.userProfile.update({
+        where: { id: f.colleague },
+        data: { roleCode: 'partner-manager' },
+      })
+      const changes = [
+        f.update,
+        {
+          ...f.update,
+          actorUserId: f.colleague,
+          idempotencyKey: randomUUID(),
+          name: 'Переименовано',
+        },
+      ]
+      const outcomes = await Promise.allSettled(
+        changes.map((command) => firstValueFrom(plain.updateSalesPoint(command))),
+      )
+      expect(outcomes.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+      expect(outcomes.find((result) => result.status === 'rejected')).toMatchObject({
+        reason: { code: status.ABORTED },
+      })
+      expect(
+        await db.salesPointReceipt.count({ where: { organizationId: f.organizationId } }),
+      ).toBe(1)
+      await expect(
+        firstValueFrom(plain.updateSalesPoint({ ...f.update, isActive: undefined })),
+      ).rejects.toMatchObject({ code: status.INVALID_ARGUMENT })
+    })
+
+    it('R5.11 — сотрудник, менеджер без организации и клиент служебного порта не могут менять точки', async () => {
+      const f = await pointFixture()
+      const other = await pointFixture()
+      for (const salesPointId of [other.active.id, randomUUID()]) {
+        await expect(
+          firstValueFrom(plain.updateSalesPoint({ ...f.update, salesPointId })),
+        ).rejects.toMatchObject({ code: status.NOT_FOUND })
+      }
+      await expect(
+        firstValueFrom(plain.createSalesPoint({ ...f.create, actorUserId: f.colleague })),
+      ).rejects.toMatchObject({ code: status.PERMISSION_DENIED })
+      await expect(
+        firstValueFrom(plain.updateSalesPoint({ ...f.update, actorUserId: f.colleague })),
+      ).rejects.toMatchObject({ code: status.PERMISSION_DENIED })
+      await db.userProfile.update({
+        where: { id: f.colleague },
+        data: { roleCode: 'partner-manager', organizationId: null },
+      })
+      await expect(
+        firstValueFrom(plain.createSalesPoint({ ...f.create, actorUserId: f.colleague })),
+      ).rejects.toMatchObject({ code: status.PERMISSION_DENIED })
+      await expect(
+        firstValueFrom(plain.listOrganizationSalesPoints({ actorUserId: f.colleague, limit: 1 })),
+      ).rejects.toMatchObject({ code: status.PERMISSION_DENIED })
+      for (const client of [offers, launcher]) {
+        await expect(firstValueFrom(client.createSalesPoint(f.create))).rejects.toMatchObject({
+          code: status.UNIMPLEMENTED,
+        })
+        await expect(firstValueFrom(client.updateSalesPoint(f.update))).rejects.toMatchObject({
+          code: status.UNIMPLEMENTED,
+        })
+      }
+    })
+
+    it('010 R4.12–14 — курсор привязан к организации и списку, выбор ограничен активными точками', async () => {
+      const f = await pointFixture()
+      const other = await pointFixture()
+      const input = { actorUserId: f.colleague, limit: 1 }
+      const first = await firstValueFrom(plain.listOrganizationSalesPoints(input))
+      const cursor = first.nextCursor
+      expect(cursor).toBeTruthy()
+      const last = await firstValueFrom(plain.listOrganizationSalesPoints({ ...input, cursor }))
+      expect(last.nextCursor).toBeUndefined()
+      expect([...first.items, ...last.items].map((point) => point.salesPointId)).toEqual(
+        [f.active.id, f.inactive.id].sort(),
+      )
+      for (const request of [
+        { ...input, cursor, actorUserId: other.userId },
+        { ...input, cursor: 'bad' },
+      ]) {
+        await expect(
+          firstValueFrom(plain.listOrganizationSalesPoints(request)),
+        ).rejects.toMatchObject({ code: status.INVALID_ARGUMENT })
+      }
+      await expect(
+        firstValueFrom(plain.listCampaignSalesPoints({ ...input, cursor })),
+      ).rejects.toMatchObject({ code: status.INVALID_ARGUMENT })
+      const choices = await firstValueFrom(plain.listCampaignSalesPoints(input))
+      expect(choices.items).toEqual([
+        { salesPointId: f.active.id, name: f.active.name, address: f.active.address },
+      ])
+      expect(choices.nextCursor).toBeUndefined()
+    })
+
+    it('R5.2 — отключение последней точки страницы не прерывает просмотр активных точек', async () => {
+      const f = await pointFixture()
+      const added = await firstValueFrom(plain.createSalesPoint(f.create))
+      const input = { actorUserId: f.colleague, limit: 1 }
+      const first = await firstValueFrom(plain.listCampaignSalesPoints(input))
+      expect(first.nextCursor).toBeTruthy()
+      const createdId = added.point?.salesPointId
+      if (!createdId) throw new Error('Не получен ID созданной точки')
+      const [boundary, next] = [f.active.id, createdId].sort()
+      if (!boundary) throw new Error('Нет границы страницы')
+      expect(first.items[0]?.salesPointId).toBe(boundary)
+      await firstValueFrom(plain.updateSalesPoint({ ...f.update, salesPointId: boundary }))
+      const last = await firstValueFrom(
+        plain.listCampaignSalesPoints({ ...input, cursor: first.nextCursor }),
+      )
+      expect(last.items.map((point) => point.salesPointId)).toEqual([next])
+      expect(last.nextCursor).toBeUndefined()
+    })
   })
 
   it('R5.1, R5.3, R5.5 — Offers получает актуальную карточку без контактов и активности', async () => {

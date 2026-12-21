@@ -14,6 +14,7 @@ export function rpcFailure(error: unknown): never {
       invitation_required: { code: status.ALREADY_EXISTS, message: 'invitation_required' },
       forbidden: { code: status.PERMISSION_DENIED, message: 'Недостаточно полномочий' },
       invitation_conflict: { code: status.ABORTED, message: 'Конфликт приглашения' },
+      point_conflict: { code: status.ABORTED, message: 'Конфликт ключа или версии точки продаж' },
       branch_conflict: {
         code: status.ABORTED,
         message: 'Конфликт ключа или ревизии назначения филиала',

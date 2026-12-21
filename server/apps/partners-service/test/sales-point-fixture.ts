@@ -33,11 +33,12 @@ export async function salesPointFixture(db: PartnersDatabase) {
   /** Удаляет только данные этого сценария с учётом взаимных ссылок. */
   async function dispose() {
     await db.$transaction([
+      db.salesPointReceipt.deleteMany({ where: { organizationId } }),
       db.salesPoint.deleteMany({ where: { organizationId } }),
       db.userProfile.update({ where: { id: userId }, data: { organizationId: null } }),
       db.organization.delete({ where: { id: organizationId } }),
       db.userProfile.delete({ where: { id: userId } }),
     ])
   }
-  return { organizationId, inn, active, inactive, dispose }
+  return { userId, organizationId, inn, active, inactive, dispose }
 }

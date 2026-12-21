@@ -55,6 +55,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mvp/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Зарегистрировать переход по ссылке менеджера
+         * @description Для активного кода сохраняет источник в cookie и регистрирует переход. Неактивный код не меняет источник.
+         */
+        post: operations["registerSalesReferral"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mvp/sales/team": {
         parameters: {
             query?: never;
@@ -65,6 +85,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["updateSalesTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mvp/sales/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["assignSalesManager"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2911,6 +2947,31 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    registerSalesReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Переход обработан */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     updateSalesTeam: {
         parameters: {
             query?: never;
@@ -2931,6 +2992,35 @@ export interface operations {
         };
         responses: {
             /** @description Данные сотрудника сохранены */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    assignSalesManager: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    manager: string;
+                    inn?: string;
+                    /** Format: email */
+                    email?: string;
+                } & (unknown | unknown);
+            };
+        };
+        responses: {
+            /** @description Ответственный назначен */
             204: {
                 headers: {
                     [name: string]: unknown;

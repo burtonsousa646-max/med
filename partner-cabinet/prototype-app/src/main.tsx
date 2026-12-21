@@ -135,6 +135,18 @@ class Failsafe extends Component<{ children: ReactNode }, { error: string | null
 }
 
 migratePrototypeUrl()
+// Убираем код из адреса до запуска счётчиков. Источник сохраняется на сервере до входа.
+const landingURL = new URL(location.href)
+const referralCode = landingURL.searchParams.get('ref')
+if (referralCode && /^[\w-]{24}$/.test(referralCode) && ['/', '/app/', '/app'].includes(location.pathname)) {
+  landingURL.searchParams.delete('ref')
+  history.replaceState(history.state, '', landingURL)
+  const base = (import.meta.env.VITE_API_URL ?? '/api').replace(/\/$/, '')
+  void fetch(base + '/mvp/referral', {
+    method:'POST', credentials:'include', keepalive:true, headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({code:referralCode}),
+  }).catch(() => { /* Недоступность статистики не мешает входу. */ })
+}
 window.addEventListener('vite:preloadError', event => {
   // An old tab can request a retired chunk after a release. Retry this URL once per minute.
   try {

@@ -24,7 +24,7 @@ import { db } from './db.ts'
 import { campaignCardCopy, readPartnerCampaign, readReview } from './market.ts'
 import { promoOffer } from '../shared/campaign-market.ts'
 import type { PreviewInbox } from './preview-inbox.ts'
-import { registerManager, sales, salesRole } from './sales.ts'
+import { bindNewCompany, referral, referralCookie, referralOptions, registerManager, registerPartner, sales, salesRole } from './sales.ts'
 import { staffRole } from './staff-role.ts'
 import { partnerContracts, contractForSubmission, findReusableContract, type ContractSender } from './campaign-contracts.ts'
 import { sendContractDocument } from './campaign-mail.ts'
@@ -108,6 +108,7 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
     }
     await next()
   })
+  app.route('/referral',referral)
   app.post('/code', limit(1024), async c => {
     const body = await requestObject(c.req)
     const email = typeof body?.email === 'string' ? normalizeCampaignEmail(body.email).toLowerCase() : ''
@@ -135,13 +136,14 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
       const account = db.prepare('insert or ignore into mvp_accounts(email) values (?)').run(email)
       if (!roleFor(email)) {
         if (salesRole(email)) registerManager(email)
-        else if (account.changes) db.prepare('insert into partner_authorizations values (?,?)').run(email, now)
+        else if (account.changes) registerPartner(email,now,getCookie(c,referralCookie))
       }
       db.prepare('delete from mvp_sessions where expires_at<=? or token_hash=?').run(now, hash(getCookie(c, cookie) ?? ''))
       db.prepare('insert into mvp_sessions values (?,?,?)').run(hash(token), email, now + 8 * 3600_000)
       db.exec('commit')
     } catch (e) { db.exec('rollback'); throw e }
     inbox?.forget(body.challenge)
+    if (getCookie(c,referralCookie)) deleteCookie(c,referralCookie,referralOptions)
     setCookie(c, cookie, token, { path, httpOnly: true, sameSite: 'Strict', secure: process.env.NODE_ENV === 'production' || process.env.COOKIE_SECURE === 'true', maxAge: 8 * 3600 })
     deleteCookie(c, 'mvp_partner', { path:'/api/mvp' })
     deleteCookie(c, 'v4_staff', { path:'/api/v4/staff' })
@@ -251,6 +253,7 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
       } else if(!current.profile){
         db.prepare('update partner_campaign_drafts set inn=? where email=? and inn is null').run(profile.inn,current.email)
       }
+      bindNewCompany(current.email,profile.inn)
       const saved=JSON.stringify(profile)
       db.prepare(`insert into partner_companies(email,inn,profile,updated_at) values(?,?,?,?)
         on conflict(email,inn) do update set profile=excluded.profile,updated_at=excluded.updated_at`)

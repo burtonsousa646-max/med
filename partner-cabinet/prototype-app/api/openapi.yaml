@@ -92,6 +92,24 @@ paths:
       responses:
         '200': { description: Установлена HttpOnly cookie platform_session }
         default: { $ref: '#/components/responses/Error' }
+  /mvp/referral:
+    post:
+      operationId: registerSalesReferral
+      summary: Зарегистрировать переход по ссылке менеджера
+      description: Для активного кода сохраняет источник в cookie и регистрирует переход. Неактивный код не меняет источник.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, minLength: 24, maxLength: 24, pattern: '^[A-Za-z0-9_-]{24}$' }
+      responses:
+        '204': { description: Переход обработан }
+        default: { $ref: '#/components/responses/Error' }
   /mvp/sales/team:
     post:
       operationId: updateSalesTeam
@@ -110,6 +128,25 @@ paths:
                 branch: { type: string }
       responses:
         '204': { description: Данные сотрудника сохранены }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/sales/assign:
+    post:
+      operationId: assignSalesManager
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [manager]
+              oneOf: [{ required: [inn] }, { required: [email] }]
+              properties:
+                manager: { type: string, format: email }
+                inn: { type: string }
+                email: { type: string, format: email }
+      responses:
+        '204': { description: Ответственный назначен }
         default: { $ref: '#/components/responses/Error' }
   /mvp/session:
     get:

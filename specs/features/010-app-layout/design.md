@@ -4,7 +4,7 @@ title: App Layout авторизованной зоны
 status: approved
 author: architect
 requirements: requirements.md
-adr: ["0001", "0007", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0022"]
+adr: ["0001", "0007", "0012", "0013", "0014", "0015", "0016", "0017", "0018", "0022", "0024"]
 ---
 
 # Дизайн: App Layout авторизованной зоны
@@ -78,9 +78,13 @@ Gateway сначала проверяет сессию. По `operationId` он 
 | Область | Разделы и действия |
 |---|---|
 | Обе роли партнёра | my-campaigns с campaigns.read, campaigns.create, campaigns.edit, campaigns.delete, campaigns.submit. Для organization доступно чтение. Для удаления действуют ограничения 004. До членства доступен organization.register |
-| Менеджер партнёра | Дополнительно campaigns.approve и campaigns.launch. Для organization.invite проверяется первый представитель через Partners |
+| Менеджер партнёра | Дополнительно campaigns.approve, campaigns.launch и organization.points.manage. Последнее разрешение действует только при подтверждённом членстве. Для organization.invite проверяется первый представитель через Partners |
 | Обе роли платформы | staff-tasks и staff-campaigns. Для второго раздела staff.signature, staff.reuse, staff.moderate, staff.erid. Фильтр филиала действует до выборки, подсчёта и выгрузки |
 | Менеджер платформы | Дополнительно staff.payment и staff.assign в staff-campaigns, staff-team с staff.manage |
+
+По [ADR 0024](../../architecture/adr/0024-organization-sales-points.md) право organization.points.manage связано с organization.access. Его назначает миграция [006/T17](../006-partners/tasks.md) всем менеджерам партнёра, включая приглашённых менеджеров. Ограничение первенства для приглашений на точки не распространяется. До вступления в организацию одного назначения роли недостаточно. У партнёра без организации раздел остаётся доступен для регистрации, запросы точек не отправлять.
+
+Доступ к справочнику определяется флагом app.section.organization и правом organization.access. Выбор активных точек использует app.section.my-campaigns, my-campaigns.access и campaigns.edit. Отключение одного раздела не меняет права другого. Применять действующий механизм обновления доступа, сбрасывать данные точек при потере членства. При отказе в управлении по R6.4 не скрывать доступную часть справочника.
 
 Для dashboard, stats, staff-showcase и staff-stats подключение зависит от согласованных прав самих разделов. Не назначать служебный доступ по отсутствующему branch_id. Область ресурсов проверяется сервером. Для staff/tasks, staff/campaigns и staff/team использовать идентификаторы с дефисом по 0022.
 
@@ -105,9 +109,9 @@ Gateway сначала проверяет сессию. По `operationId` он 
 | Флаг | Тип | Поведение и точки проверки | Задачи | Удаление |
 |---|---|---|---|---|
 | `app.section.dashboard` | operational | «Главная», меню и допуск до загрузки. Gateway применяет к связанным операциям раздела. | T3, T6 | При выводе раздела |
-| `app.section.my-campaigns` | operational | «Мои кампании», те же точки | T3, T6 | При выводе раздела |
+| `app.section.my-campaigns` | operational | «Мои кампании», включая выбор точек | T3, T6, 006/T13, 004/T11 | При выводе раздела |
 | `app.section.stats` | operational | «Статистика», те же точки | T3, T6 | При выводе раздела |
-| `app.section.organization` | operational | «Организация», те же точки | T3, T6 | При выводе раздела |
+| `app.section.organization` | operational | «Организация», включая справочник | T3, T6, 006/T13, 006/T16 | При выводе раздела |
 | `app.section.staff-tasks` | operational | Реестр host и Gateway до загрузки и вызова | T13, T15, T16 | При выводе раздела |
 | `app.section.staff-campaigns` | operational | Реестр host и Gateway до загрузки и вызова | T13, T15, T16 | При выводе раздела |
 | `app.section.staff-showcase` | operational | Реестр host и Gateway до загрузки и вызова | T13, T15, T16 | При выводе раздела |

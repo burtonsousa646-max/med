@@ -8,12 +8,6 @@ servers:
 tags:
   - name: campaign-launcher
 paths:
-  /v1/campaign/drafts/{draftId}/submit:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/submit
-  /v1/campaign/drafts/{draftId}/approve:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/approve
-  /v1/campaign/drafts/{draftId}/reject:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/reject
   /v1/campaign/drafts/{draftId}/launch:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/launch
   /v1/campaign/drafts/{draftId}/contracts/{contractVersionId}:

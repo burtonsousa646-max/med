@@ -12,3 +12,31 @@ it('отклоняет неполное или некорректное подк
     'CAMPAIGN_LAUNCHER_GRPC_PORT',
   )
 })
+
+it('подключает справочник точек только с полным комплектом mTLS', () => {
+  const env = {
+    CAMPAIGN_LAUNCHER_DATABASE_URL: 'postgresql://localhost/test',
+    CAMPAIGN_LAUNCHER_SALES_POINTS_GRPC_TARGET: 'localhost:50059',
+  }
+  expect(() => readCampaignLauncherConfig(env)).toThrow()
+  expect(
+    readCampaignLauncherConfig({
+      ...env,
+      CAMPAIGN_LAUNCHER_SALES_POINTS_TLS_CA_FILE: 'ca',
+      CAMPAIGN_LAUNCHER_SALES_POINTS_TLS_CERT_FILE: 'cert',
+      CAMPAIGN_LAUNCHER_SALES_POINTS_TLS_KEY_FILE: 'key',
+    }).salesPoints,
+  ).toEqual({ target: 'localhost:50059', ca: 'ca', cert: 'cert', key: 'key' })
+})
+
+it('проверяет границы порта Partners и отделяет его от IPv6 в скобках', () => {
+  const config = (target: string) =>
+    readCampaignLauncherConfig({
+      CAMPAIGN_LAUNCHER_DATABASE_URL: 'postgresql://localhost/test',
+      CAMPAIGN_LAUNCHER_PARTNERS_GRPC_TARGET: target,
+    })
+  for (const target of ['[::1]:1', 'partners:65535'])
+    expect(config(target).partnersTarget).toBe(target)
+  for (const target of ['::1:80', 'partners:65536', 'partners:', 'partners:abc'])
+    expect(() => config(target)).toThrow('CAMPAIGN_LAUNCHER_PARTNERS_GRPC_TARGET')
+})

@@ -16,7 +16,7 @@ export const SERVICE_NAME = 'campaign-launcher-service'
 /** Связывает сценарии с БД Launcher и действующим API Partners. */
 @Module({})
 export class LauncherModule {
-  /** Создаёт один пул и один канал на приложение. */
+  /** Создаёт пул и каналы Partners на приложение. */
   static forRoot(config: CampaignLauncherConfig): DynamicModule {
     return {
       module: LauncherModule,
@@ -29,7 +29,8 @@ export class LauncherModule {
         },
         {
           provide: PARTNERS,
-          useFactory: () => new GrpcPartners(config.partnersTarget, config.partnersTimeoutMs),
+          useFactory: () =>
+            new GrpcPartners(config.partnersTarget, config.partnersTimeoutMs, config.salesPoints),
         },
         {
           provide: DRAFTS,

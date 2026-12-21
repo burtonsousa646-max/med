@@ -4,6 +4,37 @@
   },
   "interactions": [
     {
+      "description": "возврат на доработку",
+      "providerStates": [
+        {
+          "name": "возврат на доработку"
+        }
+      ],
+      "request": {
+        "body": {
+          "reason": "Измените условия",
+          "revision": 2
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "018f4ca0-f068-7762-8a00-000000004006"
+        },
+        "method": "POST",
+        "path": "/api/v1/campaign/drafts/018f4ca0-f068-7762-8a00-000000004005/reject"
+      },
+      "response": {
+        "body": {
+          "id": "018f4ca0-f068-7762-8a00-000000004005",
+          "revision": 3,
+          "status": "changes_required"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
       "description": "запрос профиля партнёра",
       "providerStates": [
         {
@@ -57,6 +88,94 @@
       },
       "response": {
         "status": 204
+      }
+    },
+    {
+      "description": "отправка комплекта",
+      "providerStates": [
+        {
+          "name": "отправка комплекта"
+        }
+      ],
+      "request": {
+        "body": {
+          "revision": 1
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "018f4ca0-f068-7762-8a00-000000004006"
+        },
+        "method": "POST",
+        "path": "/api/v1/campaign/drafts/018f4ca0-f068-7762-8a00-000000004005/submit"
+      },
+      "response": {
+        "body": {
+          "id": "018f4ca0-f068-7762-8a00-000000004005",
+          "revision": 2,
+          "status": "pending"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
+      "description": "право согласования отозвано",
+      "providerStates": [
+        {
+          "name": "право согласования отозвано"
+        }
+      ],
+      "request": {
+        "body": {
+          "revision": 5
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "018f4ca0-f068-7762-8a00-000000004006"
+        },
+        "method": "POST",
+        "path": "/api/v1/campaign/drafts/018f4ca0-f068-7762-8a00-000000004005/approve"
+      },
+      "response": {
+        "body": {
+          "code": "operation_access_denied"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 403
+      }
+    },
+    {
+      "description": "согласование менеджером",
+      "providerStates": [
+        {
+          "name": "согласование менеджером"
+        }
+      ],
+      "request": {
+        "body": {
+          "revision": 2
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "018f4ca0-f068-7762-8a00-000000004006"
+        },
+        "method": "POST",
+        "path": "/api/v1/campaign/drafts/018f4ca0-f068-7762-8a00-000000004005/approve"
+      },
+      "response": {
+        "body": {
+          "id": "018f4ca0-f068-7762-8a00-000000004005",
+          "revision": 3,
+          "status": "approved"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 200
       }
     },
     {

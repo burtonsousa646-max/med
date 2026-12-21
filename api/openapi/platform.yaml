@@ -25,6 +25,12 @@ paths:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/draft
   /v1/campaign/drafts/{draftId}/bind-organization:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/bindOrganization
+  /v1/campaign/drafts/{draftId}/submit:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/submit
+  /v1/campaign/drafts/{draftId}/approve:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/approve
+  /v1/campaign/drafts/{draftId}/reject:
+    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/reject
   /v1/partners/access:
     $ref: ../openapi-shared/auth-partners.yaml#/paths/~1v1~1partners~1access
   /v1/partners/profile:

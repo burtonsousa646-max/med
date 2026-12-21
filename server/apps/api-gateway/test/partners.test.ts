@@ -10,7 +10,7 @@ import {
   DraftStatus,
   ProfileField,
 } from '@platform/contracts/campaign-launcher/v1/campaign_launcher'
-import { status } from '@grpc/grpc-js'
+import { Metadata, status } from '@grpc/grpc-js'
 import { FeatureFlagsClient, type InMemoryFeatureFlags } from '@platform/feature-flags'
 import { readGatewayConfig } from '@platform/config'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -191,6 +191,7 @@ beforeAll(async () => {
       {
         provide: LauncherGrpcClient,
         useValue: {
+          decideCampaign: launcherCall,
           bindOrganization: launcherCall,
           createDraft: launcherCall,
           getDraft: launcherCall,
@@ -556,6 +557,9 @@ describe('004/T5 — доступность раздела кампаний', ()
     ['GET', item],
     ['PUT', item, { revision: 1, business: {}, proposal }],
     ['POST', item + '/bind-organization', { inn: '0123456789', revision: 1 }],
+    ['POST', item + '/submit', { revision: 1 }],
+    ['POST', item + '/approve', { revision: 1 }],
+    ['POST', item + '/reject', { revision: 1, reason: 'Причина' }],
     ['DELETE', item + '?revision=1'],
   ] as const
 
@@ -571,6 +575,8 @@ describe('004/T5 — доступность раздела кампаний', ()
           'campaigns.read',
           'campaigns.edit',
           'campaigns.delete',
+          'campaigns.submit',
+          'campaigns.approve',
         ],
       })
       const result = await fetch(base + url, {
@@ -968,4 +974,52 @@ describe('004/T10 — привязка личного черновика', () =>
       expect((await bind()).status).toBe(503)
     }
   })
+})
+
+it('004/T13 — возвращает только разрешённые поля и коды без данных заявки', async () => {
+  const flags = gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient)
+  flags.set(MY_CAMPAIGNS_SECTION, true)
+  try {
+    const metadata = new Metadata()
+    metadata.set(
+      'campaign-fields-bin',
+      Buffer.from(
+        JSON.stringify({
+          'business.email': 'invalid',
+          'business.phone': 'секрет',
+          'business.locations.12.salesPointId': 'unavailable',
+          'business.locations.секрет.name': 'invalid',
+          'business.locations.0.секрет': 'required',
+          секрет: 'required',
+        }),
+      ),
+    )
+    launcherCall.mockRejectedValueOnce({
+      code: status.FAILED_PRECONDITION,
+      metadata,
+      details: 'секрет',
+    })
+    partners.getUserAccess.mockResolvedValueOnce({
+      roleCode: 'partner-employee',
+      permissions: ['my-campaigns.access', 'campaigns.submit'],
+    })
+    const response = await fetch(base + '/api/v1/campaign/drafts/' + invitationId + '/submit', {
+      method: 'POST',
+      headers: { ...headers, 'Idempotency-Key': invitationId },
+      body: JSON.stringify({ revision: 1 }),
+    })
+    const data: unknown = await response.json()
+    expect(response.status).toBe(422)
+    expect(data).toMatchObject({
+      details: {
+        fields: {
+          'business.email': 'invalid',
+          'business.locations.12.salesPointId': 'unavailable',
+        },
+      },
+    })
+    expect(JSON.stringify(data)).not.toContain('секрет')
+  } finally {
+    flags.set(MY_CAMPAIGNS_SECTION, false)
+  }
 })

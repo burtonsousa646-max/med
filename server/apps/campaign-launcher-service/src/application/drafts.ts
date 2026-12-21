@@ -1,6 +1,10 @@
 import { createHash, randomUUIDv7 } from 'node:crypto'
 import {
   applyLocks,
+  FieldErrors,
+  submissionErrors,
+  transition,
+  type DecisionAction,
   DraftError,
   initialContent,
   normalize,
@@ -112,11 +116,12 @@ export class DraftOperations {
         return row
       }
       editable(row, revision)
-      const updated = await tx.save(
-        actor.userId,
-        id,
-        applyLocks(data, row.business, row.lockedFields),
-      )
+      const next = applyLocks(data, row.business, row.lockedFields)
+      // Повторное автосохранение без исправлений не снимает требование доработки.
+      const unchanged =
+        row.status === 'changes_required' &&
+        fingerprint(next) === fingerprint({ business: row.business, proposal: row.proposal })
+      const updated = unchanged ? row : await tx.save(actor.userId, id, next)
       await tx.record(id, updated.revision)
       return updated
     })
@@ -166,6 +171,63 @@ export class DraftOperations {
       const previous = await check(current, tx)
       if (previous) return previous
       const updated = await tx.bind(id, organizationId, inn)
+      await tx.record(id, updated.revision)
+      return updated
+    })
+  }
+
+  /** Сверяет решение и версию под блокировкой. Справочник проверяется вне транзакции. */
+  async decide(input: Mutation, action: DecisionAction, reason?: string) {
+    const { id, key, revision } = mutation(input)
+    const permission = action === 'submit' ? 'submit' : 'approve'
+    const access = async () => {
+      const actor = await authorize(this.partners, input.actor, permission)
+      if (!actor.organizationId || (permission === 'approve' && !actor.manager))
+        throw new DraftError('forbidden')
+      return actor
+    }
+    const actor = await access()
+    const command: Command = {
+      actorId: actor.userId,
+      operation: 'decide',
+      key,
+      requestHash: fingerprint({ action, id, revision, reason: reason?.trim() }),
+    }
+    const inspect = async (current: Actor, tx: Change) => {
+      const row = await tx.load(current, id)
+      if (!row.organizationId || row.organizationId !== current.organizationId)
+        throw new DraftError('missing')
+      const receipt = await tx.receipt()
+      if (receipt) {
+        if (receipt.campaignId !== id || receipt.requestHash !== command.requestHash)
+          throw new DraftError('conflict')
+        return { row, decision: undefined }
+      }
+      if (row.revision !== revision) throw new DraftError('conflict')
+      return { row, decision: transition(row, action, reason) }
+    }
+    if (action === 'submit') {
+      const { row, decision } = await this.db.change(command, (tx) => inspect(actor, tx))
+      if (!decision) return row
+      if (!row.organizationId) throw new DraftError('missing')
+      const fields = submissionErrors(row)
+      if (row.business.inn !== actor.profile.inn) fields['business.inn'] = 'invalid'
+      if (row.proposal.channel === 'offline') {
+        for (const [index, point] of row.business.locations.entries()) {
+          if (
+            point.salesPointId &&
+            !(await this.partners.activePoint(row.organizationId, point.salesPointId))
+          )
+            fields['business.locations.' + String(index) + '.salesPointId'] = 'unavailable'
+        }
+      }
+      if (Object.keys(fields).length) throw new FieldErrors(fields)
+    }
+    const current = action === 'submit' ? await access() : actor
+    return this.db.change(command, async (tx) => {
+      const { row, decision } = await inspect(current, tx)
+      if (!decision) return row
+      const updated = await tx.decide(row, decision)
       await tx.record(id, updated.revision)
       return updated
     })

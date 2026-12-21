@@ -164,6 +164,281 @@
       "type": "Synchronous/Messages"
     },
     {
+      "description": "Кабинет вызывает DecideCampaign возврат на доработку",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage DecideCampaignResponse {\n    message .platform.campaign_launcher.v1.Draft draft = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "aada27d05276b9728a9ae6a5fc9b10f8",
+          "expectations": {
+            "request": {
+              "decision": "CAMPAIGN_DECISION_REJECT",
+              "idempotency_key": "018f4ca0-f068-7762-8a00-000000004006",
+              "reason": "Измените условия",
+              "revision": 2.0,
+              "target": {
+                "draft_id": "018f4ca0-f068-7762-8a00-000000004005",
+                "owner": {
+                  "authenticated": {
+                    "user_id": "018f4ca0-f068-7762-8a00-000000004001"
+                  }
+                }
+              }
+            },
+            "response": {
+              "draft": {
+                "author_id": "018f4ca0-f068-7762-8a00-000000004001",
+                "id": "018f4ca0-f068-7762-8a00-000000004005",
+                "proposal": {
+                  "title": "Скидка"
+                },
+                "revision": 3.0,
+                "status": "DRAFT_STATUS_CHANGES_REQUIRED"
+              }
+            }
+          },
+          "service": ".platform.campaign_launcher.v1.CampaignLauncherService/DecideCampaign"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "возврат на доработку"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "ClAKKBImCiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDESJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwNDAwNRACGiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDYgAyof0JjQt9C80LXQvdC40YLQtSDRg9GB0LvQvtCy0LjRjw==",
+          "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CmAKJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwNDAwNRADGAMyDgoM0KHQutC40LTQutCwOiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDE=",
+            "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "Кабинет вызывает DecideCampaign отправка комплекта",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage DecideCampaignResponse {\n    message .platform.campaign_launcher.v1.Draft draft = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "aada27d05276b9728a9ae6a5fc9b10f8",
+          "expectations": {
+            "request": {
+              "decision": "CAMPAIGN_DECISION_SUBMIT",
+              "idempotency_key": "018f4ca0-f068-7762-8a00-000000004006",
+              "revision": 1.0,
+              "target": {
+                "draft_id": "018f4ca0-f068-7762-8a00-000000004005",
+                "owner": {
+                  "authenticated": {
+                    "user_id": "018f4ca0-f068-7762-8a00-000000004001"
+                  }
+                }
+              }
+            },
+            "response": {
+              "draft": {
+                "author_id": "018f4ca0-f068-7762-8a00-000000004001",
+                "id": "018f4ca0-f068-7762-8a00-000000004005",
+                "proposal": {
+                  "title": "Скидка"
+                },
+                "revision": 2.0,
+                "status": "DRAFT_STATUS_PENDING"
+              }
+            }
+          },
+          "service": ".platform.campaign_launcher.v1.CampaignLauncherService/DecideCampaign"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "отправка комплекта"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "ClAKKBImCiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDESJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwNDAwNRABGiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDYgAQ==",
+          "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CmAKJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwNDAwNRACGAIyDgoM0KHQutC40LTQutCwOiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDE=",
+            "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "Кабинет вызывает DecideCampaign согласование менеджером",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage DecideCampaignResponse {\n    message .platform.campaign_launcher.v1.Draft draft = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "aada27d05276b9728a9ae6a5fc9b10f8",
+          "expectations": {
+            "request": {
+              "decision": "CAMPAIGN_DECISION_APPROVE",
+              "idempotency_key": "018f4ca0-f068-7762-8a00-000000004006",
+              "revision": 2.0,
+              "target": {
+                "draft_id": "018f4ca0-f068-7762-8a00-000000004005",
+                "owner": {
+                  "authenticated": {
+                    "user_id": "018f4ca0-f068-7762-8a00-000000004001"
+                  }
+                }
+              }
+            },
+            "response": {
+              "draft": {
+                "author_id": "018f4ca0-f068-7762-8a00-000000004001",
+                "id": "018f4ca0-f068-7762-8a00-000000004005",
+                "proposal": {
+                  "title": "Скидка"
+                },
+                "revision": 3.0,
+                "status": "DRAFT_STATUS_APPROVED"
+              }
+            }
+          },
+          "service": ".platform.campaign_launcher.v1.CampaignLauncherService/DecideCampaign"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "согласование менеджером"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "ClAKKBImCiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDESJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwNDAwNRACGiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDYgAg==",
+          "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CmAKJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwNDAwNRAEGAMyDgoM0KHQutC40LTQutCwOiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDE=",
+            "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "Кабинет вызывает DecideCampaign у менеджера отозвано право решения",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage DecideCampaignResponse {\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "aada27d05276b9728a9ae6a5fc9b10f8",
+          "expectations": {
+            "request": {
+              "decision": "CAMPAIGN_DECISION_APPROVE",
+              "idempotency_key": "018f4ca0-f068-7762-8a00-000000004006",
+              "revision": 2.0,
+              "target": {
+                "draft_id": "018f4ca0-f068-7762-8a00-000000004005",
+                "owner": {
+                  "authenticated": {
+                    "user_id": "018f4ca0-f068-7762-8a00-000000004001"
+                  }
+                }
+              }
+            },
+            "responseMetadata": {
+              "grpc-status": "7"
+            }
+          },
+          "service": ".platform.campaign_launcher.v1.CampaignLauncherService/DecideCampaign"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "у менеджера отозвано право решения"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "ClAKKBImCiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDESJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwNDAwNRACGiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDYgAg==",
+          "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": ""
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.DecideCampaignResponse",
+            "grpc-status": "7"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
       "description": "Кабинет вызывает DeleteDraft",
       "interactionMarkup": {
         "markup": "```protobuf\nmessage DeleteDraftResponse {\n}\n```\n",

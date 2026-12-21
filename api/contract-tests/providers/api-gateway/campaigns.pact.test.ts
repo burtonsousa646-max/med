@@ -49,6 +49,7 @@ const launcher = {
   createDraft: vi.fn().mockResolvedValue({ draft }),
   getDraft: vi.fn().mockResolvedValue({ draft }),
   listCampaigns: vi.fn().mockResolvedValue({ items: [draft], nextCursor: 'next' }),
+  decideCampaign: vi.fn(),
   saveDraft: vi.fn().mockResolvedValue({ draft }),
   deleteDraft: vi.fn().mockResolvedValue({}),
 }
@@ -104,7 +105,7 @@ afterAll(async () => {
   await gateway?.close()
 })
 
-it('004/T5 — Gateway выполняет HTTP Pact кабинета, включая 401, 403, 404 и 409', async () => {
+it('004/T5, T13 — Gateway выполняет HTTP Pact кабинета, включая 401, 403, 404 и 409', async () => {
   await new Verifier({
     provider: 'api-gateway',
     providerBaseUrl: base,
@@ -117,6 +118,32 @@ it('004/T5 — Gateway выполняет HTTP Pact кабинета, включ
       next()
     },
     stateHandlers: {
+      'право согласования отозвано': () => {
+        access(['my-campaigns.access'])
+
+        return Promise.resolve()
+      },
+      'возврат на доработку': () => {
+        access(['my-campaigns.access', 'campaigns.approve'])
+        launcher.decideCampaign.mockResolvedValueOnce({
+          draft: { ...draft, revision: 3, status: 'DRAFT_STATUS_CHANGES_REQUIRED' },
+        })
+        return Promise.resolve()
+      },
+      'согласование менеджером': () => {
+        access(['my-campaigns.access', 'campaigns.approve'])
+        launcher.decideCampaign.mockResolvedValueOnce({
+          draft: { ...draft, revision: 3, status: 'DRAFT_STATUS_APPROVED' },
+        })
+        return Promise.resolve()
+      },
+      'отправка комплекта': () => {
+        access(['my-campaigns.access', 'campaigns.submit'])
+        launcher.decideCampaign.mockResolvedValueOnce({
+          draft: { ...draft, revision: 2, status: 'DRAFT_STATUS_PENDING' },
+        })
+        return Promise.resolve()
+      },
       'сессия активна': () => {
         access()
         return Promise.resolve()
@@ -161,6 +188,17 @@ it('004/T5 — Gateway выполняет HTTP Pact кабинета, включ
       },
     },
   }).verifyProvider()
+  expect(launcher.decideCampaign).toHaveBeenCalledTimes(3)
+  expect(launcher.decideCampaign).toHaveBeenCalledWith(
+    {
+      target: { draftId: id, owner: { authenticated: { userId, companyId: '' } } },
+      revision: 2,
+      idempotencyKey: key,
+      decision: 'CAMPAIGN_DECISION_REJECT',
+      reason: 'Измените условия',
+    },
+    expect.anything(),
+  )
   expect(launcher.createDraft).toHaveBeenCalledTimes(1)
   expect(launcher.createDraft).toHaveBeenCalledWith(
     {

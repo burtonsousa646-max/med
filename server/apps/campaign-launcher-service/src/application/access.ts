@@ -6,7 +6,7 @@ import type { Principal } from './drafts.types.ts'
 export async function authorize(
   partners: Pick<Partners, 'current'>,
   principal: Principal | undefined,
-  action: 'create' | 'read' | 'edit' | 'delete',
+  action: 'create' | 'read' | 'edit' | 'delete' | 'submit' | 'approve',
 ) {
   if (!principal?.userId) throw new DraftError('unauthenticated')
   const actor = await partners.current(uuid(principal.userId))

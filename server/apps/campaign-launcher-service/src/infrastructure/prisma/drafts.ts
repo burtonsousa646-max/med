@@ -1,3 +1,4 @@
+import { randomUUIDv7 } from 'node:crypto'
 import type { Change, Command, Drafts, Position } from '../../application'
 import { DraftError, type Actor } from '../../domain'
 import type { Prisma, PrismaClient } from './generated/client.ts'
@@ -90,6 +91,29 @@ function changePort(tx: Prisma.TransactionClient, command: Command): Change {
         include: includeDecision,
       })
       return hydrateOne(tx, row)
+    },
+    async decide(row, decision) {
+      const updated = await tx.campaign.update({
+        where: { id: row.id, revision: row.revision },
+        data: {
+          status: decision.status,
+          revision: { increment: 1 },
+          approvedRevision: decision.action === 'approve' ? row.contentRevision : null,
+          ...(decision.action === 'submit' &&
+            !row.offerId && { proposal: { update: { offerId: randomUUIDv7() } } }),
+          decisions: {
+            create: {
+              id: randomUUIDv7(),
+              actorId,
+              action: decision.action,
+              contentRevision: row.contentRevision,
+              reason: decision.reason ?? null,
+            },
+          },
+        },
+        include: includeDecision,
+      })
+      return hydrateOne(tx, updated)
     },
     async remove(id) {
       await tx.campaign.delete({ where: { id } })

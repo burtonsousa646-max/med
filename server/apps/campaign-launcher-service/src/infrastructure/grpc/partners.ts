@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs'
+import type { CampaignLauncherConfig } from '@platform/config'
 import { ClientGrpcProxy } from '@nestjs/microservices'
-import { status } from '@grpc/grpc-js'
+import { credentials, status } from '@grpc/grpc-js'
 import { firstValueFrom, timeout } from 'rxjs'
 import { PROTO_LOADER_OPTIONS, protoPath } from '@platform/contracts'
 import type { PartnersServiceClient } from '@platform/contracts/partners/v1/partners'
@@ -8,21 +10,54 @@ import { DraftError, uuid, type Actor } from '../../domain'
 
 /** Читает профиль и затем проверяет полномочия именно в найденной организации. */
 export class GrpcPartners implements Partners {
+  private readonly points?: ClientGrpcProxy
+  private readonly pointsClient?: PartnersServiceClient
   private readonly proxy: ClientGrpcProxy
   private readonly client: PartnersServiceClient
 
-  /** Открывает один канал к Partners с ограничением ожидания каждого RPC. */
+  /** Проверка точек доступна только по отдельному каналу mTLS. */
   constructor(
     target: string,
     private readonly timeoutMs: number,
+    points?: CampaignLauncherConfig['salesPoints'],
   ) {
-    this.proxy = new ClientGrpcProxy({
-      url: target,
+    const options = {
       package: 'platform.partners.v1',
       protoPath: protoPath('partners/v1/partners.proto'),
       loader: { ...PROTO_LOADER_OPTIONS, includeDirs: [...PROTO_LOADER_OPTIONS.includeDirs] },
-    })
+    }
+    this.proxy = new ClientGrpcProxy({ ...options, url: target })
+    if (points) {
+      this.points = new ClientGrpcProxy({
+        ...options,
+        url: points.target,
+        credentials: credentials.createSsl(
+          readFileSync(points.ca),
+          readFileSync(points.key),
+          readFileSync(points.cert),
+        ),
+      })
+      this.pointsClient = this.points.getService<PartnersServiceClient>('PartnersService')
+    }
     this.client = this.proxy.getService<PartnersServiceClient>('PartnersService')
+  }
+
+  /** Чужая и отсутствующая точки неразличимы. Отказ справочника не означает деактивацию. */
+  async activePoint(organizationId: string, salesPointId: string) {
+    if (!this.pointsClient) throw new Error('Справочник точек не настроен')
+    const client = this.pointsClient
+    try {
+      const result = await firstValueFrom(
+        client
+          .checkSalesPointOrganization({ organizationId, salesPointId })
+          .pipe(timeout(this.timeoutMs)),
+      )
+      return result.belongsToOrganization && result.isActive
+    } catch (error) {
+      if (error && typeof error === 'object' && 'code' in error && error.code === status.NOT_FOUND)
+        return false
+      throw error
+    }
   }
 
   /** Запрашивает профиль без клиентских данных. */
@@ -88,6 +123,7 @@ export class GrpcPartners implements Partners {
 
   /** Освобождает канал при остановке сервиса. */
   onModuleDestroy() {
+    this.points?.close()
     this.proxy.close()
   }
 }

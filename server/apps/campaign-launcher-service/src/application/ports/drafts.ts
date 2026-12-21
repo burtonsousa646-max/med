@@ -1,10 +1,11 @@
-import type { Actor, Content, DraftView, LockedField } from '../../domain'
+import type { Actor, Content, Decision, DraftView, LockedField } from '../../domain'
 
 export const PARTNERS = Symbol('Partners')
 export const DRAFTS = Symbol('Drafts')
 
 /** Читает подтверждённый профиль и действующие полномочия на каждом вызове. */
 export interface Partners {
+  activePoint(organizationId: string, salesPointId: string): Promise<boolean>
   resolveOrganization(userId: string, inn: string): Promise<string>
   current(userId: string): Promise<Actor>
 }
@@ -18,7 +19,7 @@ export interface Position {
 /** Уникальная команда в пределах инициатора и операции. */
 export interface Command {
   actorId: string
-  operation: 'create' | 'save' | 'delete' | 'bind'
+  operation: 'create' | 'save' | 'delete' | 'bind' | 'decide'
   key: string
   requestHash: string
 }
@@ -39,6 +40,7 @@ export interface Change {
   save(editorId: string, id: string, data: Content): Promise<DraftView>
   /** Фиксирует связь и защищает подтверждённый ИНН. */
   bind(id: string, organizationId: string, inn: string): Promise<DraftView>
+  decide(row: DraftView, decision: Decision): Promise<DraftView>
   /** Каскадно удаляет содержимое. */
   remove(id: string): Promise<void>
   /** Фиксирует результат без хранения персональных данных. */

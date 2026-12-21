@@ -65,6 +65,21 @@ test('TC4–TC13. Сотрудники, фильтры и сортировка �
     ])
     await page.getByRole('button',{name:'Сохранить · '+label,exact:true}).waitFor({state:'hidden'})
   }
+  async function checkCampaign(page) {
+    assert.equal(await page.getByRole('link',{name:/без оплаты/i}).count(),0)
+    const open=page.getByRole('button',{name:'Скидка на завтрак',exact:true})
+    const dialog=page.getByRole('dialog',{name:'Кампания',exact:true})
+    await open.click()
+    await dialog.getByText('SALES20',{exact:true}).waitFor()
+    const content=await dialog.innerText()
+    for (const text of [company,inn,manager,'Москва','Подписан','Пройдена','Ждём оплату','EridExample',
+      '01.07.2099','9 %','2500 ₽','постбэк','весь город','Москва, ул. Первая, 12']) assert.ok(content.includes(text),text)
+    assert.equal(await dialog.getByRole('button',{name:/Опубликовать|Подтвердить оплату|Изменить/}).count(),0)
+    assert.ok(await dialog.locator('.sales-detail').evaluate(d=>d.scrollWidth<=d.clientWidth))
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({state:'hidden'})
+    assert.ok(await open.evaluate(button=>document.activeElement===button))
+  }
   const seller=await login(manager)
   await seller.goto(origin+'/app/sales?view=unpaid')
   const displayed=await seller.getByLabel('Моя ссылка для клиентов').inputValue()
@@ -87,6 +102,7 @@ test('TC4–TC13. Сотрудники, фильтры и сортировка �
     assert.equal(response.status(),204)
   }
   await assignTeam({email:lead,role:'lead'})
+  await assignTeam({email:manager,branch:'Москва'})
   const partner=await login(buyer,link)
   const inn='7707083893',company='Кофейня на Садовой'
   const post=(path,data)=>partner.request.post(origin+'/api/mvp/'+path,{data})
@@ -113,6 +129,15 @@ test('TC4–TC13. Сотрудники, фильтры и сортировка �
   await seller.getByRole('button',{name:company,exact:true}).waitFor()
   const counts=page=>page.locator('.ca-stage strong').allTextContents()
   assert.deepEqual(await counts(seller),['1','1','1','1','1','0'])
+  await seller.getByRole('button',{name:company,exact:true}).click()
+  await seller.getByRole('heading',{name:company,exact:true}).waitFor()
+  await seller.getByText('Договор подписан').waitFor()
+  assert.deepEqual(await counts(seller),['1','1','1','1','1','0'])
+  await seller.locator('[data-step=sales]').click()
+  await seller.getByRole('heading',{name:'Опубликованные кампании'}).waitFor()
+  await seller.locator('#sales-list:focus').waitFor()
+  await checkCampaign(seller)
+  await seller.getByRole('heading',{name:'Опубликованные кампании'}).waitFor()
   await seller.getByRole('button',{name:'Включить тёмную тему'}).click()
   await seller.locator('.crm-shell[data-theme=invert]').waitFor()
   await seller.getByRole('button',{name:/Ждём оплату/}).click()
@@ -126,6 +151,7 @@ test('TC4–TC13. Сотрудники, фильтры и сортировка �
   assert.equal(await seller.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
   await seller.getByRole('searchbox',{name:'Поиск'}).fill('завтрак')
   await seller.getByRole('button',{name:'Найти',exact:true}).click()
+  await checkCampaign(seller)
   assert.equal(await seller.getByRole('searchbox',{name:'Поиск'}).inputValue(),'завтрак')
   await seller.getByRole('heading',{name:'Неоплаченные кампании'}).waitFor()
   await other.reload()

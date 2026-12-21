@@ -37,6 +37,10 @@ function usePreference(key:string, fallback:string) {
   }
   return [value,save] as const
 }
+export function CabinetFields({ rows }: { rows: [string, ReactNode][] }) {
+  return <dl className="staff-fields">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
+}
+
 export function CabinetDialog({title,close,children,variant='drawer'}:{title:string;close:()=>void;children:ReactNode;variant?:'drawer'|'command'|'mobile'}) {
   const ref=useRef<HTMLDialogElement>(null)
   const exit=useRef<Animation|null>(null)

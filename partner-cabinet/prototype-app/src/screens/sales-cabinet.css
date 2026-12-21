@@ -36,3 +36,14 @@
 @media (max-width:640px) {
   .sales-filters,.sales-filters .bl-select-root { width:100% }
 }
+.crm-dialog--drawer[open]:has(>.sales-detail) {
+  display:flex; flex-direction:column; width:min(500px,100vw); max-width:100vw; padding:0;
+}
+.crm-dialog:has(>.sales-detail)>header { margin:0; padding:12px var(--crm-pad); border-bottom:1px solid var(--crm-edge) }
+.sales-detail { display:grid; gap:24px; padding:var(--crm-pad); overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain }
+.sales-campaign-title { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px }
+.sales-detail .crm-muted { margin:6px 0 0 }
+.sales-detail .market-card-preview { margin:14px 0 6px }
+.sales-detail .catalog-offer { box-shadow:0 0 0 1px var(--crm-edge) }
+.sales-detail .staff-fields>div { border-color:var(--crm-edge) }
+.sales-detail .staff-fields dt { color:var(--crm-muted) }

@@ -3,11 +3,15 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { setCookie } from 'hono/cookie'
 import { db } from './db.ts'
+import { imageExtension, type IntakeData } from './campaign-intake.ts'
+import { campaignCardCopy } from './market.ts'
+import { campaignMarketCard } from '../shared/campaign-market.ts'
+import { isModerationComplete } from '../shared/market.ts'
 import { requestObject } from './json-data.ts'
 import { normalizeCampaignEmail } from '../shared/campaign-draft.ts'
 import { salesRegions } from '../shared/sales-regions.ts'
 import type { MvpSession } from '../shared/mvp-promo.ts'
-import type { SalesMember, SalesReport, SalesRole, SalesRow } from '../shared/sales.ts'
+import type { SalesCampaignDetails, SalesMember, SalesReport, SalesRole, SalesRow } from '../shared/sales.ts'
 
 db.exec(`
   create table if not exists sales_members (
@@ -78,7 +82,7 @@ const campaignSource = `with
     select submission_id id,min(created_at) at_ms from campaign_stage_events where stage='published' group by submission_id
   ),
   campaigns as (
-    select s.id, s.submitted_at submittedAt, st.status, coalesce(p.paid,0) paid,
+    select s.id, s.submitted_at submittedAt, st.status, coalesce(p.paid,0) paid, k.id is not null hasContract, p.reviewed, coalesce(p.erid,'') erid,
       coalesce(f.at_ms,m.first_live,p.published_at) publishedAt,
       case when k.id is null then json_extract(s.data,'$.offerAccepted')=1 else k.signed_at is not null end signed,
       coalesce(json_extract(s.data,'$.business.inn'),'') inn, coalesce(json_extract(s.data,'$.business.name'),'') name,
@@ -194,6 +198,45 @@ function change(actor: string, action: string, subject: string, value: string, r
 }
 
 export const sales = new Hono<Env>()
+
+type CampaignRow = Pick<SalesCampaignDetails,'inn'|'email'|'manager'|'branch'|'status'|'submittedAt'|'publishedAt'> & {
+  data:string; erid:string; hasContract:number; signed:number; reviewed:number|null; paid:number
+}
+
+// Для карточки и каждого изображения проверяем текущее закрепление в одном запросе.
+sales.get('/campaigns/:id/:asset?', c=>{
+  const {role,email}=c.var.session
+  if (role !== 'admin' && role !== 'lead' && role !== 'manager') return c.json(forbidden,403)
+  const {id,asset}=c.req.param()
+  const row=db.prepare(campaignSource + `
+    select d.*,s.data,o.manager,coalesce(t.branch,'') branch from campaigns d
+    join v4_submissions s using(id)
+    left join sales_owners o on o.inn=d.inn left join sales_members t on t.email=o.manager
+    where d.id=? and d.inn<>'' and (?=0 or o.manager=?)`).get(id,+(role==='manager'),email) as CampaignRow|undefined
+  if (!row) return c.json({message:'Кампания не найдена.'},404)
+  const data=JSON.parse(row.data) as IntakeData
+  if (asset) {
+    const file=asset==='offer-image'?data.offerImage:asset==='logo'?data.logoImage:null
+    if (!file || !imageExtension(file.type)) return c.json({message:'Файл не найден.'},404)
+    return c.body(Buffer.from(file.base64,'base64'),200,{
+      'Content-Type':file.type,'Content-Security-Policy':"default-src 'none'; sandbox",
+    })
+  }
+  const {business,offer,mvp,online,addresses,audience,audienceCity,triggers}=data
+  const {inn,manager,branch,status,submittedAt,publishedAt,erid}=row
+  const base='/api/mvp/sales/campaigns/'+encodeURIComponent(id)
+  const card=campaignMarketCard({
+    id,name:business.name,offer,category:business.category,website:business.website,online,addresses,
+    partner:mvp,erid,image:data.offerImage?base+'/offer-image':'',logo:data.logoImage?base+'/logo':'',
+  })
+  const detail:SalesCampaignDetails={
+    card:{...card,...campaignCardCopy(id,erid)},inn,email:row.email,manager,branch,status,submittedAt,publishedAt,
+    signed:!!row.signed,hasContract:!!row.hasContract,paid:!!row.paid,reviewed:isModerationComplete({reviewed:!!row.reviewed,erid}),
+    audience,city:audienceCity||business.city||'',wishes:triggers||'',mode:mvp?.mode,
+    terms:mvp?.terms,redeemAt:mvp?.redeemAt,check:mvp?.check,fee:mvp?.fee,via:mvp?.via,
+  }
+  return c.json(detail)
+})
 
 sales.post('/', small, async c => {
   const body = await requestObject(c.req)

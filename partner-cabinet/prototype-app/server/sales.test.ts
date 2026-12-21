@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { after, test } from 'node:test'
 import { Hono } from 'hono'
 import type { MvpSession, Promo } from '../shared/mvp-promo.ts'
-import type { SalesReport, SalesView } from '../shared/sales.ts'
+import type { SalesCampaignDetails, SalesReport, SalesView } from '../shared/sales.ts'
 import { responseJson } from './test-response.ts'
 
 process.env.DB_PATH = ':memory:'
@@ -235,14 +235,18 @@ void test('TC3. Первая публикация считается прода�
   const company = { inn: '7701000001', company: 'Кофейня', addr: 'Москва, ул. Первая, 12' }
   assert.equal((await api.request('/company', post(company, partner))).status, 200)
   const contract = randomUUID()
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yFYcAAAAASUVORK5CYII='
   const promo = {
     code: 'SALES20', off: '20', cond: 'на первую покупку', site: 'shop.example.test', till: '2099-07-01',
     fee: '9', check: '2500', via: 'постбэк', design: 'coffee-teal.png',
     addresses: [company.addr], online: false, mode: 'manual', area: 'весь город', city: 'Москва',
+    gender: 'женщины', terms: 'Только по будням', photo: { name: 'кофейня.png', src: 'data:image/png;base64,' + png },
   } satisfies Promo
-
-  db.prepare('insert into campaign_contracts(id,email,inn,company,created_at) values (?,?,?,?,?)')
-    .run(contract, email, company.inn, company.company, now)
+  const bankAccount = '40702810000000000001'
+  const contractFile = 'закрытый-договор.pdf'
+  const document = Buffer.from('Закрытые сведения из договора')
+  db.prepare('insert into campaign_contracts(id,email,inn,company,created_at,details,attachment_name,document) values (?,?,?,?,?,?,?,?)')
+    .run(contract, email, company.inn, company.company, now, JSON.stringify({ account: bankAccount }), contractFile, document)
   const submission = await api.request('/campaigns', post({ key: contract, inn: company.inn, promo, awaitSignature: true }, partner))
   assert.equal(submission.status, 201, await submission.clone().text())
   const { id } = await responseJson<{ id: string }>(submission)
@@ -321,14 +325,80 @@ void test('TC3. Первая публикация считается прода�
 
   now += 5 * 60_000
   const admin = await login(adminEmail)
+  const moderator = await login(moderatorEmail)
+  const leadEmail = 'campaign-lead@beeline.ru'
+  const lead = await login(leadEmail)
   const replacementEmail = 'campaign-replacement@beeline.ru'
   const replacement = await login(replacementEmail)
+  assert.equal((await api.request('/sales/team', post({ email: leadEmail, role: 'lead' }, admin))).status, 204)
+  assert.equal((await api.request('/sales/team', post({ email: managerEmail, branch: 'Москва' }, admin))).status, 204)
+  assert.equal((await api.request('/sales/team', post({ email: replacementEmail, branch: 'Санкт-Петербург' }, admin))).status, 204)
+  const detailPath = '/sales/campaigns/' + id
+  const detail = async (cookie: string) => {
+    const response = await api.request(detailPath, get(cookie))
+    assert.equal(response.status, 200, await response.clone().text())
+    const body = await response.text()
+    for (const privateValue of [bankAccount, contractFile, document.toString(), document.toString('base64'), png]) {
+      assert.ok(!body.includes(privateValue))
+    }
+    const result = JSON.parse(body) as SalesCampaignDetails
+    assert.ok(result.card.image.endsWith(detailPath + '/offer-image'))
+    const image = await api.request(detailPath + '/offer-image', get(cookie))
+    assert.equal(image.status, 200)
+    assert.equal(image.headers.get('Content-Type'), 'image/png')
+    assert.deepEqual(Buffer.from(await image.arrayBuffer()), Buffer.from(png, 'base64'))
+    return result
+  }
+
+  await t.test('TC6. Карточка и изображение доступны по роли и закреплению', async () => {
+    const campaign = await detail(manager)
+    assert.equal(campaign.inn, company.inn)
+    assert.equal(campaign.email, email)
+    assert.equal(campaign.manager, managerEmail)
+    assert.equal(campaign.branch, 'Москва')
+    assert.equal(campaign.status, 'published')
+    assert.equal(campaign.submittedAt, settledCampaign.submittedAt)
+    assert.equal(campaign.publishedAt, settledCampaign.publishedAt)
+    assert.equal(campaign.signed, true)
+    assert.equal(campaign.reviewed, true)
+    assert.equal(campaign.paid, true)
+    assert.equal(campaign.card.offer.title, promo.cond)
+    assert.equal(campaign.card.offer.promo, promo.code)
+    assert.equal(campaign.card.offer.until, promo.till)
+    assert.equal(campaign.terms, promo.terms)
+    assert.equal(campaign.city, promo.city)
+    assert.deepEqual(campaign.audience, [1, 1, 0, 0, 0])
+    assert.deepEqual(await detail(lead), campaign)
+
+    const absentPath = '/sales/campaigns/' + randomUUID()
+    for (const suffix of ['', '/offer-image']) {
+      const absent = await api.request(absentPath + suffix, get(replacement))
+      const outside = await api.request(detailPath + suffix, get(replacement))
+      assert.equal(absent.status, 404)
+      assert.equal(outside.status, 404)
+      assert.equal(await outside.text(), await absent.text())
+      for (const cookie of [partner, moderator]) {
+        assert.equal((await api.request(detailPath + suffix, get(cookie))).status, 403)
+      }
+    }
+  })
+
   assert.ok('review' in move('stopped'))
   db.prepare("update v4_submissions set data=json_set(data,'$.offer.until','2000-01-01') where id=?").run(id)
   assert.equal(move('published').status, 422)
   assert.equal((await index('campaigns')).campaign?.status, 'archived')
 
   assert.equal((await api.request('/sales/assign', post({ inn: company.inn, manager: replacementEmail }, admin))).status, 204)
+  await t.test('TC6. После передачи клиента прежний менеджер теряет доступ к карточке и изображению', async () => {
+    for (const suffix of ['', '/offer-image']) {
+      assert.equal((await api.request(detailPath + suffix, get(manager))).status, 404)
+    }
+    const campaign = await detail(replacement)
+    assert.equal(campaign.manager, replacementEmail)
+    assert.equal(campaign.branch, 'Санкт-Петербург')
+    assert.equal(campaign.publishedAt, settledCampaign.publishedAt)
+    assert.deepEqual(await detail(lead), campaign)
+  })
   const filter = { view: 'campaigns', client: company.inn, stage: 'paid' } as const
   const former = await report(manager, filter)
   assert.deepEqual(former.items, [])

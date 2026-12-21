@@ -9,6 +9,7 @@ import { salesRegions } from '../../shared/sales-regions'
 import type { SalesReport, SalesRow, SalesView } from '../../shared/sales'
 import { LogoutButton, errorMessage, mvpRequest, sessionKey, useMvpSession } from './MvpSession'
 import { AccountCabinet, CabinetDialog } from './AccountCabinet'
+import { SalesCampaign, PaymentStatus } from './SalesCampaign'
 import { FunnelStages } from './StaffFunnel'
 import './staff-flow.css'
 import './partner-statistics.css'
@@ -78,8 +79,9 @@ function Client({row,open}:{row:SalesRow;open?:()=>void}) {
 }
 
 function Records({data,view,open}:{data:SalesReport;view:SalesView;open:(row:SalesRow)=>void}) {
+  const [campaignId,setCampaignId] = useState('')
   const manage = data.role!=='manager'
-  return <table className="crm-table" data-view={view}>
+  return <><table className="crm-table" data-view={view}>
     <thead><tr><th>Клиент</th>
       {view==='clients'?<><th>Заявки</th><th>Продажи</th><th>Без оплаты</th></>:<><th>Кампания</th><th>Публикация</th><th>Оплата</th></>}
       {manage&&<th>Менеджер</th>}
@@ -90,11 +92,13 @@ function Records({data,view,open}:{data:SalesReport;view:SalesView;open:(row:Sal
         <td data-field="Клиент"><Client row={row} open={campaign?undefined:()=>{open(row)}}/></td>
         {campaign ? <>
           <td data-field="Кампания">{data.role==='admin'?<Link to={'/app/staff/'+encodeURIComponent(campaign.id)}>{campaign.title}</Link>
-            : <strong>{campaign.title}</strong>}
+            : <button className="sf-link" type="button" aria-haspopup="dialog" onClick={()=>{setCampaignId(campaign.id)}}>
+              {campaign.title || 'Открыть кампанию'}<ArrowRight size={15}/>
+            </button>}
             <small>{campaignLabels[campaign.status]} · {date.format(campaign.submittedAt)}</small>
             <small>{campaign.signed?'Договор подписан':'Ждём подпись'}</small></td>
           <td data-field="Публикация">{campaign.publishedAt ? date.format(campaign.publishedAt) : '—'}</td>
-          <td data-field="Оплата">{campaign.paid?'Оплачено':campaign.publishedAt?'Ждём оплату':'—'}</td>
+          <td data-field="Оплата"><PaymentStatus paid={campaign.paid} publishedAt={campaign.publishedAt}/></td>
           {manage&&<td data-field="Менеджер">{manager||'Не назначен'}</td>}
         </> : <>
           <td data-field="Заявки">{row.campaigns}</td>
@@ -105,7 +109,8 @@ function Records({data,view,open}:{data:SalesReport;view:SalesView;open:(row:Sal
       </tr>
     })}</tbody>
   </table>
-
+    {campaignId && <SalesCampaign id={campaignId} close={()=>{setCampaignId('')}}/>}
+  </>
 }
 
 export default function SalesCabinet() {

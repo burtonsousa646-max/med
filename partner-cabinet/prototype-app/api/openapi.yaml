@@ -134,6 +134,33 @@ paths:
           description: Отчёт по продажам в пределах доступа
           content: { application/json: { schema: { $ref: '#/components/schemas/SalesReport' } } }
         default: { $ref: '#/components/responses/Error' }
+  /mvp/sales/campaigns/{id}:
+    get:
+      operationId: getSalesCampaign
+      security: [{ mvpSession: [] }]
+      summary: Посмотреть кампанию доступного клиента без документов и действий модератора
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Карточка кампании в продажах
+          content: { application/json: { schema: { $ref: '#/components/schemas/SalesCampaignDetails' } } }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/sales/campaigns/{id}/{asset}:
+    get:
+      operationId: getSalesCampaignAsset
+      security: [{ mvpSession: [] }]
+      summary: Получить изображение предложения доступного клиента
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: asset, in: path, required: true, schema: { type: string, enum: [offer-image, logo] } }
+      responses:
+        '200':
+          description: Иллюстрация или логотип кампании
+          content: { 'image/*': { schema: { type: string, format: binary } } }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
   /mvp/sales/team:
     post:
       operationId: updateSalesTeam
@@ -1792,6 +1819,31 @@ components:
             publishedAt: { type: [number, 'null'] }
             signed: { type: boolean }
             paid: { type: boolean }
+    SalesCampaignDetails:
+      type: object
+      required: [card, inn, email, manager, branch, status, submittedAt, publishedAt, signed, hasContract, reviewed, paid, audience, city, wishes]
+      properties:
+        card: { $ref: '#/components/schemas/MarketOffer' }
+        inn: { type: string }
+        email: { type: string }
+        manager: { type: [string, 'null'] }
+        branch: { type: string }
+        status: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+        submittedAt: { type: number }
+        publishedAt: { type: [number, 'null'] }
+        signed: { type: boolean }
+        hasContract: { type: boolean }
+        reviewed: { type: boolean }
+        paid: { type: boolean }
+        audience: { type: array, items: { type: integer } }
+        city: { type: string }
+        wishes: { type: string }
+        mode: { type: string, enum: [auto, manual] }
+        terms: { type: string }
+        redeemAt: { type: string }
+        check: { type: string }
+        fee: { type: string }
+        via: { type: string }
     SalesReport:
       type: object
       required: [role, referral, team, totals, items, total, pageSize]

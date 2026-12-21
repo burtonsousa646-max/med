@@ -92,6 +92,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mvp/sales/campaigns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Посмотреть кампанию доступного клиента без документов и действий модератора */
+        get: operations["getSalesCampaign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mvp/sales/campaigns/{id}/{asset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить изображение предложения доступного клиента */
+        get: operations["getSalesCampaignAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mvp/sales/team": {
         parameters: {
             query?: never;
@@ -1786,6 +1820,30 @@ export interface components {
                 paid: boolean;
             };
         };
+        SalesCampaignDetails: {
+            card: components["schemas"]["MarketOffer"];
+            inn: string;
+            email: string;
+            manager: string | null;
+            branch: string;
+            status: components["schemas"]["PartnerCampaignStatus"];
+            submittedAt: number;
+            publishedAt: number | null;
+            signed: boolean;
+            hasContract: boolean;
+            reviewed: boolean;
+            paid: boolean;
+            audience: number[];
+            city: string;
+            wishes: string;
+            /** @enum {string} */
+            mode?: "auto" | "manual";
+            terms?: string;
+            redeemAt?: string;
+            check?: string;
+            fee?: string;
+            via?: string;
+        };
         SalesReport: {
             /** @enum {string} */
             role: "manager" | "lead" | "admin";
@@ -3063,6 +3121,55 @@ export interface operations {
                     "application/json": components["schemas"]["SalesReport"];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSalesCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Карточка кампании в продажах */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesCampaignDetails"];
+                };
+            };
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSalesCampaignAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                asset: "offer-image" | "logo";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Иллюстрация или логотип кампании */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            404: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

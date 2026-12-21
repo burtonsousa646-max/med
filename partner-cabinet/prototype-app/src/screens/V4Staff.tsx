@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type SubmitEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type SubmitEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Building2, CircleCheck, ChevronDown, Image as ImageIcon, ListChecks, Pencil, X, ArrowLeft, CheckCircle2, Download, FileText, LogOut, Plus } from 'lucide-react'
 import { Link, Navigate, useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router'
@@ -15,7 +15,7 @@ import { NextStaffTask, StaffTasks } from './StaffTasks'
 import './staff-flow.css'
 import { mvpRequest, useMvpSession, sessionKey } from './MvpSession'
 import { queryClient } from '../api'
-import { AccountCabinet, CampaignStatus } from './AccountCabinet'
+import { AccountCabinet, CabinetFields as Fields, CampaignStatus } from './AccountCabinet'
 import { partnerDemo } from './mvp-demo'
 import { ContractDocument } from './CampaignContract'
 import type { ContractRecord } from '../../shared/campaign-contract'
@@ -44,10 +44,6 @@ function Retry({ error, retry }: { error: unknown; retry: () => void }) {
   return <div role="alert" className="bl-notice staff-retry">
     {errorText(error)} <button className="bl-btn bl-btn--s" type="button" onClick={retry}>Повторить</button>
   </div>
-}
-
-function Fields({ rows }: { rows: [string, ReactNode][] }) {
-  return <dl className="staff-fields">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
 }
 
 function ContractDetails({ value }: { value: V4Submission }) {

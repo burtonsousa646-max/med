@@ -92,6 +92,25 @@ paths:
       responses:
         '200': { description: Установлена HttpOnly cookie platform_session }
         default: { $ref: '#/components/responses/Error' }
+  /mvp/sales/team:
+    post:
+      operationId: updateSalesTeam
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              oneOf: [{ required: [role] }, { required: [branch] }]
+              properties:
+                email: { type: string, format: email }
+                role: { type: string, enum: [manager, lead] }
+                branch: { type: string }
+      responses:
+        '204': { description: Данные сотрудника сохранены }
+        default: { $ref: '#/components/responses/Error' }
   /mvp/session:
     get:
       security: [{ mvpSession: [] }]
@@ -1683,13 +1702,20 @@ components:
                 name: { type: string }
                 type: { type: string, enum: [application/pdf, image/png, image/jpeg] }
                 base64: { type: string, maxLength: 4194304 }
+    SalesMember:
+      type: object
+      required: [email, branch, role]
+      properties:
+        email: { type: string, format: email }
+        branch: { type: string }
+        role: { type: string, enum: [manager, lead] }
     MvpSession:
       type: object
       required: [email, profile]
       properties:
         email: { type: string, format: email }
         hasDrafts: { type: boolean }
-        role: { type: string, enum: [staff, admin] }
+        role: { type: string, enum: [staff, admin, manager, lead] }
         profile: { anyOf: [{ $ref: '#/components/schemas/MvpProfile' }, { type: 'null' }] }
     MvpPromo:
       type: object

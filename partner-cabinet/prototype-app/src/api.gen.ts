@@ -55,6 +55,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mvp/sales/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["updateSalesTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mvp/session": {
         parameters: {
             query?: never;
@@ -1692,12 +1708,19 @@ export interface components {
                 };
             };
         };
+        SalesMember: {
+            /** Format: email */
+            email: string;
+            branch: string;
+            /** @enum {string} */
+            role: "manager" | "lead";
+        };
         MvpSession: {
             /** Format: email */
             email: string;
             hasDrafts?: boolean;
             /** @enum {string} */
-            role?: "staff" | "admin";
+            role?: "staff" | "admin" | "manager" | "lead";
             profile: components["schemas"]["MvpProfile"] | null;
         };
         MvpPromo: {
@@ -2877,6 +2900,35 @@ export interface operations {
         responses: {
             /** @description Установлена HttpOnly cookie platform_session */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateSalesTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    /** @enum {string} */
+                    role?: "manager" | "lead";
+                    branch?: string;
+                } & (unknown | unknown);
+            };
+        };
+        responses: {
+            /** @description Данные сотрудника сохранены */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

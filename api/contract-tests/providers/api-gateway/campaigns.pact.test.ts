@@ -10,6 +10,7 @@ import {
 import { AuthPolicy } from '@server/apps/api-gateway/src/auth/policy'
 import {
   MY_CAMPAIGNS_SECTION,
+  ORGANIZATION_SECTION,
   STATS_SECTION,
 } from '@server/apps/api-gateway/src/auth/feature-flags'
 import { PartnersGrpcClient } from '@server/apps/api-gateway/src/partners'
@@ -41,7 +42,19 @@ const auth = {
   validateSession: vi.fn().mockResolvedValue({ userId, verifiedEmail: 'user@example.test' }),
   refreshSession: vi.fn().mockResolvedValue({ accessToken: 'test' }),
 }
+const choice = {
+  salesPointId: '018f4ca0-f068-7762-8a00-000000001061',
+  name: 'Центр',
+  address: 'Москва',
+}
+const point = { ...choice, isActive: true, revision: 1 }
 const partners = {
+  listOrganizationSalesPoints: vi.fn().mockResolvedValue({ items: [point], nextCursor: 'next' }),
+  listCampaignSalesPoints: vi.fn().mockResolvedValue({ items: [choice] }),
+  createSalesPoint: vi.fn().mockResolvedValue({ point }),
+  updateSalesPoint: vi
+    .fn()
+    .mockResolvedValue({ point: { ...point, isActive: false, revision: 2 } }),
   getUserProfile: vi.fn().mockResolvedValue({ profile: { userId, canInvite: false } }),
   getUserAccess: vi.fn(),
 }
@@ -71,6 +84,16 @@ function access(
   partners.getUserAccess.mockResolvedValue({ roleCode: 'partner-employee', permissions })
 }
 
+/** Для записи в справочник менеджеру достаточно прав организации. */
+function managePoints() {
+  signedIn = true
+  partners.getUserAccess.mockResolvedValue({
+    roleCode: 'partner-manager',
+    permissions: ['organization.access', 'organization.points.manage'],
+  })
+  return Promise.resolve()
+}
+
 beforeAll(async () => {
   const config = readGatewayConfig({
     UNLEASH_URL: 'http://127.0.0.1:1/api',
@@ -84,7 +107,11 @@ beforeAll(async () => {
     ),
     beforeRequest: () => Promise.resolve(),
     validateResponses: true,
-    testFlags: { [MY_CAMPAIGNS_SECTION]: true, [STATS_SECTION]: true },
+    testFlags: {
+      [ORGANIZATION_SECTION]: true,
+      [MY_CAMPAIGNS_SECTION]: true,
+      [STATS_SECTION]: true,
+    },
     authPolicy: new AuthPolicy(auth as unknown as AuthGrpcClient, [origin]),
     providers: [
       { provide: AuthGrpcClient, useValue: auth },
@@ -105,7 +132,7 @@ afterAll(async () => {
   await gateway?.close()
 })
 
-it('004/T5, T13 — Gateway выполняет HTTP Pact кабинета, включая 401, 403, 404 и 409', async () => {
+it('004/T5, T13 и 006/T13 — Gateway выполняет HTTP Pact кабинета, включая 401, 403, 404 и 409', async () => {
   await new Verifier({
     provider: 'api-gateway',
     providerBaseUrl: base,
@@ -118,6 +145,20 @@ it('004/T5, T13 — Gateway выполняет HTTP Pact кабинета, вк�
       next()
     },
     stateHandlers: {
+      'сотрудник читает справочник': () => {
+        access(['organization.access'])
+        return Promise.resolve()
+      },
+      'сотрудник редактирует кампанию': () => {
+        access(['my-campaigns.access', 'campaigns.edit'])
+        return Promise.resolve()
+      },
+      'менеджер управляет точками': managePoints,
+      'коллега изменил точку': () => {
+        // ABORTED означает конфликт версии без повторной отправки команды.
+        partners.updateSalesPoint.mockRejectedValueOnce({ code: 10 })
+        return managePoints()
+      },
       'право согласования отозвано': () => {
         access(['my-campaigns.access'])
 

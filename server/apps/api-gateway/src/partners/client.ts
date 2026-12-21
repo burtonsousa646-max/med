@@ -11,6 +11,14 @@ import {
 import { loadSync } from '@grpc/proto-loader'
 import { PROTO_LOADER_OPTIONS, protoPath } from '@platform/contracts'
 import type {
+  UpdateSalesPointRequest,
+  UpdateSalesPointResponse,
+  CreateSalesPointRequest,
+  CreateSalesPointResponse,
+  ListCampaignSalesPointsRequest,
+  ListCampaignSalesPointsResponse,
+  ListOrganizationSalesPointsRequest,
+  ListOrganizationSalesPointsResponse,
   ResolveCampaignOrganizationRequest,
   ResolveCampaignOrganizationResponse,
   AssignEmployeeBranchRequest,
@@ -39,6 +47,13 @@ type Unary<I, O> = (
   callback: (error: ServiceError | null, result?: O) => void,
 ) => ClientUnaryCall
 interface NativePartners extends Client {
+  listOrganizationSalesPoints: Unary<
+    ListOrganizationSalesPointsRequest,
+    ListOrganizationSalesPointsResponse
+  >
+  listCampaignSalesPoints: Unary<ListCampaignSalesPointsRequest, ListCampaignSalesPointsResponse>
+  createSalesPoint: Unary<CreateSalesPointRequest, CreateSalesPointResponse>
+  updateSalesPoint: Unary<UpdateSalesPointRequest, UpdateSalesPointResponse>
   resolveCampaignOrganization: Unary<
     ResolveCampaignOrganizationRequest,
     ResolveCampaignOrganizationResponse
@@ -72,6 +87,42 @@ export class PartnersGrpcClient {
     })
     this.executor = new GrpcCallExecutor(timeoutMs)
   }
+  /** Передаёт версию и явный признак активности точки. */
+  updateSalesPoint(request: UpdateSalesPointRequest, scope: RequestScope) {
+    return this.executor.execute<UpdateSalesPointResponse>(
+      (metadata, deadline, callback) =>
+        this.client.updateSalesPoint(request, metadata, { deadline }, callback),
+      scope,
+    )
+  }
+
+  /** Сохраняет исходный ключ создания точки. */
+  createSalesPoint(request: CreateSalesPointRequest, scope: RequestScope) {
+    return this.executor.execute<CreateSalesPointResponse>(
+      (metadata, deadline, callback) =>
+        this.client.createSalesPoint(request, metadata, { deadline }, callback),
+      scope,
+    )
+  }
+
+  /** Запрашивает только активные точки для кампании. */
+  listCampaignSalesPoints(request: ListCampaignSalesPointsRequest, scope: RequestScope) {
+    return this.executor.execute<ListCampaignSalesPointsResponse>(
+      (metadata, deadline, callback) =>
+        this.client.listCampaignSalesPoints(request, metadata, { deadline }, callback),
+      scope,
+    )
+  }
+
+  /** Читает страницу общего справочника. */
+  listOrganizationSalesPoints(request: ListOrganizationSalesPointsRequest, scope: RequestScope) {
+    return this.executor.execute<ListOrganizationSalesPointsResponse>(
+      (metadata, deadline, callback) =>
+        this.client.listOrganizationSalesPoints(request, metadata, { deadline }, callback),
+      scope,
+    )
+  }
+
   /** Добавляет организацию по ИНН без обращения к Launcher. */
   resolveCampaignOrganization(request: ResolveCampaignOrganizationRequest, scope: RequestScope) {
     return this.executor.execute<ResolveCampaignOrganizationResponse>(

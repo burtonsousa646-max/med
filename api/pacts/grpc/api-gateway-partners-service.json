@@ -4,6 +4,131 @@
   },
   "interactions": [
     {
+      "description": "выбрать активную точку кампании",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage ListCampaignSalesPointsResponse {\n    message .platform.partners.v1.CampaignSalesPoint items = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "94486f5959e267c29883ff52784f5a42",
+          "expectations": {
+            "request": {
+              "actor_user_id": "018f4ca0-f068-7762-8a00-000000001002",
+              "limit": 20.0
+            },
+            "response": {
+              "items": [
+                {
+                  "address": "Москва",
+                  "name": "Центр",
+                  "sales_point_id": "018f4ca0-f068-7762-8a00-000000001061"
+                }
+              ]
+            }
+          },
+          "service": ".platform.partners.v1.PartnersService/ListCampaignSalesPoints"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "у менеджера есть активная точка"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDEwMDIYFA==",
+          "contentType": "application/protobuf;message=.platform.partners.v1.ListCampaignSalesPointsRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.partners.v1.ListCampaignSalesPointsRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CkAKJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwMTA2MRIK0KbQtdC90YLRgBoM0JzQvtGB0LrQstCw",
+            "contentType": "application/protobuf;message=.platform.partners.v1.ListCampaignSalesPointsResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.partners.v1.ListCampaignSalesPointsResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "изменить адрес точки",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage UpdateSalesPointResponse {\n    message .platform.partners.v1.OrganizationSalesPoint point = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "94486f5959e267c29883ff52784f5a42",
+          "expectations": {
+            "request": {
+              "actor_user_id": "018f4ca0-f068-7762-8a00-000000001002",
+              "address": "Казань",
+              "expected_revision": 1.0,
+              "idempotency_key": "018f4ca0-f068-7762-8a00-000000001012",
+              "is_active": true,
+              "name": "Центр",
+              "sales_point_id": "018f4ca0-f068-7762-8a00-000000001061"
+            },
+            "response": {
+              "point": {
+                "address": "Казань",
+                "is_active": true,
+                "name": "Центр",
+                "revision": 2.0,
+                "sales_point_id": "018f4ca0-f068-7762-8a00-000000001061"
+              }
+            }
+          },
+          "service": ".platform.partners.v1.PartnersService/UpdateSalesPoint"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "у менеджера есть активная точка"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDEwMDISJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwMTAxMhokMDE4ZjRjYTAtZjA2OC03NzYyLThhMDAtMDAwMDAwMDAxMDYxIAEqCtCm0LXQvdGC0YAyDNCa0LDQt9Cw0L3RjDgB",
+          "contentType": "application/protobuf;message=.platform.partners.v1.UpdateSalesPointRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.partners.v1.UpdateSalesPointRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CkQKJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwMTA2MRIK0KbQtdC90YLRgBoM0JrQsNC30LDQvdGMIAEoAg==",
+            "contentType": "application/protobuf;message=.platform.partners.v1.UpdateSalesPointResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.partners.v1.UpdateSalesPointResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
       "description": "назначить филиал сотруднику",
       "interactionMarkup": {
         "markup": "```protobuf\nmessage AssignEmployeeBranchResponse {\n    string branch_id = 1;\n    uint32 revision = 2;\n}\n```\n",
@@ -161,6 +286,68 @@
           },
           "metadata": {
             "contentType": "application/protobuf;message=.platform.partners.v1.ResolveCampaignOrganizationResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "получить справочник с версиями",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage ListOrganizationSalesPointsResponse {\n    message .platform.partners.v1.OrganizationSalesPoint items = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "94486f5959e267c29883ff52784f5a42",
+          "expectations": {
+            "request": {
+              "actor_user_id": "018f4ca0-f068-7762-8a00-000000001002",
+              "limit": 20.0
+            },
+            "response": {
+              "items": [
+                {
+                  "address": "Москва",
+                  "is_active": true,
+                  "name": "Центр",
+                  "revision": 1.0,
+                  "sales_point_id": "018f4ca0-f068-7762-8a00-000000001061"
+                }
+              ]
+            }
+          },
+          "service": ".platform.partners.v1.PartnersService/ListOrganizationSalesPoints"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "у менеджера есть активная точка"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDEwMDIYFA==",
+          "contentType": "application/protobuf;message=.platform.partners.v1.ListOrganizationSalesPointsRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.partners.v1.ListOrganizationSalesPointsRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CkQKJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwMTA2MRIK0KbQtdC90YLRgBoM0JzQvtGB0LrQstCwIAEoAQ==",
+            "contentType": "application/protobuf;message=.platform.partners.v1.ListOrganizationSalesPointsResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.partners.v1.ListOrganizationSalesPointsResponse"
           }
         }
       ],
@@ -618,6 +805,80 @@
           },
           "metadata": {
             "contentType": "application/protobuf;message=.platform.partners.v1.CreateRoleInvitationResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
+      "description": "создать точку",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage CreateSalesPointResponse {\n    message .platform.partners.v1.OrganizationSalesPoint point = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "94486f5959e267c29883ff52784f5a42",
+          "expectations": {
+            "request": {
+              "actor_user_id": "018f4ca0-f068-7762-8a00-000000001002",
+              "address": "Москва",
+              "idempotency_key": "018f4ca0-f068-7762-8a00-000000001012",
+              "name": "Центр"
+            },
+            "response": {
+              "point": {
+                "address": "Москва",
+                "is_active": true,
+                "name": "Центр",
+                "revision": 1.0,
+                "sales_point_id": "matching(type, '018f4ca0-f068-7762-8a00-000000001061')"
+              }
+            }
+          },
+          "service": ".platform.partners.v1.PartnersService/CreateSalesPoint"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "менеджер зарегистрировал организацию"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDEwMDISJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwMTAxMhoK0KbQtdC90YLRgCIM0JzQvtGB0LrQstCw",
+          "contentType": "application/protobuf;message=.platform.partners.v1.CreateSalesPointRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.partners.v1.CreateSalesPointRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CkQKJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwMTA2MRIK0KbQtdC90YLRgBoM0JzQvtGB0LrQstCwIAEoAQ==",
+            "contentType": "application/protobuf;message=.platform.partners.v1.CreateSalesPointResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "matchingRules": {
+            "body": {
+              "$.point.sales_point_id": {
+                "combine": "AND",
+                "matchers": [
+                  {
+                    "match": "type"
+                  }
+                ]
+              }
+            }
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.partners.v1.CreateSalesPointResponse"
           }
         }
       ],

@@ -50,6 +50,8 @@ describe('Partners выполняет контракты Gateway и Launcher', (
     const app = await createPartnersApp({ ...config, http: { host: '127.0.0.1', port: 0 }, grpc })
     const db = app.app.get<PartnersDatabase>(PARTNERS_DATABASE)
     async function reset() {
+      await db.salesPointReceipt.deleteMany({ where: { organizationId } })
+      await db.salesPoint.deleteMany({ where: { organizationId } })
       await db.employeeBranchAssignment.deleteMany({ where: { idempotencyKey } })
       await db.branch.deleteMany({ where: { id: branchId } })
       await db.invitation.deleteMany({ where: { OR: [{ id: invitationId }, { organizationId }] } })
@@ -123,6 +125,18 @@ describe('Partners выполняет контракты Gateway и Launcher', (
           ),
         ],
         stateHandlers: {
+          'у менеджера есть активная точка': async () => {
+            await reset()
+            await organization(userId)
+            await db.salesPoint.create({
+              data: {
+                id: '018f4ca0-f068-7762-8a00-000000001061',
+                organizationId,
+                name: 'Центр',
+                address: 'Москва',
+              },
+            })
+          },
           'менеджер и сотрудник без назначения существуют': staff,
           'сотруднику назначен филиал': async () => {
             await staff()

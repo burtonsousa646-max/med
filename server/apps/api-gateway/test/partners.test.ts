@@ -39,6 +39,10 @@ const identity = { userId, verifiedEmail: 'verified@example.test' }
 const auth = { validateSession: vi.fn().mockResolvedValue(identity) }
 const launcherCall = vi.fn()
 const partners = {
+  listOrganizationSalesPoints: vi.fn(),
+  listCampaignSalesPoints: vi.fn(),
+  createSalesPoint: vi.fn(),
+  updateSalesPoint: vi.fn(),
   resolveCampaignOrganization: vi.fn(),
   getUserAccess: vi.fn().mockResolvedValue({ roleCode: 'partner-employee', permissions: [] }),
   assignEmployeeBranch: vi.fn(),
@@ -1022,4 +1026,151 @@ it('004/T13 — возвращает только разрешённые пол�
   } finally {
     flags.set(MY_CAMPAIGNS_SECTION, false)
   }
+})
+
+describe('006/T13 — справочник организации и выбор для кампании', () => {
+  const org = '/api/v1/partners/sales-points'
+  const campaign = '/api/v1/campaign/sales-points'
+  const salesPointId = '018f4ca0-f068-7762-8a00-000000001061'
+  const idempotencyKey = '018f4ca0-f068-7762-8a00-000000001062'
+  const input = { name: 'Центр', address: 'Москва' }
+  const point = { salesPointId, ...input, isActive: true, revision: 1 }
+  const update = { ...input, isActive: false, revision: 1 }
+  const permissions = ['organization.access', 'my-campaigns.access', 'campaigns.edit']
+
+  /** Устанавливает права отдельно для каждого запроса, независимо от порядка тестов. */
+  function access(manager = false, grants = permissions) {
+    partners.getUserAccess.mockResolvedValue({
+      roleCode: manager ? 'partner-manager' : 'partner-employee',
+      permissions: manager ? [...grants, 'organization.points.manage'] : grants,
+    })
+  }
+
+  /** Подмена через заголовок не должна менять пользователя из сессии. */
+  function write(method: 'POST' | 'PUT', body: unknown, key = idempotencyKey) {
+    return fetch(base + org + (method === 'PUT' ? '/' + salesPointId : ''), {
+      method,
+      headers: { ...headers, 'Idempotency-Key': key, 'x-user-id': salesPointId },
+      body: JSON.stringify(body),
+    })
+  }
+  beforeEach(() => {
+    access()
+    gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient).set(MY_CAMPAIGNS_SECTION, true)
+    partners.listOrganizationSalesPoints.mockResolvedValue({ items: [point], nextCursor: 'next' })
+    partners.listCampaignSalesPoints.mockResolvedValue({ items: [point] })
+  })
+  afterEach(() => {
+    const flags = gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient)
+    flags.set(MY_CAMPAIGNS_SECTION, false)
+    flags.set(ORGANIZATION_SECTION, true)
+    partners.getUserAccess.mockResolvedValue({ roleCode: 'partner-employee', permissions: [] })
+  })
+
+  it.each([true, false])(
+    'R4.12–14 — независимые флаги и поля списков, менеджер %s',
+    async (manager) => {
+      access(manager)
+      const flags = gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient)
+      flags.set(ORGANIZATION_SECTION, false)
+      expect((await fetch(base + org, { headers })).status).toBe(403)
+      expect(partners.listOrganizationSalesPoints).not.toHaveBeenCalled()
+      const choices = await fetch(base + campaign, { headers })
+      expect(await choices.json()).toEqual({ items: [{ id: salesPointId, ...input }] })
+      expect(partners.listCampaignSalesPoints).toHaveBeenCalledWith(
+        { actorUserId: userId, limit: 20 },
+        expect.anything(),
+      )
+      flags.set(ORGANIZATION_SECTION, true)
+      flags.set(MY_CAMPAIGNS_SECTION, false)
+      expect((await fetch(base + campaign, { headers })).status).toBe(403)
+      expect(partners.listCampaignSalesPoints).toHaveBeenCalledTimes(1)
+      const page = await fetch(base + org + '?limit=2&cursor=after', { headers })
+      expect(await page.json()).toEqual({
+        items: [{ id: salesPointId, ...input, isActive: true, revision: 1 }],
+        nextCursor: 'next',
+      })
+      expect(partners.listOrganizationSalesPoints).toHaveBeenCalledWith(
+        { actorUserId: userId, limit: 2, cursor: 'after' },
+        expect.anything(),
+      )
+    },
+  )
+
+  it('R5.11 — сессия и права проверяются до вызова операций точек', async () => {
+    expect((await fetch(base + org)).status).toBe(401)
+    expect(partners.getUserAccess).not.toHaveBeenCalled()
+    expect((await write('POST', input)).status).toBe(403)
+    expect((await write('PUT', update)).status).toBe(403)
+    access(false, ['my-campaigns.access'])
+    expect((await fetch(base + campaign, { headers })).status).toBe(403)
+    access(true)
+    gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient).set(ORGANIZATION_SECTION, false)
+    expect((await write('POST', input)).status).toBe(403)
+    expect(partners.createSalesPoint).not.toHaveBeenCalled()
+    expect(partners.updateSalesPoint).not.toHaveBeenCalled()
+    expect(partners.listCampaignSalesPoints).not.toHaveBeenCalled()
+  })
+
+  it('R5.6–9 — передаёт исходный ключ повтора, версию и явное отключение', async () => {
+    access(true)
+    partners.createSalesPoint.mockResolvedValue({ point })
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const response = await write('POST', input)
+      expect(response.status).toBe(201)
+      expect(await response.json()).toEqual({
+        id: salesPointId,
+        ...input,
+        isActive: true,
+        revision: 1,
+      })
+      expect(partners.createSalesPoint).toHaveBeenNthCalledWith(
+        attempt + 1,
+        { actorUserId: userId, idempotencyKey, ...input },
+        expect.anything(),
+      )
+    }
+    partners.updateSalesPoint.mockResolvedValue({
+      point: { ...point, isActive: false, revision: 2 },
+    })
+    const changeKey = '018f4ca0-f068-7762-8a00-000000001063'
+    const changed = await write('PUT', update, changeKey)
+    expect(await changed.json()).toEqual({ ...update, id: salesPointId, revision: 2 })
+    expect(partners.updateSalesPoint).toHaveBeenCalledWith(
+      {
+        actorUserId: userId,
+        idempotencyKey: changeKey,
+        salesPointId,
+        ...input,
+        isActive: false,
+        expectedRevision: 1,
+      },
+      expect.anything(),
+    )
+  })
+
+  it('R5.6 — отклоняет подмену, неверные параметры и неполную замену', async () => {
+    access(true)
+    expect((await write('POST', { ...input, actorUserId: salesPointId })).status).toBe(400)
+    expect((await write('POST', input, 'bad')).status).toBe(400)
+    expect((await write('PUT', { ...input, revision: 1 })).status).toBe(400)
+    expect((await write('PUT', { ...update, revision: 0 })).status).toBe(400)
+    expect((await fetch(base + campaign + '?limit=101', { headers })).status).toBe(400)
+    expect(partners.createSalesPoint).not.toHaveBeenCalled()
+    expect(partners.updateSalesPoint).not.toHaveBeenCalled()
+    expect(partners.listCampaignSalesPoints).not.toHaveBeenCalled()
+  })
+  it.each([
+    [status.INVALID_ARGUMENT, 400],
+    [status.PERMISSION_DENIED, 403],
+    [status.NOT_FOUND, 404],
+    [status.ABORTED, 409],
+    [status.UNAVAILABLE, 503],
+  ] as const)('R5.8–11 — ошибка Partners %i преобразуется в HTTP %i', async (code, http) => {
+    access(true)
+    partners.updateSalesPoint.mockRejectedValueOnce({ code, details: 'internal-details' })
+    const response = await write('PUT', update)
+    expect(response.status).toBe(http)
+    expect(await response.text()).not.toContain('internal-details')
+  })
 })

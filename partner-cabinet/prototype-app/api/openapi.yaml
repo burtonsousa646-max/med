@@ -161,6 +161,23 @@ paths:
           content: { 'image/*': { schema: { type: string, format: binary } } }
         '404': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
+  /mvp/sales/overview:
+    get:
+      operationId: getSalesBranchOverview
+      summary: Получить показатели филиала текущего руководителя
+      tags: [Sales]
+      security: [{ mvpSession: [] }]
+      parameters:
+        - { name: days, in: query, schema: { type: integer, enum: [1, 7, 30, 90] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: compare, in: query, schema: { type: string, enum: ['0', '1'] } }
+      responses:
+        '200':
+          description: Компании, кампании и последние заявки своего филиала
+          content: { application/json: { schema: { $ref: '#/components/schemas/SalesBranchOverview' } } }
+        '403': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
   /mvp/sales/team:
     get:
       operationId: getSalesTeam
@@ -1805,6 +1822,32 @@ components:
                 name: { type: string }
                 type: { type: string, enum: [application/pdf, image/png, image/jpeg] }
                 base64: { type: string, maxLength: 4194304 }
+    SalesBranchWindow:
+      type: object
+      required: [startAt, endAt, step, series]
+      properties:
+        startAt: { type: integer }
+        endAt: { type: integer }
+        step: { type: integer, description: Размер интервала в миллисекундах }
+        series:
+          type: array
+          items:
+            type: object
+            required: [companies, campaigns, sales, paid]
+            properties:
+              companies: { type: integer, description: Уникальные ИНН по дате первого появления }
+              campaigns: { type: integer, description: Полученные заявки }
+              sales: { type: integer, description: Опубликованные из этих заявок }
+              paid: { type: integer, description: Оплаченные из этих публикаций }
+    SalesBranchOverview:
+      type: object
+      required: [branch, today, current, recent]
+      properties:
+        branch: { type: string, description: Пустая строка означает отсутствие назначенного филиала }
+        today: { type: integer }
+        current: { $ref: '#/components/schemas/SalesBranchWindow' }
+        previous: { $ref: '#/components/schemas/SalesBranchWindow' }
+        recent: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/CabinetEvent' } }
     SalesMember:
       type: object
       required: [email, branch, role]

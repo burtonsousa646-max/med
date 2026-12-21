@@ -49,3 +49,14 @@
 .sales-detail .catalog-offer { box-shadow:0 0 0 1px var(--crm-edge) }
 .sales-detail .staff-fields>div { border-color:var(--crm-edge) }
 .sales-detail .staff-fields dt { color:var(--crm-muted) }
+.sales-analytics { white-space:nowrap; min-height:44px }
+.sales-overview.ca-anchor { scroll-margin-block-start:var(--cabinet-bar-offset) }
+.sales-overview .crm-chartgrid>* { min-width:0 }
+.sales-overview .ps-filterbar { grid-template-columns:max-content auto }
+.sales-overview .ps-compare { justify-self:end }
+@container statistics (max-width:780px) {
+  .sales-overview .crm-chartgrid { grid-template-columns:minmax(0,1fr) }
+}
+@media (max-width:640px) {
+  .sales-filters .sales-analytics { width:100% }
+}

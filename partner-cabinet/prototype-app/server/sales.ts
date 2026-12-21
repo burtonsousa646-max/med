@@ -9,9 +9,11 @@ import { campaignMarketCard } from '../shared/campaign-market.ts'
 import { isModerationComplete } from '../shared/market.ts'
 import { requestObject } from './json-data.ts'
 import { normalizeCampaignEmail } from '../shared/campaign-draft.ts'
+import { moscowDay } from '../shared/cabinet-dashboard.ts'
+import { marketPeriod, type MarketRange } from '../shared/market-period.ts'
 import { salesRegions } from '../shared/sales-regions.ts'
 import type { MvpSession } from '../shared/mvp-promo.ts'
-import type { SalesCampaignDetails, SalesMember, SalesReport, SalesRole, SalesRow } from '../shared/sales.ts'
+import type { SalesBranchOverview, SalesCampaignDetails, SalesMember, SalesReport, SalesRole, SalesRow } from '../shared/sales.ts'
 
 db.exec(`
   create table if not exists sales_members (
@@ -26,6 +28,15 @@ db.exec(`
   create table if not exists sales_owners (
     inn text primary key, manager text not null references sales_members(email)
   );
+  create table if not exists sales_company_arrivals (
+    inn text primary key, first_at integer not null
+  );
+  insert or ignore into sales_company_arrivals(inn,first_at)
+    select inn,coalesce(min(nullif(at_ms,0)),0) from (
+      select inn,updated_at at_ms from partner_companies
+      union all select inn,created_at from campaign_contracts
+      union all select json_extract(data,'$.business.inn'),submitted_at from v4_submissions
+    ) where inn<>'' group by inn;
   create index if not exists sales_by_manager on sales_owners(manager,inn);
   create index if not exists sales_company_inn on partner_companies(inn);
   create table if not exists sales_changes (
@@ -68,6 +79,8 @@ export function registerPartner(email: string, now: number, code: string | undef
 }
 
 export function bindNewCompany(email: string, inn: string) {
+  // Первое появление ИНН фиксируем в транзакции сохранения, независимо от реферальной ссылки.
+  db.prepare('insert or ignore into sales_company_arrivals(inn,first_at) values (?,?)').run(inn,Date.now())
   // Ввод известного ИНН не даёт доступа к существующей компании, даже если у неё ещё нет менеджера.
   db.prepare(`insert or ignore into sales_owners(inn,manager)
     select :inn,manager from sales_referrals where email=:email
@@ -255,6 +268,53 @@ sales.post('/', small, async c => {
   if ((client && !exactClient) || (stage && !['signed','sales','paid'].includes(stage))) return c.json(invalid,400)
   const scope = {manager:role==='manager' ? email : manager,branch,client:exactClient}
   return c.json(getReport(email,role,scope,view,q.trim(),page,stage))
+})
+
+// Обзор относится к своему филиалу, независимо от фильтров общей воронки.
+const branchSource = campaignSource + `,
+  companies as (
+    select o.inn from sales_owners o join sales_members m on m.email=o.manager
+    where m.branch=:branch and :branch<>''
+  ),
+  received as (
+    select d.* from campaigns d join companies using(inn) where d.submittedAt between :start and :end
+  )`
+
+function branchWindow(branch:string, range:MarketRange):SalesBranchOverview['current'] {
+  const {startAt:start,endAt:end,step} = range
+  const series = Array.from({length:branch ? Math.floor((end-start)/step)+1 : 0},
+    ()=>({companies:0,campaigns:0,sales:0,paid:0}))
+  if (branch) {
+    const rows = db.prepare(branchSource + `
+      select cast((at_ms-:start)/:step as integer) slot, sum(company) companies, sum(campaign) campaigns,
+        sum(published) sales, sum(paid) paid from (
+        select a.first_at at_ms,1 company,0 campaign,0 published,0 paid
+          from companies join sales_company_arrivals a using(inn) where a.first_at between :start and :end and a.first_at>0
+        union all
+        select submittedAt,0,1,publishedAt is not null,paid and publishedAt is not null from received
+      ) group by slot`).all({branch,start,end,step}) as (typeof series[number] & {slot:number})[]
+    for (const {slot,...counts} of rows) series[slot]=counts
+  }
+  return {...range,series}
+}
+
+sales.get('/overview', c => {
+  const {email,role} = c.var.session
+  if (role!=='lead') return c.json(forbidden,403)
+  const now=Date.now()
+  const period=marketPeriod(new URL(c.req.url).searchParams,now)
+  if (!period) return c.json({message:'Выберите период до 90 дней.'},400)
+  const branch=String(db.prepare('select branch from sales_members where email=?').get(email)?.branch ?? '')
+  const {startAt:start,endAt:end}=period.current
+  const recent=branch ? db.prepare(branchSource + `
+    select r.id,r.submittedAt,r.name,coalesce(json_extract(s.data,'$.offer.promo'),'') code
+    from received r join v4_submissions s using(id) order by r.submittedAt desc,r.id desc limit 5`)
+    .all({branch,start,end}) as SalesBranchOverview['recent'] : []
+  const overview:SalesBranchOverview = {
+    branch,today:moscowDay(now),recent,current:branchWindow(branch,period.current),
+    ...(period.previous && {previous:branchWindow(branch,period.previous)}),
+  }
+  return c.json(overview)
 })
 
 sales.get('/team', c => {

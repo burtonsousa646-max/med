@@ -76,13 +76,13 @@ export function CabinetDialog({title,close,children,variant='drawer'}:{title:str
   </dialog>
 }
 export const cabinetDate = (time:number) => new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'short',timeZone:'Europe/Moscow'}).format(time)
-export function CabinetEvents({items,staff,close,seen,confirmLeave}:{items:DashboardEvent[];staff:boolean;close?:()=>void;seen?:number;confirmLeave?:()=>boolean}) {
+export function CabinetEvents({items,staff,close,seen,confirmLeave,onOpen}:{items:DashboardEvent[];onOpen?:(id:string)=>void;staff:boolean;close?:()=>void;seen?:number;confirmLeave?:()=>boolean}) {
   const nav=useNavigate()
-  if (!items.length) return <p className="crm-muted">События появятся после запуска первой кампании.</p>
+  if (!items.length) return <p className="crm-muted">{onOpen?'За этот период заявок нет.':'События появятся после запуска первой кампании.'}</p>
   return <ol className="crm-events">{items.map(item=><li key={item.id} data-unread={seen!==undefined&&item.submittedAt>seen}>
     <span className="crm-event-icon"><FileText size={16}/></span><div><strong>{staff ? item.name : 'Начат запуск кампании'}</strong>
     <span>{staff ? 'Получена кампания'+(item.code?' · '+item.code:'') : item.code} · {cabinetDate(item.submittedAt)}</span></div>
-    <button className="crm-icon" aria-label={'Открыть событие · '+(staff ? [item.name,item.code].filter(Boolean).join(' · ') : item.code)} onClick={()=>{if(confirmLeave && !confirmLeave())return;close?.();void nav((staff ? '/app/staff/' : '/app/campaigns/')+item.id)}}><ChevronRight/></button>
+    <button className="crm-icon" aria-label={'Открыть событие · '+(staff ? [item.name,item.code].filter(Boolean).join(' · ') : item.code)} onClick={()=>{if(confirmLeave && !confirmLeave())return;close?.();if(onOpen)onOpen(item.id);else void nav((staff ? '/app/staff/' : '/app/campaigns/')+item.id)}}><ChevronRight/></button>
   </li>)}</ol>
 }
 

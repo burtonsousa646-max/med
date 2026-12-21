@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useSearchParams } from 'react-router'
-import { ArrowLeft, ArrowRight, CircleHelp, Copy, Search } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChartNoAxesCombined, CircleHelp, Copy, Search } from 'lucide-react'
 import { Select } from '../ui'
 import { queryClient } from '../api'
 import { campaignLabels } from '../../shared/cabinet-dashboard'
@@ -10,6 +10,7 @@ import type { SalesReport, SalesRow, SalesView } from '../../shared/sales'
 import { LogoutButton, errorMessage, mvpRequest, sessionKey, useMvpSession } from './MvpSession'
 import { AccountCabinet, CabinetDialog } from './AccountCabinet'
 import { SalesCampaign, PaymentStatus } from './SalesCampaign'
+import { BranchOverview } from './BranchOverview'
 import { FunnelStages } from './StaffFunnel'
 import './staff-flow.css'
 import './partner-statistics.css'
@@ -129,6 +130,7 @@ export default function SalesCabinet() {
   const [search,setSearch] = useState(state?.cabinetSearch ?? ''), [q,setQ] = useState(search)
   const [page,setPage] = useState(1)
   const assign = useSalesUpdate('assign')
+  const overview = useRef<HTMLElement>(null)
   const filter = {manager,branch,view,q,page,client:client?.key,stage}
   const report = useQuery({
     queryKey:['sales',email,role,filter], retry:false, gcTime:0, refetchInterval:30_000,
@@ -171,6 +173,10 @@ export default function SalesCabinet() {
       </div>
       {!client && role==='manager' && data?.referral && <Referral code={data.referral}/>}
       {canManage && !client && <div className="sales-filters">
+        {role==='lead' && <button className="bl-btn sales-analytics" type="button" onClick={()=>{
+          overview.current?.scrollIntoView({block:'start'})
+          overview.current?.focus({preventScroll:true})
+        }}><ChartNoAxesCombined size={17}/>Аналитика филиала</button>}
         <Select className="crm-filter-select" aria-label="Филиал" value={branch} onChange={event=>{setBranch(event.target.value);setManager('');setPage(1)}}>
           <option value="">Все филиалы</option>{salesRegions.map(region=><option key={region}>{region}</option>)}
         </Select>
@@ -206,5 +212,8 @@ export default function SalesCabinet() {
           <button aria-label="Следующая страница" className="crm-icon" disabled={page>=pages} onClick={()=>{setPage(page+1)}}><ArrowRight size={16}/></button></footer>}
       </section>
     </div>}
+    {role==='lead' && !client && <section className="ca-anchor partner-stats ca-report sales-overview" ref={overview} tabIndex={-1} aria-label="Аналитика филиала">
+      <BranchOverview/>
+    </section>}
   </AccountCabinet>
 }

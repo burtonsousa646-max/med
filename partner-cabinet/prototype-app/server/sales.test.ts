@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { after, test } from 'node:test'
 import { Hono } from 'hono'
 import type { MvpSession, Promo } from '../shared/mvp-promo.ts'
-import type { SalesCampaignDetails, SalesMember, SalesReport, SalesView } from '../shared/sales.ts'
+import type { SalesBranchOverview, SalesCampaignDetails, SalesMember, SalesReport, SalesView } from '../shared/sales.ts'
 import { responseJson } from './test-response.ts'
 
 process.env.DB_PATH = ':memory:'
@@ -257,6 +257,7 @@ void test('TC3. Первая публикация считается прода�
   const email = 'sales-campaign@example.test'
   const partner = await login(email, await referralVisit((await report(manager)).referral))
   const company = { inn: '7701000001', company: 'Кофейня', addr: 'Москва, ул. Первая, 12' }
+  const firstSavedAt = now
   assert.equal((await api.request('/company', post(company, partner))).status, 200)
   const contract = randomUUID()
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+yFYcAAAAASUVORK5CYII='
@@ -357,6 +358,53 @@ void test('TC3. Первая публикация считается прода�
   assert.equal((await api.request('/sales/team', post({ email: leadEmail, role: 'lead' }, admin))).status, 204)
   assert.equal((await api.request('/sales/team', post({ email: managerEmail, branch: 'Москва' }, admin))).status, 204)
   assert.equal((await api.request('/sales/team', post({ email: replacementEmail, branch: 'Санкт-Петербург' }, admin))).status, 204)
+  const setLeadBranch = async (branch: string) => {
+    assert.equal((await api.request('/sales/team', post({ email: leadEmail, branch }, admin))).status, 204)
+  }
+  const overviewRequest = (cookie: string, query = 'days=7&compare=1') => api.request('/sales/overview?' + query, get(cookie))
+  const overview = async (query?: string) => {
+    const response = await overviewRequest(lead, query)
+    assert.equal(response.status, 200, await response.clone().text())
+    return responseJson<SalesBranchOverview>(response)
+  }
+  const branchCounts = { companies: 1, campaigns: 1, sales: 1, paid: 1 }
+  const emptyCounts = { companies: 0, campaigns: 0, sales: 0, paid: 0 }
+
+  await t.test('TC8. Обзор ограничен филиалом руководителя и учитывает первое сохранение ИНН', async () => {
+    for (const cookie of [manager, partner, moderator, admin]) {
+      assert.equal((await overviewRequest(cookie)).status, 403)
+    }
+    assert.equal((await overviewRequest(lead,'days=999')).status,400)
+    const unassigned = await overview()
+    assert.equal(unassigned.branch, '')
+    assert.deepEqual(unassigned.current.series, [])
+    assert.deepEqual(unassigned.recent, [])
+
+    await setLeadBranch('Москва')
+    const moscow = await overview()
+    assert.equal(moscow.branch, 'Москва')
+    assert.deepEqual(moscow.current.series, [...Array.from({length:6},()=>emptyCounts), branchCounts])
+    assert.ok(moscow.previous)
+    assert.equal(moscow.current.startAt - moscow.previous.startAt, 7 * 86_400_000)
+    assert.deepEqual(moscow.previous.series, Array.from({length:7},()=>emptyCounts))
+    assert.deepEqual(moscow.recent.map(event => [event.id, event.submittedAt]), [[id, firstSavedAt]])
+    assert.deepEqual(await overview('days=7&compare=1&branch=Санкт-Петербург'), moscow)
+
+    now += 3_600_000
+    assert.equal((await api.request('/company', post({ ...company, company: 'Кофейня у дома' }, partner))).status, 200)
+    const { current } = await overview('days=1')
+    const firstSavedHour = Math.floor((firstSavedAt - current.startAt) / current.step)
+    assert.deepEqual(current.series[firstSavedHour], branchCounts)
+    assert.deepEqual(current.series[firstSavedHour + 1], emptyCounts)
+
+    await setLeadBranch('Санкт-Петербург')
+    assert.equal((await overview()).branch, 'Санкт-Петербург')
+    assert.deepEqual((await overview()).recent, [])
+    await setLeadBranch('Москва')
+    assert.equal((await api.request('/sales/team', post({ email: managerEmail, branch: 'Санкт-Петербург' }, admin))).status, 204)
+    assert.deepEqual((await overview()).current.series, Array.from({length:7},()=>emptyCounts))
+    assert.equal((await api.request('/sales/team', post({ email: managerEmail, branch: 'Москва' }, admin))).status, 204)
+  })
   const detailPath = '/sales/campaigns/' + id
   const detail = async (cookie: string) => {
     const response = await api.request(detailPath, get(cookie))
@@ -413,6 +461,17 @@ void test('TC3. Первая публикация считается прода�
   assert.equal((await index('campaigns')).campaign?.status, 'archived')
 
   assert.equal((await api.request('/sales/assign', post({ inn: company.inn, manager: replacementEmail }, admin))).status, 204)
+  await t.test('TC8. Передача клиента переносит историю в филиал нового менеджера', async () => {
+    const moscow = await overview()
+    assert.deepEqual(moscow.current.series, Array.from({length:7},()=>emptyCounts))
+    assert.deepEqual(moscow.recent, [])
+    await setLeadBranch('Санкт-Петербург')
+    const transferred = await overview()
+    assert.deepEqual(transferred.recent.map(event => [event.id, event.submittedAt]), [[id, firstSavedAt]])
+    assert.equal(transferred.current.series[6]?.campaigns, 1)
+    assert.equal(transferred.current.series[6]?.sales, 1)
+    assert.equal(transferred.current.series[6]?.paid, 1)
+  })
   await t.test('TC6. После передачи клиента прежний менеджер теряет доступ к карточке и изображению', async () => {
     for (const suffix of ['', '/offer-image']) {
       assert.equal((await api.request(detailPath + suffix, get(manager))).status, 404)

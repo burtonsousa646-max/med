@@ -126,6 +126,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mvp/sales/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить показатели филиала текущего руководителя */
+        get: operations["getSalesBranchOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mvp/sales/team": {
         parameters: {
             query?: never;
@@ -1796,6 +1813,30 @@ export interface components {
                 };
             };
         };
+        SalesBranchWindow: {
+            startAt: number;
+            endAt: number;
+            /** @description Размер интервала в миллисекундах */
+            step: number;
+            series: {
+                /** @description Уникальные ИНН по дате первого появления */
+                companies: number;
+                /** @description Полученные заявки */
+                campaigns: number;
+                /** @description Опубликованные из этих заявок */
+                sales: number;
+                /** @description Оплаченные из этих публикаций */
+                paid: number;
+            }[];
+        };
+        SalesBranchOverview: {
+            /** @description Пустая строка означает отсутствие назначенного филиала */
+            branch: string;
+            today: number;
+            current: components["schemas"]["SalesBranchWindow"];
+            previous?: components["schemas"]["SalesBranchWindow"];
+            recent: components["schemas"]["CabinetEvent"][];
+        };
         SalesMember: {
             /** Format: email */
             email: string;
@@ -3171,6 +3212,33 @@ export interface operations {
                 };
             };
             404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSalesBranchOverview: {
+        parameters: {
+            query?: {
+                days?: 1 | 7 | 30 | 90;
+                from?: string;
+                to?: string;
+                compare?: "0" | "1";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Компании, кампании и последние заявки своего филиала */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesBranchOverview"];
+                };
+            };
+            403: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

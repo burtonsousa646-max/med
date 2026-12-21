@@ -39,3 +39,9 @@ status: review
 **Выполнено локально.** [Требования R1, R3, R8](requirements.md) и [проверка TC7](test-plan.md). Перенести роли продаж и филиалы в общую таблицу, убрать «Команду» и сохранить права каждой роли.
 
 Связанные изменения — [сотрудники](../../../partner-cabinet/prototype-app/src/screens/StaffTeam.tsx), [маршруты](../../../partner-cabinet/prototype-app/src/screens/MvpSession.tsx), [навигация](../../../partner-cabinet/prototype-app/src/screens/AccountCabinet.tsx), [API](../../../partner-cabinet/prototype-app/server/sales.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml).
+
+## T7. Показать аналитику филиала руководителю
+
+**Выполнено локально.** [Требования R3, R6, R7, R9](requirements.md) и [проверка TC8](test-plan.md). Добавить сводку, график и недавние кампании филиала.
+
+Связанные изменения — [обзор филиала](../../../partner-cabinet/prototype-app/src/screens/BranchOverview.tsx), [продажи](../../../partner-cabinet/prototype-app/src/screens/SalesCabinet.tsx), [сервер](../../../partner-cabinet/prototype-app/server/sales.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml), [график](../../../partner-cabinet/prototype-app/src/screens/CabinetTrend.tsx).

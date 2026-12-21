@@ -6,3 +6,4 @@ export type SalesView = 'clients' | 'campaigns' | 'unpaid'
 export type SalesReport = components['schemas']['SalesReport']
 export type SalesRow = components['schemas']['SalesRow']
 export type SalesCampaignDetails = components['schemas']['SalesCampaignDetails']
+export type SalesBranchOverview = components['schemas']['SalesBranchOverview']

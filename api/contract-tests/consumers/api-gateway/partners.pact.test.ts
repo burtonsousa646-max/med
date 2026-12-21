@@ -23,6 +23,20 @@ describe('Контракт Gateway → Partners', () => {
     })
     const interactions = [
       {
+        name: 'получить организацию при повторе регистрации по ИНН',
+        state: 'менеджер зарегистрировал организацию',
+        method: 'ResolveCampaignOrganization',
+        request: { user_id: userId, inn: '1234567890' },
+        response: {
+          organization: {
+            organization_id: '018f4ca0-f068-7762-8a00-000000001005',
+            inn: '1234567890',
+          },
+        },
+        call: (client: PartnersGrpcClient) =>
+          client.resolveCampaignOrganization({ userId, inn: '1234567890' }, new RequestScope(3000)),
+      },
+      {
         name: 'назначить филиал сотруднику',
         state: 'менеджер и сотрудник без назначения существуют',
         method: 'AssignEmployeeBranch',

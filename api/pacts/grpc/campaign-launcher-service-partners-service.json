@@ -127,6 +127,63 @@
       ],
       "transport": "grpc",
       "type": "Synchronous/Messages"
+    },
+    {
+      "description": "Проверка доступа к черновику через ResolveCampaignOrganization",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage ResolveCampaignOrganizationResponse {\n    message .platform.partners.v1.Organization organization = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "d091258b756e1946229635a0adffab17",
+          "expectations": {
+            "request": {
+              "inn": "1234567890",
+              "user_id": "018f4ca0-f068-7762-8a00-000000001002"
+            },
+            "response": {
+              "organization": {
+                "inn": "1234567890",
+                "organization_id": "018f4ca0-f068-7762-8a00-000000001005"
+              }
+            }
+          },
+          "service": ".platform.partners.v1.PartnersService/ResolveCampaignOrganization"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "менеджер зарегистрировал организацию"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "CiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDEwMDISCjEyMzQ1Njc4OTA=",
+          "contentType": "application/protobuf;message=.platform.partners.v1.ResolveCampaignOrganizationRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.partners.v1.ResolveCampaignOrganizationRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CjIKJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwMTAwNRIKMTIzNDU2Nzg5MA==",
+            "contentType": "application/protobuf;message=.platform.partners.v1.ResolveCampaignOrganizationResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.partners.v1.ResolveCampaignOrganizationResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
     }
   ],
   "metadata": {

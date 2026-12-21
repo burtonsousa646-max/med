@@ -5,6 +5,7 @@ export const DRAFTS = Symbol('Drafts')
 
 /** Читает подтверждённый профиль и действующие полномочия на каждом вызове. */
 export interface Partners {
+  resolveOrganization(userId: string, inn: string): Promise<string>
   current(userId: string): Promise<Actor>
 }
 
@@ -17,7 +18,7 @@ export interface Position {
 /** Уникальная команда в пределах инициатора и операции. */
 export interface Command {
   actorId: string
-  operation: 'create' | 'save' | 'delete'
+  operation: 'create' | 'save' | 'delete' | 'bind'
   key: string
   requestHash: string
 }
@@ -36,6 +37,8 @@ export interface Change {
   ): Promise<DraftView>
   /** Заменяет редактируемые данные, сохраняя авторство. */
   save(editorId: string, id: string, data: Content): Promise<DraftView>
+  /** Фиксирует связь и защищает подтверждённый ИНН. */
+  bind(id: string, organizationId: string, inn: string): Promise<DraftView>
   /** Каскадно удаляет содержимое. */
   remove(id: string): Promise<void>
   /** Фиксирует результат без хранения персональных данных. */
@@ -44,6 +47,7 @@ export interface Change {
 
 /** Единица работы и чтение с ограничением области до пагинации. */
 export interface Drafts {
+  isAuthor(userId: string, id: string): Promise<boolean>
   get(actor: Actor, id: string): Promise<DraftView>
   list(
     actor: Actor,

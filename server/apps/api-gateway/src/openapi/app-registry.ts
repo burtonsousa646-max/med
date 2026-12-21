@@ -92,6 +92,20 @@ export function createAppRegistry(
           },
         },
         {
+          operationId: 'registerPartnerOrganization',
+          method: 'POST',
+          path: '/v1/partners/organizations',
+          controller: PartnersController,
+          handler: 'registerPartnerOrganization',
+          userActivity: true,
+          access: {
+            section: 'organization',
+            sectionPermission: 'organization.access',
+            actionPermissions: ['organization.register'],
+            flag: ORGANIZATION_SECTION,
+          },
+        },
+        {
           operationId: 'createRoleInvitation',
           method: 'POST',
           path: '/v2/partners/invitations/{invitationId}',

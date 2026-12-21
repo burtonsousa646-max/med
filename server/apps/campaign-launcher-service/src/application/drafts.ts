@@ -5,11 +5,12 @@ import {
   initialContent,
   normalize,
   uuid,
+  type Actor,
   type Content,
   type DraftView,
 } from '../domain'
 import { authorize, cursor, position } from './access.ts'
-import type { Command, Drafts, Partners } from './ports/drafts.ts'
+import type { Change, Command, Drafts, Partners } from './ports/drafts.ts'
 import type { Principal, Mutation, Target } from './drafts.types.ts'
 
 /** Отпечаток не зависит от порядка свойств и технических oneof-меток proto-loader. */
@@ -38,7 +39,7 @@ function mutation(input: Mutation) {
   return { id: uuid(input.id), key: uuid(input.key), revision }
 }
 
-/** Пять операций кабинета. Сетевые вызовы выполняются до локальной транзакции. */
+/** Сетевые вызовы отделены от локальных транзакций. */
 export class DraftOperations {
   /** Получает порты доступа и хранилища конкретного экземпляра сервиса. */
   constructor(
@@ -116,6 +117,55 @@ export class DraftOperations {
         id,
         applyLocks(data, row.business, row.lockedFields),
       )
+      await tx.record(id, updated.revision)
+      return updated
+    })
+  }
+
+  /** Сначала проверяет личный черновик, затем повторяет проверку под блокировкой после RPC. */
+  async bind(input: Mutation, inn: string) {
+    if (!input.actor?.userId) throw new DraftError('unauthenticated')
+    const actorId = uuid(input.actor.userId)
+    const { id, key, revision } = mutation(input)
+    if (!/^(?:[0-9]{10}|[0-9]{12})$/.test(inn)) throw new DraftError('invalid')
+    if (!(await this.db.isAuthor(actorId, id))) throw new DraftError('missing')
+    const command: Command = {
+      actorId,
+      key,
+      operation: 'bind',
+      requestHash: fingerprint({ id, revision, inn }),
+    }
+    const check = async (actor: Actor, tx: Change) => {
+      const row = await tx.load(actor, id)
+      if (row.authorId !== actorId) throw new DraftError('missing')
+      const receipt = await tx.receipt()
+      if (receipt) {
+        if (receipt.campaignId !== id || receipt.requestHash !== command.requestHash)
+          throw new DraftError('conflict')
+        return row
+      }
+      editable(row, revision)
+      if (
+        row.organizationId ||
+        (row.business.inn && row.business.inn !== inn) ||
+        (actor.organizationId && actor.profile.inn !== inn)
+      )
+        throw new DraftError('conflict')
+      return undefined
+    }
+    const actor = await authorize(this.partners, input.actor, 'edit')
+    const replay = await this.db.change(command, (tx) => check(actor, tx))
+    if (replay) return replay
+
+    const organizationId =
+      actor.organizationId ?? (await this.partners.resolveOrganization(actorId, inn))
+    const current = await authorize(this.partners, input.actor, 'edit')
+    if (current.organizationId !== organizationId || current.profile.inn !== inn)
+      throw new DraftError('conflict')
+    return this.db.change(command, async (tx) => {
+      const previous = await check(current, tx)
+      if (previous) return previous
+      const updated = await tx.bind(id, organizationId, inn)
       await tx.record(id, updated.revision)
       return updated
     })

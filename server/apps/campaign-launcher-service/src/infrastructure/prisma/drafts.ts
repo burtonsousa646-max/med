@@ -79,6 +79,18 @@ function changePort(tx: Prisma.TransactionClient, command: Command): Change {
       })
       return hydrateOne(tx, row)
     },
+    async bind(id, organizationId, inn) {
+      const row = await tx.campaign.update({
+        where: { id, organizationId: null },
+        data: {
+          organizationId,
+          revision: { increment: 1 },
+          snapshot: { update: { inn, lockedFields: { push: 'inn' } } },
+        },
+        include: includeDecision,
+      })
+      return hydrateOne(tx, row)
+    },
     async remove(id) {
       await tx.campaign.delete({ where: { id } })
     },
@@ -92,6 +104,13 @@ function changePort(tx: Prisma.TransactionClient, command: Command): Change {
 export class PrismaDrafts implements Drafts {
   /** Получает собственный пул Launcher. */
   constructor(private readonly db: PrismaClient) {}
+
+  /** Проверяет автора до обращения в Partners, не читая содержимое. */
+  async isAuthor(userId: string, id: string) {
+    return Boolean(
+      await this.db.campaign.findFirst({ where: { id, authorId: userId }, select: { id: true } }),
+    )
+  }
 
   /** Считывает связанные данные одной версии. */
   get(actor: Actor, id: string) {

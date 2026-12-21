@@ -7,7 +7,6 @@ servers:
   - url: /api
 tags:
   - name: campaign-launcher
-  - name: partners
 paths:
   /v1/campaign/drafts/{draftId}/bind-organization:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/bindOrganization
@@ -19,8 +18,6 @@ paths:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/reject
   /v1/campaign/drafts/{draftId}/launch:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/launch
-  /v1/partners/organizations:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/registerOrganization
   /v1/campaign/drafts/{draftId}/contracts/{contractVersionId}:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/getCampaignContract
   /v1/campaign/drafts/{draftId}/contracts/{contractVersionId}/copies:

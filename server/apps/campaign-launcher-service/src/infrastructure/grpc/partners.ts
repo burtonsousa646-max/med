@@ -68,6 +68,24 @@ export class GrpcPartners implements Partners {
     }
   }
 
+  /** Возвращает только подтверждённую организацию с запрошенным ИНН. */
+  async resolveOrganization(userId: string, inn: string) {
+    const { organization } = await firstValueFrom(
+      this.client.resolveCampaignOrganization({ userId, inn }).pipe(timeout(this.timeoutMs)),
+    ).catch((error: unknown) => {
+      if (error && typeof error === 'object' && 'code' in error) {
+        if (error.code === status.ALREADY_EXISTS) throw new DraftError('invitation_required')
+        if (error.code === status.NOT_FOUND) throw new DraftError('missing')
+        if (error.code === status.PERMISSION_DENIED) throw new DraftError('forbidden')
+      }
+      throw new Error('Регистрация организации недоступна', { cause: error })
+    })
+    if (!organization?.organizationId || !organization.inn)
+      throw new Error('Неполный ответ Partners')
+    if (organization.inn !== inn) throw new DraftError('conflict')
+    return uuid(organization.organizationId)
+  }
+
   /** Освобождает канал при остановке сервиса. */
   onModuleDestroy() {
     this.proxy.close()

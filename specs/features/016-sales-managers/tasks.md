@@ -51,3 +51,9 @@ status: review
 **Выполнено локально.** [Требования R10, R11](requirements.md) и [проверки TC9, TC10](test-plan.md). Переименовать пункт меню, ограничить настройки по роли, добавить сортировку по филиалу и руководителю.
 
 Связанные изменения — [оболочка](../../../partner-cabinet/prototype-app/src/screens/AccountCabinet.tsx), [предложения](../../../partner-cabinet/prototype-app/src/screens/StaffOffers.tsx), [выборка](../../../partner-cabinet/prototype-app/server/market-catalog.ts), [права](../../../partner-cabinet/prototype-app/server/v4-staff.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml).
+
+## T9. Добавить фильтры по филиалу, руководителю и менеджеру
+
+**Выполнено локально.** [Требование R12](requirements.md) и [проверка TC11](test-plan.md). Согласовать отбор с сортировкой R10 и сохранять выбор при возврате из карточки.
+
+Связанные изменения — [предложения](../../../partner-cabinet/prototype-app/src/screens/StaffOffers.tsx), [выборка](../../../partner-cabinet/prototype-app/server/market-catalog.ts), [права](../../../partner-cabinet/prototype-app/server/v4-staff.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml).

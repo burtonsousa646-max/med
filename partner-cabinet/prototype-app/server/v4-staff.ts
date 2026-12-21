@@ -15,6 +15,7 @@ import { accountCookie, accountSession } from './mvp.ts'
 import { configuredRoles, roleForEmail } from './staff-role.ts'
 import { staffCatalog, staffCatalogRecord, editMarket } from './market-catalog.ts'
 import { isCatalogSort } from '../shared/market-catalog.ts'
+import { salesRegions } from '../shared/sales-regions.ts'
 import { db } from './db.ts'
 import { readPartnerRegistry } from './partner-registry.ts'
 import type { RegistryDetails } from '../shared/partner-details.ts'
@@ -28,6 +29,11 @@ const pepper = randomBytes(32)
 const codeHash = (email: string, code: string) => createHmac('sha256', pepper).update(email + ':' + code).digest()
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex')
 const normalizeStaffEmail = (value: unknown) => typeof value === 'string' ? normalizeCampaignEmail(value).toLowerCase() : ''
+function salesSelection({branch='',lead='',manager=''}:Record<string,unknown>) {
+  if(typeof branch!=='string' || (branch && !salesRegions.includes(branch))
+    || [lead,manager].some(value=>value!=='' && !normalizeStaffEmail(value).endsWith('@beeline.ru'))) return null
+  return {branch,lead:normalizeStaffEmail(lead),manager:normalizeStaffEmail(manager)}
+}
 
 const reserveCode = db.prepare(`
   insert into v4_staff_codes (email, code_hash, sent_at, window_start, sent_count)
@@ -194,6 +200,9 @@ export function createV4Staff(
     return result.error ? c.json({message:result.error},result.status) : c.json(result)
   })
   protectedRoutes.get('/dashboard', c => c.json(cabinetOverview(undefined,staffEmails)))
+  const searchBody=bodyLimit({maxSize:4096})
+  const invalidSearch={message:'Проверьте параметры поиска'}
+  const salesDenied={message:'Фильтры продаж доступны только администратору.'}
   protectedRoutes.post('/dashboard/rows', smallBody, async c => c.json(cabinetList(dashboardSearchParams(await jsonBody(c.req.raw)),undefined,staffEmails)))
   protectedRoutes.get('/offers', c=>{
     const query=(c.req.query('q') ?? '').trim(), offset=Number(c.req.query('offset') ?? 0)
@@ -201,6 +210,16 @@ export function createV4Staff(
     if (query.length>200 || !Number.isSafeInteger(offset) || offset<0 || !isCatalogSort(sort)) return c.json({message:'Проверьте параметры поиска'},400)
     if (sort && !admin) return c.json({message:'Сортировка по данным продаж доступна только администратору.'},403)
     return c.json(staffCatalog(query,offset,c.req.query('status') ?? '',admin ? {sort,staffEmails} : undefined))
+  })
+  protectedRoutes.post('/offers/search', searchBody, async c=>{
+    if (c.var.staff.role!=='admin') return c.json(salesDenied,403)
+    const body=await jsonBody(c.req.raw)
+    if (!body) return c.json(invalidSearch,400)
+    const {q='',status='',sort='',offset=0}=body
+    const filters=salesSelection(body)
+    if (!filters || typeof q!=='string' || q.length>200 || typeof status!=='string' || !['','published','unpublished','expired'].includes(status)
+      || !isCatalogSort(sort) || typeof offset!=='number' || !Number.isSafeInteger(offset) || offset<0) return c.json(invalidSearch,400)
+    return c.json(staffCatalog(q.trim(),offset,status,{sort,staffEmails,...filters}))
   })
   protectedRoutes.get('/offers/:key', c=>{
     const item=staffCatalogRecord(c.req.param('key'))

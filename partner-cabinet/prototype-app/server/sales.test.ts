@@ -557,4 +557,45 @@ void test('TC9. Предложения показывают филиал и ру
   assert.equal(first.length, 40)
   assert.equal(new Set([...first, ...second].map(row=>row.key)).size, 44)
   assert.deepEqual(second.map(row=>row.branch), ['Омская область', 'Омская область', 'Томская область', ''])
+
+  await t.test('TC11. Отбор предложений по сотрудникам продаж', async () => {
+    const unassigned = 'catalog-no-branch@beeline.ru'
+    await login(unassigned)
+    const expired = addOffer('7701000905')
+    assign.run('7701000905', unassigned)
+    db.prepare("update v4_submissions set data=json_set(data,'$.offer.until','2000-01-01') where id=?").run(expired)
+    const search = (cookie: string, filter: object) => staff.request('/api/v4/staff/offers/search', post(filter, cookie))
+    const list = async (filter: object) => {
+      const response = await search(admin, { q:'Проверка каталога TC9', ...filter })
+      assert.equal(response.status, 200, await response.clone().text())
+      return responseJson<{ items: CatalogListItem[]; total: number }>(response)
+    }
+    assert.equal((await search(moderator, {})).status, 403)
+    for (const filter of [{branch:'Казань'}, {lead:42}, {manager:[]}, {offset:-1}, {sort:'unknown'}]) {
+      assert.equal((await search(admin, filter)).status, 400)
+    }
+    for (const filter of [{branch:'Омская область'}, {lead:leads[0]}, {lead:leads[1]}, {manager:managers[0]}]) {
+      const page = await list({ ...filter, sort:'branch' })
+      const next = await list({ ...filter, sort:'branch', offset:40 })
+      assert.equal(page.total, 41)
+      assert.equal(next.total, 41)
+      assert.equal(page.items.length, 40)
+      assert.equal(next.items.length, 1)
+      assert.equal(new Set([...page.items, ...next.items].map(row=>row.key)).size, 41)
+    }
+    const noBranch = await list({manager:unassigned, sort:'branch'})
+    assert.equal(noBranch.total, 1)
+    assert.equal(noBranch.items[0]?.key, expired)
+    assert.equal(noBranch.items[0]?.branch, '')
+    assert.equal((await list({manager:unassigned, branch:'Омская область'})).total, 0)
+    assert.equal((await list({lead:leads[0], manager:managers[1]})).total, 0)
+    const matching = await list({q:'7701000905', status:'expired', manager:unassigned, sort:'-lead'})
+    assert.equal(matching.total, 1)
+    assert.equal(matching.items[0]?.key, expired)
+    assert.equal((await list({q:'7701000905', status:'unpublished'})).total, 0)
+    await update(managers[1], {branch:'Омская область'})
+    assert.equal((await list({lead:leads[0]})).total, 42)
+    assert.equal((await list({branch:'Омская область',lead:leads[0],manager:managers[1]})).total, 1)
+    assert.equal((await list({lead:leads[2]})).total, 0)
+  })
 })

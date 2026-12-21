@@ -1,7 +1,7 @@
 import { jsonObject, stringArray } from './json-data.ts'
 import { isMarketSource, isStoredOffer, storedCatalogCopy, storedMarketCard } from './stored-offer.ts'
 import { db } from './db.ts'
-import { salesMembers } from './sales-scope.ts'
+import { salesMembers, salesMatch } from './sales-scope.ts'
 import { beelineOffers } from '../shared/beeline-benefits.ts'
 import { catalogFields, catalogPatch, validCatalogFields, type CatalogRecord, type CatalogOffer, type CatalogSort } from '../shared/market-catalog.ts'
 import { keyboardWords, marketQuestion, offerBudgetValue, relatedSearchWords, searchColumns, searchReply, searchWords, spellingWord } from '../shared/market-search.ts'
@@ -156,7 +156,7 @@ function record(row:RegistryRow):CatalogRecord {
   return {key:row.entry_key, origin:row.origin, status,version:row.version, publicId:status==='published' ? row.public_id : null,
     fields:catalogFields(staffCard(row.effective))}
 }
-type CatalogAccess = {sort:CatalogSort;staffEmails:string[]}
+type CatalogAccess = {sort:CatalogSort;staffEmails:string[];branch?:string;lead?:string;manager?:string}
 export function staffCatalog(query:string,offset:number,status='',admin?:CatalogAccess) {
   const where=`where (?='' or (case when until_day<>'' and until_day<? then 'expired' when published_at is null then 'unpublished' else 'published' end)=?) and (?='' or instr(market_fold(coalesce(json_extract(effective,'$.catalog.brand'),'')||' '||coalesce(json_extract(effective,'$.name'),'')||' '||
     coalesce(json_extract(effective,'$.catalog.benefit'),'')||' '||coalesce(json_extract(effective,'$.offer.title'),'')||' '||entry_key||' '||coalesce(public_id,'')),market_fold(?))>0)`
@@ -167,6 +167,7 @@ export function staffCatalog(query:string,offset:number,status='',admin?:Catalog
     const rows=db.prepare('select * from staff_market_catalogue '+where+' order by '+page).all(...args,offset) as RegistryRow[]
     return {items:rows.map(record),total}
   }
+  const {branch='',lead='',manager=''}=admin
   const field=admin.sort.endsWith('branch') ? "nullif(m.branch,'')" : 'l.leads'
   const direction=admin.sort.startsWith('-') ? 'desc' : 'asc'
   const order=admin.sort ? `${field} is null,market_fold(${field}) ${direction},` : ''
@@ -177,8 +178,8 @@ export function staffCatalog(query:string,offset:number,status='',admin?:Catalog
     left join sales_owners o on o.inn=c.inn
     left join members m on m.email=o.manager
     left join leaders l on l.branch=m.branch
-    ${where}`
-  const params={excluded:JSON.stringify(admin.staffEmails)}
+    ${where} and ${salesMatch}`
+  const params={excluded:JSON.stringify(admin.staffEmails),branch,manager,lead}
   const total=Number(db.prepare(`${members} select count(*) n ${scope}`).get(params,...args)?.n ?? 0)
   const rows=db.prepare(`${members} select c.*,m.branch,l.leads ${scope} order by ${order}${page}`)
     .all(params,...args,offset) as (RegistryRow & {branch:string|null;leads:string|null})[]

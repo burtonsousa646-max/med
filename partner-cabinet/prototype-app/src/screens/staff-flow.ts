@@ -3,6 +3,8 @@ import { attentionProgress, type BoardCard } from '../../shared/cabinet-dashboar
 import { isModerationComplete } from '../../shared/market'
 import { promoDay } from '../../shared/mvp-promo'
 import type { V4Submission } from '../../shared/v4-staff'
+import type { SalesSelection } from '../../shared/sales'
+import { jsonObject } from '../../shared/json-data'
 
 export const tasksPath='/app/staff?view=tasks'
 const actionable=attentionProgress(true)
@@ -18,6 +20,11 @@ export function staffReadiness(value:V4Submission) {
     : !contractReady ? (contract?'Сначала подтвердите получение подписанного договора.':'Нет подтверждения договора или принятой оферты.')
     : !isModerationComplete(review) ? 'Сначала проверьте предложение и укажите erid.' : ''
   return {expired,contractReady,ready:!blocker,blocker}
+}
+
+export function salesFields(input?:unknown):SalesSelection {
+  const {branch,lead,manager}=jsonObject(input) ?? {}
+  return {branch:typeof branch==='string'?branch:'',lead:typeof lead==='string'?lead:'',manager:typeof manager==='string'?manager:''}
 }
 
 export function staffReturnState(location:Location) {

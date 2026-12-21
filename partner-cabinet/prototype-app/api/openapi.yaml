@@ -935,6 +935,34 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/CatalogPage' }
         default: { $ref: '#/components/responses/Error' }
+  /v4/staff/offers/search:
+    post:
+      operationId: searchStaffOffers
+      summary: Отобрать предложения по филиалу, руководителю и менеджеру
+      description: Доступно администратору. Все заданные условия применяются одновременно до подсчёта и разбивки на страницы.
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                q: { type: string, maxLength: 200 }
+                status: { type: string, enum: ['', published, unpublished, expired] }
+                sort: { type: string, enum: ['', branch, '-branch', lead, '-lead'] }
+                offset: { type: integer, minimum: 0 }
+                branch: { type: string, description: Филиал ответственного менеджера }
+                lead: { type: string, maxLength: 254, description: Рабочая почта руководителя филиала }
+                manager: { type: string, maxLength: 254, description: Рабочая почта ответственного менеджера }
+      responses:
+        '200':
+          description: Отобранные предложения и их общее количество
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogPage' }
+        '403': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
   /v4/staff/offers/{key}:
     parameters: [{ name: key, in: path, required: true, schema: { type: string, format: uuid } }]
     get:

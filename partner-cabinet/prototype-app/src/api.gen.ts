@@ -874,6 +874,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v4/staff/offers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Отобрать предложения по филиалу, руководителю и менеджеру
+         * @description Доступно администратору. Все заданные условия применяются одновременно до подсчёта и разбивки на страницы.
+         */
+        post: operations["searchStaffOffers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v4/staff/offers/{key}": {
         parameters: {
             query?: never;
@@ -4468,6 +4488,45 @@ export interface operations {
                     "application/json": components["schemas"]["CatalogPage"];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    searchStaffOffers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    q?: string;
+                    /** @enum {string} */
+                    status?: "" | "published" | "unpublished" | "expired";
+                    /** @enum {string} */
+                    sort?: "" | "branch" | "-branch" | "lead" | "-lead";
+                    offset?: number;
+                    /** @description Филиал ответственного менеджера */
+                    branch?: string;
+                    /** @description Рабочая почта руководителя филиала */
+                    lead?: string;
+                    /** @description Рабочая почта ответственного менеджера */
+                    manager?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Отобранные предложения и их общее количество */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPage"];
+                };
+            };
+            403: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

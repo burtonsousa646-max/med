@@ -11,7 +11,7 @@ export type CatalogFields = components['schemas']['CatalogFields']
 export type CatalogRecord = components['schemas']['CatalogRecord']
 export type CatalogListItem = components['schemas']['CatalogListItem']
 export type CatalogPage = components['schemas']['CatalogPage']
-export type CatalogSort = '' | 'branch' | '-branch' | 'lead' | '-lead'
+export type CatalogSort = typeof salesSorts[number] | ''
 export function isCatalogSort(value:unknown):value is CatalogSort {
   return value==='' || salesSorts.some(sort=>sort===value)
 }

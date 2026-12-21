@@ -5,8 +5,9 @@ import { ArrowLeft, ArrowUpRight, Search } from 'lucide-react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { isCatalogSort, marketGroups, type CatalogRecord, type CatalogPage, type CatalogFields, type CatalogSort } from '../../shared/market-catalog'
 import { staffPreviewPath } from '../../shared/market'
+import type { SalesSelection } from '../../shared/sales'
 import { queryClient } from '../api'
-import { SalesCells, SalesHeaders, salesSortOptions } from './SalesFilters'
+import { SalesCells, SalesFilters, SalesHeaders, salesSortOptions } from './SalesFilters'
 import { StaffError } from './staff-request'
 import { useUnsavedChanges } from './staff-guard'
 
@@ -14,14 +15,17 @@ type Request = <T>(path:string, options?:{body?:object;signal?:AbortSignal})=>Pr
 const path='/app/staff/offers'
 const catalog='/app/staff?catalog=1'
 const pageSize=40
-type CatalogFilters = {q:string;status:string;offset:number;sort:CatalogSort}
+type CatalogFilters = SalesSelection & {q:string;status:string;offset:number;sort:CatalogSort}
 function catalogFilters(value:unknown):CatalogFilters|null {
   if(!value || typeof value!=='object' || !('q' in value) || !('status' in value) || !('offset' in value))return null
   const {q,status,offset}=value
   const sort='sort' in value && isCatalogSort(value.sort) ? value.sort : ''
-  return typeof q==='string' && typeof status==='string' && typeof offset==='number' && Number.isSafeInteger(offset) && offset>=0 ? {q,status,offset,sort} : null
+  const branch='branch' in value && typeof value.branch==='string' ? value.branch : ''
+  const lead='lead' in value && typeof value.lead==='string' ? value.lead : ''
+  const manager='manager' in value && typeof value.manager==='string' ? value.manager : ''
+  return typeof q==='string' && typeof status==='string' && typeof offset==='number' && Number.isSafeInteger(offset) && offset>=0 ? {q,status,offset,sort,branch,lead,manager} : null
 }
-const emptyFilters:CatalogFilters={q:'',status:'',offset:0,sort:''}
+const emptyFilters:CatalogFilters={q:'',status:'',offset:0,sort:'',branch:'',lead:'',manager:''}
 const statuses={published:'На витрине',unpublished:'Не опубликовано',expired:'Срок истёк'}
 const labels={brand:'Бренд',benefit:'Выгода или заголовок',condition:'Краткое условие',description:'Описание'}
 const hints={brand:'Название, по которому клиенты узнают компанию.',benefit:'Что получит клиент. Например, скидку 20% на первый заказ.',condition:'Главное ограничение, которое видно сразу.',description:'Подробные условия получения и использования предложения.'}
@@ -105,7 +109,7 @@ export function StaffOffers({offerKey,email,request,admin=false,embedded=false,o
   const filters=state && typeof state==='object' && 'staffCatalogFilters' in state ? catalogFilters(state.staffCatalogFilters) ?? emptyFilters : emptyFilters
   const {q:query,status,offset}=filters
   const sort=admin ? filters.sort : ''
-  const filtered=Boolean(query || status)
+  const filtered=Boolean(query || status || (admin && (filters.branch || filters.lead || filters.manager)))
   function update(next:Partial<CatalogFilters>) {
     void navigate(catalog,{replace:true,preventScrollReset:true,state:{staffCatalogFilters:{...filters,offset:0,...next}}})
   }
@@ -140,12 +144,17 @@ export function StaffOffers({offerKey,email,request,admin=false,embedded=false,o
           <input type="search" className="bl-input" aria-label="Поиск предложений" placeholder="Бренд, заголовок или ID" maxLength={200} value={query} onChange={e=> { update({q:e.target.value}); }}/></span></label>
         <label className="bl-field"><span>Статус</span><Select aria-label="Статус" value={status} onChange={e=> { update({status:e.target.value}); }}>
           <option value="">Все статусы</option>{Object.entries(statuses).map(([k,v])=><option key={k} value={k}>{v}</option>)}</Select></label>
+        {admin && <SalesFilters email={email} filters={filters} update={update}/>}
         {admin && <label className="bl-field staff-catalog-order"><span>Сортировка</span>
           <Select aria-label="Сортировка" value={sort} onChange={e=>{if(isCatalogSort(e.target.value))update({sort:e.target.value})}}>
             <option value="">По дате публикации</option>
             {salesSortOptions}
           </Select></label>}
       </div>
+      {filtered && <div className="staff-panel-head">
+        <span/>
+        <button type="button" className="sf-link" onClick={()=>{update({...emptyFilters,sort})}}>Сбросить фильтры</button>
+      </div>}
       {list.isPending && <p className="bl-secondary" role="status">Загружаем предложения…</p>}
       {list.data && <>{list.data.items.length ? <div className="bl-table-wrap"><table className="bl-table staff-catalog-table" role="table"><thead role="rowgroup"><tr role="row">
         <th role="columnheader" scope="col">Бренд и предложение</th><th role="columnheader" scope="col">Источник</th><th role="columnheader" scope="col">Категория</th>
@@ -155,7 +164,7 @@ export function StaffOffers({offerKey,email,request,admin=false,embedded=false,o
           <td role="cell"><span className="staff-mobile-label" aria-hidden="true">Источник</span>{row.origin==='beeline' ? 'билайн' : 'Партнёр'}</td><td role="cell"><span className="staff-mobile-label" aria-hidden="true">Категория</span>{marketGroups[row.fields.group]}</td>
           {admin && <SalesCells row={row}/>}
           <td role="cell"><span className="staff-mobile-label" aria-hidden="true">Статус</span><span className="crm-status" data-status={row.status}>{statuses[row.status]}</span></td></tr>)}</tbody></table></div>
-        : <div className="staff-catalog-empty"><Search size={22} aria-hidden="true"/><strong>Предложения не найдены</strong>{filtered && <><p>Проверьте запрос или сбросьте фильтры.</p><button type="button" className="bl-btn" onClick={()=>{update({q:'',status:''})}}>Сбросить фильтры</button></>}</div>}
+        : <div className="staff-catalog-empty"><Search size={22} aria-hidden="true"/><strong>Предложения не найдены</strong>{filtered && <p>Проверьте запрос или сбросьте фильтры.</p>}</div>}
         {!!list.data.items.length && <div className="bl-row staff-pagination"><span className="bl-caption" role="status">{offset+1}–{offset+list.data.items.length} из {list.data.total}</span>
           <div className="bl-row staff-form-actions">
             {offset>0 && <button type="button" className="bl-btn" onClick={()=> { update({offset:Math.max(0,offset-pageSize)}); }}>Назад</button>}

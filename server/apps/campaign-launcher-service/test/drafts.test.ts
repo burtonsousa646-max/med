@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { createServer, type AddressInfo } from 'node:net'
 import { ClientGrpcProxy } from '@nestjs/microservices'
-import { status } from '@grpc/grpc-js'
+import { Metadata, status } from '@grpc/grpc-js'
 import { readCampaignLauncherConfig } from '@platform/config'
 import { PROTO_LOADER_OPTIONS, protoPath } from '@platform/contracts'
-import type { CampaignLauncherServiceClient } from '@platform/contracts/campaign-launcher/v1/campaign_launcher'
+import {
+  CampaignDecision,
+  type CampaignLauncherServiceClient,
+} from '@platform/contracts/campaign-launcher/v1/campaign_launcher'
 import { firstValueFrom } from 'rxjs'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLauncherApp } from '../src'
@@ -116,6 +119,8 @@ describe('004/T2 — команды кабинета по gRPC с PostgreSQL', (
           'campaigns.read',
           'campaigns.edit',
           'campaigns.delete',
+          'campaigns.submit',
+          'campaigns.approve',
         ],
         profile: {
           email: userId + '@example.test',
@@ -432,5 +437,178 @@ describe('004/T2 — команды кабинета по gRPC с PostgreSQL', (
       expect(draft.proposal?.title).toBe('Другая вкладка')
       expect((await bind(id, randomUUID(), inn, author, 2)).draft?.organizationId).toBe(org)
     })
+  })
+  const submit = CampaignDecision.CAMPAIGN_DECISION_SUBMIT
+  const approve = CampaignDecision.CAMPAIGN_DECISION_APPROVE
+  const reject = CampaignDecision.CAMPAIGN_DECISION_REJECT
+  const business = {
+    inn: '',
+    phone: '+7 (999) 123-45-67',
+    industry: 'Услуги',
+    city: 'Москва',
+    offerAccepted: true,
+    locations: [],
+  }
+  const proposal = {
+    title: 'Акция',
+    channel: 'online',
+    activationUrl: 'https://example.test/x',
+    regionIds: [],
+  }
+  const complete = async (userId: string = author, point?: string) => {
+    const result = await firstValueFrom(
+      client.createDraft({
+        owner: owner(userId),
+        idempotencyKey: randomUUID(),
+        profile: undefined,
+        business: point
+          ? {
+              ...business,
+              locations: [{ name: 'Магазин', address: 'Москва', salesPointId: point }],
+            }
+          : business,
+        proposal: point ? { ...proposal, channel: 'offline' } : proposal,
+      }),
+    )
+    return result.draft!.id
+  }
+  const decide = (
+    id: string,
+    userId: string,
+    revision: number,
+    decision: CampaignDecision,
+    reason?: string,
+    idempotencyKey = randomUUID(),
+  ) =>
+    firstValueFrom(
+      client.decideCampaign({
+        target: target(id, userId),
+        revision,
+        decision,
+        reason,
+        idempotencyKey,
+      }),
+    )
+
+  it('R7.1–3, R7.7 — собственная кампания, повтор и конфликт ключа', async () => {
+    const id = await complete(manager)
+    const key = randomUUID()
+    await decide(id, manager, 1, submit)
+    await expect(save(id, manager, 2, 'Подмена')).rejects.toMatchObject({
+      code: status.FAILED_PRECONDITION,
+    })
+    await decide(id, manager, 2, approve, undefined, key)
+    await expect(decide(id, manager, 2, approve, undefined, key)).resolves.toMatchObject({
+      draft: { revision: 3, status: 'DRAFT_STATUS_APPROVED' },
+    })
+    await expect(decide(id, manager, 2, reject, 'Нет', key)).rejects.toMatchObject({
+      code: status.ABORTED,
+    })
+    expect(await db.decision.count({ where: { campaignId: id } })).toBe(2)
+    expect(await db.campaign.findUnique({ where: { id } })).toMatchObject({
+      approvedRevision: 1,
+      contentRevision: 1,
+    })
+    profiles.get(manager)!.permissions = []
+    await expect(decide(id, manager, 2, approve, undefined, key)).rejects.toMatchObject({
+      code: status.PERMISSION_DENIED,
+    })
+  })
+  it('R7.4–9 — отказ с причиной, исправление и повторная отправка', async () => {
+    const id = await complete()
+    await expect(decide(id, other, 1, submit)).rejects.toMatchObject({ code: status.NOT_FOUND })
+    await decide(id, colleague, 1, submit)
+    const offer = await db.proposal.findUniqueOrThrow({ where: { campaignId: id } })
+    expect(offer.offerId).toBeTruthy()
+    for (const action of [approve, reject])
+      await expect(
+        decide(id, author, 2, action, action === reject ? 'Нет' : undefined),
+      ).rejects.toMatchObject({ code: status.PERMISSION_DENIED })
+    await expect(decide(id, manager, 2, reject, '  ')).rejects.toMatchObject({
+      code: status.FAILED_PRECONDITION,
+    })
+    await decide(id, manager, 2, reject, 'Уточнить')
+    expect((await get(id)).draft?.rejectionReason).toBe('Уточнить')
+    const same = await firstValueFrom(
+      client.saveDraft({
+        target: target(id),
+        revision: 3,
+        idempotencyKey: randomUUID(),
+        business,
+        proposal,
+      }),
+    )
+    expect(same.draft?.revision).toBe(3)
+    await expect(decide(id, author, 3, submit)).rejects.toMatchObject({
+      code: status.FAILED_PRECONDITION,
+    })
+    await firstValueFrom(
+      client.saveDraft({
+        target: target(id),
+        revision: 3,
+        idempotencyKey: randomUUID(),
+        business,
+        proposal: { ...proposal, title: 'Исправлено' },
+      }),
+    )
+    await decide(id, author, 4, submit)
+    expect((await db.proposal.findUniqueOrThrow({ where: { campaignId: id } })).offerId).toBe(
+      offer.offerId,
+    )
+    await expect(decide(id, manager, 2, approve)).rejects.toMatchObject({ code: status.ABORTED })
+    await decide(id, manager, 5, approve)
+    expect(await db.campaign.findUnique({ where: { id } })).toMatchObject({
+      approvedRevision: 2,
+      revision: 6,
+    })
+  })
+  it('R7.6 — взаимоисключающие решения сериализуются', async () => {
+    const id = await complete()
+    await decide(id, author, 1, submit)
+    profiles.get(colleague)!.manager = true
+    const results = await Promise.allSettled([
+      decide(id, manager, 2, approve),
+      decide(id, colleague, 2, reject, 'Вернуть'),
+    ])
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1)
+    expect(results.find((r) => r.status === 'rejected')).toMatchObject({
+      reason: { code: status.ABORTED },
+    })
+  })
+  it('R4.8 — недоступная точка блокирует новую отправку, повтор успешной команды не зависит от деактивации', async () => {
+    const point = randomUUID(),
+      key = randomUUID()
+    const id = await complete(author, point)
+    await expect(decide(id, author, 1, submit)).rejects.toMatchObject({ code: status.UNAVAILABLE })
+    const check = vi
+      .spyOn(service!.app.get<GrpcPartners>(PARTNERS), 'activePoint')
+      .mockResolvedValue(false)
+    const error: unknown = await decide(id, author, 1, submit).catch((e: unknown) => e)
+    expect(check).toHaveBeenCalledWith(org, point)
+    if (
+      !(error instanceof Error) ||
+      !('code' in error) ||
+      !('metadata' in error) ||
+      !(error.metadata instanceof Metadata)
+    )
+      throw new Error('Ожидалась ошибка по полям')
+    expect(error.code).toBe(status.FAILED_PRECONDITION)
+    expect(error.metadata.get('campaign-fields-bin')[0]).toEqual(
+      Buffer.from(JSON.stringify({ 'business.locations.0.salesPointId': 'unavailable' })),
+    )
+    check.mockResolvedValueOnce(true)
+    await decide(id, author, 1, submit, undefined, key)
+    await decide(id, author, 1, submit, undefined, key)
+    // Публикация относится к T17. Здесь проверяем ранее опубликованный снимок.
+    await db.campaign.update({ where: { id }, data: { status: 'published', revision: 8 } })
+    expect((await get(id)).draft).toMatchObject({
+      status: 'DRAFT_STATUS_PUBLISHED',
+      business: { locations: [{ salesPointId: point, address: 'Москва' }] },
+    })
+    await expect(decide(id, author, 8, submit)).rejects.toMatchObject({
+      code: status.FAILED_PRECONDITION,
+    })
+    expect(check).toHaveBeenCalledTimes(2)
+    check.mockRestore()
   })
 })

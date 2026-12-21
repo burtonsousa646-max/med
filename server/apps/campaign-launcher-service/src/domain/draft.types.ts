@@ -53,6 +53,8 @@ export interface DraftView extends Content {
   lockedFields: LockedField[]
   status: string
   revision: number
+  contentRevision: number
+  rejectedRevision?: number
   rejectionReason?: string
   offerId?: string
 }
@@ -64,4 +66,12 @@ export interface Actor {
   manager: boolean
   permissions: string[]
   profile: Partial<Record<LockedField, string>>
+}
+
+/** Переходы внутреннего согласования без запуска публикации. */
+export type DecisionAction = 'submit' | 'approve' | 'reject'
+export interface Decision {
+  action: DecisionAction
+  status: 'pending' | 'approved' | 'changes_required'
+  reason?: string
 }

@@ -693,6 +693,17 @@ export function readPartnersConfig(env: Env) {
   })
 }
 
+// Отделяем порт от имени хоста или IP. Скобки вокруг IPv6 отличают двоеточия адреса от разделителя порта.
+const partnersTargetPattern = /^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+):([0-9]+)$/i
+
+/** Оба клиента Launcher должны получить адрес Partners с номером порта от 1 до 65535. */
+function validPartnersTarget(target: string) {
+  const match = partnersTargetPattern.exec(target)
+  if (!match) return false
+  const port = Number(match[1])
+  return port >= 1 && port <= 65535
+}
+
 /** Проверяет БД, адрес Partners и порты Launcher до запуска транспортов. */
 export function readCampaignLauncherConfig(env: Env) {
   const r = new Reader(env)
@@ -706,12 +717,19 @@ export function readCampaignLauncherConfig(env: Env) {
   }
   const partnersTarget = r.text('CAMPAIGN_LAUNCHER_PARTNERS_GRPC_TARGET', '127.0.0.1:50054')
   const partnersTimeoutMs = r.int('CAMPAIGN_LAUNCHER_PARTNERS_TIMEOUT_MS', 3000)
-  if (
-    !/^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+):[0-9]+$/i.test(partnersTarget) ||
-    !Number(partnersTarget.split(':').pop()) ||
-    Number(partnersTarget.split(':').pop()) > 65535
+  const salesPoints = Object.keys(env).some((key) =>
+    key.startsWith('CAMPAIGN_LAUNCHER_SALES_POINTS_'),
   )
-    r.issues.push('CAMPAIGN_LAUNCHER_PARTNERS_GRPC_TARGET')
+    ? {
+        target: r.text('CAMPAIGN_LAUNCHER_SALES_POINTS_GRPC_TARGET'),
+        ca: r.text('CAMPAIGN_LAUNCHER_SALES_POINTS_TLS_CA_FILE'),
+        cert: r.text('CAMPAIGN_LAUNCHER_SALES_POINTS_TLS_CERT_FILE'),
+        key: r.text('CAMPAIGN_LAUNCHER_SALES_POINTS_TLS_KEY_FILE'),
+      }
+    : undefined
+  if (salesPoints && !validPartnersTarget(salesPoints.target))
+    r.issues.push('CAMPAIGN_LAUNCHER_SALES_POINTS_GRPC_TARGET')
+  if (!validPartnersTarget(partnersTarget)) r.issues.push('CAMPAIGN_LAUNCHER_PARTNERS_GRPC_TARGET')
   if (http.port === grpc.port) r.issues.push('CAMPAIGN_LAUNCHER_GRPC_PORT')
   r.check()
   return Object.freeze({
@@ -721,6 +739,7 @@ export function readCampaignLauncherConfig(env: Env) {
     http,
     grpc,
     partnersTarget,
+    salesPoints,
     partnersTimeoutMs,
   })
 }

@@ -1,8 +1,10 @@
 import { Controller, Inject } from '@nestjs/common'
 import { GrpcMethod, RpcException } from '@nestjs/microservices'
-import { status } from '@grpc/grpc-js'
+import { Metadata, status } from '@grpc/grpc-js'
 import {
   DraftStatus,
+  CampaignDecision,
+  type DecideCampaignRequest,
   ProfileField,
   type CampaignLauncherServiceController,
   type BindOrganizationRequest,
@@ -15,10 +17,19 @@ import {
   type Draft,
 } from '@platform/contracts/campaign-launcher/v1/campaign_launcher'
 import { DraftOperations } from '../application'
-import { DraftError, type DraftView } from '../domain'
+import { FieldErrors, DraftError, type DraftView } from '../domain'
 
 /** Преобразует причины отказа без раскрытия содержимого черновика. */
 function failure(error: unknown): never {
+  if (error instanceof FieldErrors) {
+    const metadata = new Metadata()
+    metadata.set('campaign-fields-bin', Buffer.from(JSON.stringify(error.fields)))
+    throw new RpcException({
+      code: status.FAILED_PRECONDITION,
+      message: 'Проверьте заполнение кампании',
+      metadata,
+    })
+  }
   const errors = {
     invalid: [status.INVALID_ARGUMENT, 'Некорректные параметры черновика'],
     forbidden: [status.PERMISSION_DENIED, 'Недостаточно полномочий'],
@@ -76,7 +87,13 @@ function response(row: DraftView): Draft {
 @Controller()
 export class DraftController implements Pick<
   CampaignLauncherServiceController,
-  'bindOrganization' | 'createDraft' | 'saveDraft' | 'getDraft' | 'listCampaigns' | 'deleteDraft'
+  | 'decideCampaign'
+  | 'bindOrganization'
+  | 'createDraft'
+  | 'saveDraft'
+  | 'getDraft'
+  | 'listCampaigns'
+  | 'deleteDraft'
 > {
   /** Принимает сценарии Launcher. */
   constructor(@Inject(DraftOperations) private readonly operations: DraftOperations) {}
@@ -102,6 +119,33 @@ export class DraftController implements Pick<
           key: idempotencyKey,
         },
         inn,
+      )
+      .catch(failure)
+    return { draft: response(row) }
+  }
+
+  /** Запуск не входит в операции внутреннего согласования. */
+  @GrpcMethod('CampaignLauncherService', 'DecideCampaign')
+  async decideCampaign({
+    target,
+    revision,
+    idempotencyKey,
+    decision,
+    reason,
+  }: DecideCampaignRequest) {
+    const actions: Partial<Record<CampaignDecision, 'submit' | 'approve' | 'reject'>> = {
+      [CampaignDecision.CAMPAIGN_DECISION_SUBMIT]: 'submit',
+      [CampaignDecision.CAMPAIGN_DECISION_APPROVE]: 'approve',
+      [CampaignDecision.CAMPAIGN_DECISION_REJECT]: 'reject',
+    }
+    const action = actions[decision]
+    if (!action || (action !== 'reject' && reason !== undefined))
+      return failure(new DraftError('invalid'))
+    const row = await this.operations
+      .decide(
+        { actor: principal(target?.owner), id: target?.draftId, revision, key: idempotencyKey },
+        action,
+        reason,
       )
       .catch(failure)
     return { draft: response(row) }

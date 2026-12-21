@@ -3,7 +3,12 @@ import type { Prisma, ProfileField } from './generated/client.ts'
 
 /** Ограничивает историю последним решением, точки восстанавливает в исходном порядке. */
 export const includeDecision = {
-  decisions: { orderBy: { decidedAt: 'desc' }, take: 1, select: { reason: true } },
+  decisions: {
+    where: { action: 'reject' },
+    orderBy: { contentRevision: 'desc' },
+    take: 1,
+    select: { reason: true, contentRevision: true },
+  },
 } satisfies Prisma.CampaignInclude
 
 /** Отображает защищённое поле в значение перечисления PostgreSQL. */
@@ -30,6 +35,9 @@ function view(
     authorId: row.authorId,
     status: row.status,
     revision: row.revision,
+    contentRevision: row.contentRevision,
+    ...(row.status === 'changes_required' &&
+      row.decisions[0] && { rejectedRevision: row.decisions[0].contentRevision }),
     ...(row.organizationId && { organizationId: row.organizationId }),
     ...(row.status === 'changes_required' && reason && { rejectionReason: reason }),
     ...(p?.offerId && { offerId: p.offerId }),

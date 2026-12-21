@@ -1,7 +1,7 @@
 import { jsonObject, stringArray } from './json-data.ts'
 import { isMarketSource, isStoredOffer, storedCatalogCopy, storedMarketCard } from './stored-offer.ts'
 import { db } from './db.ts'
-import { salesDirectory, salesMatch } from './sales-scope.ts'
+import { salesColumns, salesDirectory, salesFields, salesJoins, salesMatch, salesOrder, type SalesFields } from './sales-scope.ts'
 import { beelineOffers } from '../shared/beeline-benefits.ts'
 import { catalogFields, catalogPatch, validCatalogFields, type CatalogRecord, type CatalogOffer, type CatalogSort } from '../shared/market-catalog.ts'
 import { keyboardWords, marketQuestion, offerBudgetValue, relatedSearchWords, searchColumns, searchReply, searchWords, spellingWord } from '../shared/market-search.ts'
@@ -168,20 +168,13 @@ export function staffCatalog(query:string,offset:number,status='',admin?:Catalog
     return {items:rows.map(record),total}
   }
   const {branch='',lead='',manager=''}=admin
-  const field=admin.sort.endsWith('branch') ? "nullif(m.branch,'')" : admin.sort.endsWith('manager') ? 'm.email' : 'l.leads'
-  const direction=admin.sort.startsWith('-') ? 'desc' : 'asc'
-  const order=admin.sort ? `${field} is null,market_fold(${field}) ${direction},` : ''
-  const members=`with ${salesDirectory}`
-  const scope=`from staff_market_catalogue c
-    left join sales_owners o on o.inn=c.inn
-    left join members m on m.email=o.manager
-    left join leaders l on l.branch=m.branch
-    ${where} and ${salesMatch}`
+  const order=admin.sort ? salesOrder(admin.sort) : ''
+  const scope=`from staff_market_catalogue c ${salesJoins()} ${where} and ${salesMatch}`
   const params={excluded:JSON.stringify(admin.staffEmails),branch,manager,lead}
-  const total=Number(db.prepare(`${members} select count(*) n ${scope}`).get(params,...args)?.n ?? 0)
-  const rows=db.prepare(`${members} select c.*,m.branch,l.leads,m.email as manager ${scope} order by ${order}${page}`)
-    .all(params,...args,offset) as (RegistryRow & {branch:string|null;leads:string|null;manager:string|null})[]
-  return {items:rows.map(row=>({...record(row),branch:row.branch ?? '',leads:row.leads?.split('\n') ?? [],manager:row.manager ?? ''})),total}
+  const total=Number(db.prepare(`with ${salesDirectory} select count(*) n ${scope}`).get(params,...args)?.n ?? 0)
+  const rows=db.prepare(`with ${salesDirectory} select c.*,${salesFields} ${scope} order by ${order}${page}`)
+    .all(params,...args,offset) as (RegistryRow & SalesFields)[]
+  return {items:rows.map(row=>({...record(row),...salesColumns(row)})),total}
 }
 export function staffCatalogRecord(key:string) {
   const row=db.prepare('select * from staff_market_catalogue where entry_key=?').get(key) as RegistryRow|undefined

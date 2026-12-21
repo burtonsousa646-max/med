@@ -159,9 +159,9 @@ export function StaffOffers({offerKey,email,request,admin=false,embedded=false,o
         {admin && <SalesHeaders sort={sort} onSort={next=>{update({sort:next})}}/>}
         <th role="columnheader" scope="col">Статус</th></tr></thead>
         <tbody role="rowgroup">{list.data.items.map(row=><tr key={row.key} role="row"><td role="cell"><Link className="staff-row-link" state={{staffCatalogFilters:filters}} to={row.origin==='partner'?'/app/staff/'+encodeURIComponent(row.key)+'?edit=1':path+'/'+encodeURIComponent(row.key)}>{row.fields.brand}<span className="staff-subline">{row.fields.benefit}</span></Link></td>
-          <td role="cell"><span className="staff-mobile-label" aria-hidden="true">Источник</span>{row.origin==='beeline' ? 'билайн' : 'Партнёр'}</td><td role="cell"><span className="staff-mobile-label" aria-hidden="true">Категория</span>{marketGroups[row.fields.group]}</td>
+          <td role="cell"><span className="staff-mobile-label">Источник</span>{row.origin==='beeline' ? 'билайн' : 'Партнёр'}</td><td role="cell"><span className="staff-mobile-label">Категория</span>{marketGroups[row.fields.group]}</td>
           {admin && <SalesCells row={row}/>}
-          <td role="cell"><span className="staff-mobile-label" aria-hidden="true">Статус</span><span className="crm-status" data-status={row.status}>{statuses[row.status]}</span></td></tr>)}</tbody></table></div>
+          <td role="cell"><span className="staff-mobile-label">Статус</span><span className="crm-status" data-status={row.status}>{statuses[row.status]}</span></td></tr>)}</tbody></table></div>
         : <div className="staff-catalog-empty"><Search size={22} aria-hidden="true"/><strong>Предложения не найдены</strong>{filtered && <p>Проверьте запрос или сбросьте фильтры.</p>}</div>}
         {!!list.data.items.length && <div className="bl-row staff-pagination"><span className="bl-caption" role="status">{offset+1}–{offset+list.data.items.length} из {list.data.total}</span>
           <div className="bl-row staff-form-actions">

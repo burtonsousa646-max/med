@@ -2116,15 +2116,17 @@ export interface components {
             /** @description Рабочая почта ответственного менеджера */
             manager?: string;
         };
-        CabinetDashboardSearch: {
+        CabinetDashboardFilters: {
             q?: string;
             /** @enum {string} */
             days?: "0" | "7" | "30" | "90";
             /** @enum {string} */
             status?: "" | "authorization" | "contract" | "review" | "published" | "stopped" | "archived" | "signature" | "signature_review" | "awaiting_payment" | "preparing" | "attention";
+            page?: string;
+        };
+        CabinetDashboardSearch: components["schemas"]["CabinetDashboardFilters"] & {
             /** @enum {string} */
             sort?: "newest" | "oldest" | "name";
-            page?: string;
         };
         /** @enum {string} */
         CabinetChannel: "online" | "places" | "unspecified";
@@ -2208,7 +2210,7 @@ export interface components {
         CabinetDashboardList: {
             total: number;
             page: number;
-            items: (components["schemas"]["CabinetEvent"] & {
+            items: (components["schemas"]["CabinetEvent"] & components["schemas"]["StaffSalesColumns"] & {
                 /** @enum {string} */
                 kind: "client" | "contract" | "campaign";
                 publicId?: string | null;
@@ -3660,6 +3662,7 @@ export interface operations {
                     "application/json": components["schemas"]["CabinetDashboardList"];
                 };
             };
+            403: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -3719,7 +3722,13 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CabinetDashboardSearch"] & components["schemas"]["StaffSalesFilters"];
+                "application/json": components["schemas"]["CabinetDashboardFilters"] & components["schemas"]["StaffSalesFilters"] & {
+                    /**
+                     * @description Сортировка по филиалу, руководителю и менеджеру доступна только администратору. Пустые значения идут в конце в обоих направлениях.
+                     * @enum {string}
+                     */
+                    sort?: "newest" | "oldest" | "name" | "branch" | "-branch" | "lead" | "-lead" | "manager" | "-manager";
+                };
             };
         };
         responses: {

@@ -105,8 +105,8 @@
 .staff-catalog-filters .staff-catalog-order { display: none; }
 .staff-catalog .staff-catalog-table td { vertical-align: top; white-space: normal; }
 .staff-catalog-table td:is(:first-child, :nth-child(5), :nth-child(6)) { overflow-wrap: anywhere; }
-.staff-catalog-table th .staff-sort { display: inline-flex; gap: 5px; align-items: center; min-height: 32px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.staff-catalog-table th .staff-sort:hover, .staff-catalog-table th[aria-sort]:not([aria-sort=none]) .staff-sort { color: var(--color-text-link); }
+th .staff-sort { display: inline-flex; gap: 5px; align-items: center; min-height: 32px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+th .staff-sort:hover, th[aria-sort]:not([aria-sort=none]) .staff-sort { color: var(--color-text-link); }
 @container offers (width > 790px) {
   .staff-catalog-table th { vertical-align: middle; }
   .staff-catalog-table td:first-child { width: 30%; }

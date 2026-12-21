@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { hashKey, useQuery } from '@tanstack/react-query'
 import { mvpRequest, useMvpSession } from './MvpSession'
 import { staffRequest } from './staff-request'
 import type { DashboardOverview, DashboardList, DashboardRow } from '../../shared/cabinet-dashboard'
@@ -14,6 +14,8 @@ export function useCabinetData<T extends DashboardOverview | DashboardList>(path
   const key=[session.role ? 'v4-staff' : 'mvp-campaigns', session.email, 'dashboard', session.role, endpoint, criteria, filters]
   return useQuery<T>({
     queryKey:[...key,sort],
+    // При смене только порядка строк оставляем заголовки таблицы и фокус на месте.
+    placeholderData:(data,last)=>sort && last && hashKey(last.queryKey.slice(0,-1))===hashKey(key) ? data : undefined,
     queryFn:({signal}) => session.role ? staffRequest<T>(endpoint,{signal,body}) : mvpRequest<T>(endpoint,body,session.email,signal),
     enabled, retry:false, gcTime:0, staleTime:15_000, refetchInterval:30_000,
   })

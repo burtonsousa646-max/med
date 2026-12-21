@@ -690,4 +690,63 @@ void test('TC12. Кампании и сводка учитывают отбор 
   }
   assert.equal((await read<DashboardList>('dashboard/rows',{branch:branches[0],manager:managers[1]})).total,0)
   assert.equal((await read<DashboardList>('dashboard/rows',{branch:branches[0],q:'Договор TC12',status:'contract'})).total,1)
+
+  await t.test('TC13. Столбцы и сортировка продаж доступны только администратору', async () => {
+    const secondLead='board-lead-second@beeline.ru'
+    await login(secondLead)
+    for (const fields of [{role:'lead'}, {branch:branches[0]}]) {
+      assert.equal((await api.request('/sales/team',post({email:secondLead,...fields},admin))).status,204)
+    }
+    const emptyIds=[randomUUID(),randomUUID()].sort().reverse()
+    for (const id of emptyIds) {
+      const draft=emptyCampaignDraft()
+      insert.run(id,id,'fixture',JSON.stringify({...draft,business:{...draft.business,name:'Кампания TC12 без ответственного'},
+        email:'board-partner@example.test'}),now+20)
+    }
+    const first=ids.slice(0,12).reverse(), second=[ids[12]]
+    const firstLeads=[leads[0],secondLead].sort()
+    for (const sort of ['branch','lead','manager','-branch','-lead','-manager']) {
+      const page=await read<DashboardList>('dashboard/rows',{q:'Кампания TC12',sort})
+      const next=await read<DashboardList>('dashboard/rows',{q:'Кампания TC12',sort,page:2})
+      assert.equal(page.total,15)
+      assert.equal(next.total,15)
+      const rows=[...page.items,...next.items]
+      // Порядок адресов менеджеров обратен порядку филиалов.
+      const secondFirst=sort.startsWith('-')!==sort.endsWith('manager')
+      assert.deepEqual(rows.map(row=>row.id), secondFirst ? [...second,...first,...emptyIds] : [...first,...second,...emptyIds])
+      for (const row of rows) {
+        const index=first.includes(row.id)?0:second.includes(row.id)?1:-1
+        assert.equal(row.branch,index<0?'':branches[index])
+        assert.equal(row.manager,index<0?'':managers[index])
+        assert.deepEqual(row.leads,index<0?[]:index===0?firstLeads:[leads[1]])
+      }
+      assert.equal((await request('dashboard/rows',{sort},moderator)).status,403)
+    }
+    const filtered=await read<DashboardList>('dashboard/rows',{branch:branches[0],sort:'manager'})
+    assert.ok(filtered.items.some(row=>row.kind==='campaign'))
+    const full=await read<DashboardList>('dashboard/rows',{branch:branches[0],q:'Договор TC12'})
+    assert.equal(full.items[0]?.manager,managers[0])
+    assert.deepEqual(full.items[0]?.leads,firstLeads)
+    const clientPage=await read<DashboardList>('dashboard/rows',{branch:branches[0],q:client})
+    assert.equal(clientPage.items[0]?.manager,managers[0])
+    assert.deepEqual(clientPage.items[0]?.leads,firstLeads)
+    const moderatorRows=await request('dashboard/rows',{q:'Кампания TC12'},moderator)
+    assert.equal(moderatorRows.status,200)
+    const moderatorList=await responseJson<DashboardList>(moderatorRows)
+    assert.equal(moderatorList.total,15)
+    for (const row of moderatorList.items) {
+      for (const field of ['branch','leads','manager']) assert.equal(field in row,false)
+    }
+    const partner=await login('board-partner@example.test')
+    const partnerRows=await api.request('/dashboard/rows',post({q:'Кампания TC12'},partner))
+    assert.equal(partnerRows.status,200)
+    const partnerList=await responseJson<DashboardList>(partnerRows)
+    assert.ok(partnerList.items.length>0)
+    for (const row of partnerList.items) {
+      for (const field of ['branch','leads','manager']) assert.equal(field in row,false)
+    }
+    for (const sort of ['branch','lead','manager','-branch','-lead','-manager']) {
+      assert.equal((await api.request('/dashboard/rows',post({sort},partner))).status,403)
+    }
+  })
 })

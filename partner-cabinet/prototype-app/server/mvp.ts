@@ -4,6 +4,7 @@ import { validPartnerDraft } from '../shared/partner-campaign-draft.ts'
 import { marketResponseReport } from './market-responses.ts'
 import { marketPeriod } from '../shared/market-period.ts'
 import { dashboardSearchParams } from '../shared/cabinet-dashboard.ts'
+import { isSalesSort } from '../shared/sales.ts'
 import { cabinetOverview, cabinetList } from './cabinet-dashboard.ts'
 import { campaignSite } from './campaign-site.ts'
 import { siteSearch } from './site-search.ts'
@@ -315,7 +316,11 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
       c.json({ message: 'Выберите период до 90 дней включительно. Последняя дата — сегодня.' }, 400)
   })
   app.get('/dashboard', c => c.json(cabinetOverview(c.var.session.email)))
-  app.post('/dashboard/rows', limit(4096), async c => c.json(cabinetList(dashboardSearchParams(await c.req.json().catch(()=>null)), c.var.session.email)))
+  app.post('/dashboard/rows', limit(4096), async c => {
+    const params=dashboardSearchParams(await requestObject(c.req))
+    if(isSalesSort(params.get('sort')))return c.json({message:'Сортировка по данным продаж доступна только администратору.'},403)
+    return c.json(cabinetList(params,c.var.session.email))
+  })
   app.get('/campaigns', c => {
     const offset = Number(c.req.query('offset') ?? 0)
     if (!Number.isSafeInteger(offset) || offset < 0) return c.json({ message: 'Некорректная страница' }, 400)

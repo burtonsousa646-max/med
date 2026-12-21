@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { db } from './db.ts'
-import { campaignScope } from './sales-scope.ts'
-import type { SalesSelection } from '../shared/sales.ts'
+import { campaignScope, salesColumns, salesDirectory, salesFields, salesJoins, salesMatch, salesOrder, type SalesFields } from './sales-scope.ts'
+import { isSalesSort, type SalesColumns, type SalesSelection } from '../shared/sales.ts'
 import { attentionProgress, campaignProgress, dashboardFilter, periodStart, dashboardPageSize, dayMs, moscowDay, type BoardCard, type DashboardGroup, type DashboardEvent, type DashboardRow, type DashboardList, type DashboardOverview } from '../shared/cabinet-dashboard.ts'
 
 // Both intake paths use the verified submission owner.
@@ -133,22 +133,28 @@ export function campaignBoard(excluded:readonly string[],filters?:SalesSelection
   })
 }
 
-export function cabinetList(params: URLSearchParams, owner?: string, excluded:readonly string[]=[], filters?:SalesSelection): DashboardList {
-  const filter = dashboardFilter(params)
-  const sales=campaignScope(filters,excluded)
-  const source = `with ${sales.beforeRows}rows as (${cabinetRows(owner)})`
+export function cabinetList(params: URLSearchParams, owner?: string, excluded:readonly string[]=[], adminFilters?:SalesSelection): DashboardList {
+  const admin = owner===undefined && !!adminFilters
+  const filter = dashboardFilter(params,admin)
+  const source = `with ${admin ? salesDirectory+', ' : ''}rows as (${cabinetRows(owner)})`
   const attention = filter.status === 'attention'
   const byStatus = attention ? "kind='campaign' and progress in (select value from json_each(:attention))"
     : owner === undefined ? "(:status='' or status=:status or progress=:status)" : "(:status='' or progress=:status)"
-  const where = `where (:start=0 or (kind='campaign' and submittedAt between :start and :now)) and (${byStatus}) and (:q='' or instr(cabinet_lower(name||' '||code||' '||title||' '||inn||' '||email||' '||contactName||' '||phone),:q)>0)${sales.card}`
-  const args = {...ownerArgs(owner), ...sales.args, ...(owner===undefined && {excluded:JSON.stringify(excluded)}), start:filter.days?periodStart(filter.days):0, now:Date.now(), q:filter.q,
+  const scope = `from rows c ${admin ? salesJoins(true) : ''}
+    where (:start=0 or (kind='campaign' and submittedAt between :start and :now)) and (${byStatus})
+    and (:q='' or instr(cabinet_lower(name||' '||code||' '||title||' '||c.inn||' '||c.email||' '||contactName||' '||phone),:q)>0)
+    ${admin ? 'and '+salesMatch : ''}`
+  const args = {...ownerArgs(owner), ...(admin && adminFilters), ...(owner===undefined && {excluded:JSON.stringify(excluded)}), start:filter.days?periodStart(filter.days):0, now:Date.now(), q:filter.q,
     ...(attention ? {attention:JSON.stringify(attentionProgress(owner === undefined))} : {status:filter.status})}
-  const {total} = db.prepare(`${source} select count(*) total from rows ${where}`).get(args) as {total:number}
+  const {total} = db.prepare(`${source} select count(*) total ${scope}`).get(args) as {total:number}
   const page = Math.min(filter.page, Math.max(1,Math.ceil(total/dashboardPageSize)))
-  const order = {newest:'submittedAt desc',oldest:'submittedAt asc',name:'cabinet_lower(name) asc, submittedAt desc'}[filter.sort]
-  const items = db.prepare(`${source} select rows.*,case when rows.status='published' then
-    (select public_id from market_publications p where p.submission_id=rows.id and p.published_at is not null) end publicId
-    from rows ${where} order by ${order}, id desc limit :size offset :offset`)
-    .all({...args,size:dashboardPageSize,offset:(page-1)*dashboardPageSize}) as DashboardRow[]
+  const order = isSalesSort(filter.sort) ? salesOrder(filter.sort)+'submittedAt desc'
+    : {newest:'submittedAt desc',oldest:'submittedAt asc',name:'cabinet_lower(name) asc, submittedAt desc'}[filter.sort]
+  type ListRow=Omit<DashboardRow,keyof SalesColumns>
+  const rows = db.prepare(`${source} select c.*,${admin ? salesFields+',' : ''}case when c.status='published' then
+    (select public_id from market_publications p where p.submission_id=c.id and p.published_at is not null) end publicId
+    ${scope} order by ${order}, id desc limit :size offset :offset`)
+    .all({...args,size:dashboardPageSize,offset:(page-1)*dashboardPageSize}) as ListRow[]
+  const items = admin ? (rows as (ListRow & SalesFields)[]).map(row=>({...row,...salesColumns(row)})) : rows
   return {items,total,page}
 }

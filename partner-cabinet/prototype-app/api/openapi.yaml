@@ -421,6 +421,7 @@ paths:
         '200':
           description: Страница реестра с учётом поиска и статуса в пределах доступа
           content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardList' } } }
+        '403': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /v4/staff/dashboard:
     post:
@@ -454,8 +455,14 @@ paths:
           application/json:
             schema:
               allOf:
-                - { $ref: '#/components/schemas/CabinetDashboardSearch' }
+                - { $ref: '#/components/schemas/CabinetDashboardFilters' }
                 - { $ref: '#/components/schemas/StaffSalesFilters' }
+                - type: object
+                  properties:
+                    sort:
+                      type: string
+                      description: Сортировка по филиалу, руководителю и менеджеру доступна только администратору. Пустые значения идут в конце в обоих направлениях.
+                      enum: [newest, oldest, name, branch, '-branch', lead, '-lead', manager, '-manager']
       responses:
         '200':
           description: Страница кампаний с учётом поиска, статуса и доступных фильтров
@@ -2169,14 +2176,19 @@ components:
         branch: { type: string, description: Филиал ответственного менеджера }
         lead: { type: string, maxLength: 254, description: Рабочая почта руководителя филиала }
         manager: { type: string, maxLength: 254, description: Рабочая почта ответственного менеджера }
-    CabinetDashboardSearch:
+    CabinetDashboardFilters:
       type: object
       properties:
         q: { type: string, maxLength: 120 }
         days: { type: string, enum: ['0', '7', '30', '90'] }
         status: { type: string, enum: ['', authorization, contract, review, published, stopped, archived, signature, signature_review, awaiting_payment, preparing, attention] }
-        sort: { type: string, enum: [newest, oldest, name] }
         page: { type: string, pattern: '^[1-9][0-9]*$' }
+    CabinetDashboardSearch:
+      allOf:
+        - { $ref: '#/components/schemas/CabinetDashboardFilters' }
+        - type: object
+          properties:
+            sort: { type: string, enum: [newest, oldest, name] }
     CabinetChannel: { type: string, enum: [online, places, unspecified] }
     CabinetEvent:
       type: object
@@ -2279,6 +2291,7 @@ components:
           items:
             allOf:
               - { $ref: '#/components/schemas/CabinetEvent' }
+              - { $ref: '#/components/schemas/StaffSalesColumns' }
               - type: object
                 required: [title, inn, email, city, phone, contactName, status, channel, version, kind]
                 properties:

@@ -5,17 +5,19 @@ import { Select } from '../ui'
 import { mvpRequest } from './MvpSession'
 
 export const salesColumnLabels={branch:'Филиал',lead:'Руководитель',manager:'Менеджер'}
-const fields=Object.keys(salesColumnLabels) as (keyof typeof salesColumnLabels)[]
+const fields=Object.keys(salesColumnLabels) as (keyof SalesSelection)[]
+type Visibility=Record<keyof SalesSelection,boolean>
 
 export const salesSortOptions=fields.flatMap(field=>[
   <option key={field} value={field}>{salesColumnLabels[field]} · А–Я</option>,
   <option key={'-'+field} value={'-'+field}>{salesColumnLabels[field]} · Я–А</option>,
 ])
 
-export function SalesHeaders({sort,onSort}:{
-  sort:string;onSort:(next:SalesSort|'')=>void
+export function SalesHeaders({sort,onSort,visible}:{
+  sort:string;onSort:(next:SalesSort|'')=>void;visible?:Visibility
 }) {
   return fields.map(field=>{
+    if(visible && !visible[field])return null
     const asc=sort===field, desc=sort==='-'+field
     const Icon=asc ? ArrowUp : desc ? ArrowDown : ArrowDownUp
     return <th scope="col" key={field} aria-sort={asc?'ascending':desc?'descending':'none'}>
@@ -25,8 +27,9 @@ export function SalesHeaders({sort,onSort}:{
   })
 }
 
-export function SalesCells({row}:{row:SalesColumns}) {
+export function SalesCells({row,visible}:{row:SalesColumns;visible?:Visibility}) {
   return fields.map(field=>{
+    if(visible && !visible[field])return null
     const value=field==='lead' ? row.leads?.map(address=><div key={address}>{address}</div>) : row[field]
     return <td role="cell" className="crm-row-meta" data-sales={field} key={field}>
       <span className="staff-mobile-label">{salesColumnLabels[field]}</span>{value?.length ? value : '—'}

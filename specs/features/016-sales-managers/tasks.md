@@ -69,3 +69,9 @@ status: review
 **Выполнено локально.** [Требование R13](requirements.md) и [проверка TC12](test-plan.md). В канбане, списке и аналитике действуют те же фильтры, что и во «Всех предложениях».
 
 Связанные изменения — [фильтры](../../../partner-cabinet/prototype-app/src/screens/SalesFilters.tsx), [канбан](../../../partner-cabinet/prototype-app/src/screens/CampaignBoard.tsx), [список и обзор](../../../partner-cabinet/prototype-app/src/screens/CabinetDashboard.tsx), [общие условия отбора](../../../partner-cabinet/prototype-app/server/sales-scope.ts), [выборка](../../../partner-cabinet/prototype-app/server/cabinet-dashboard.ts), [права](../../../partner-cabinet/prototype-app/server/v4-staff.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml).
+
+## T12. Добавить столбцы продаж и сортировку в список кампаний
+
+**Выполнено локально.** [Требование R14](requirements.md) и [проверка TC13](test-plan.md). Администратор видит филиал, руководителей и менеджера. Кампании и предложения используют общую сортировку на сервере и в интерфейсе.
+
+Связанные изменения — [список](../../../partner-cabinet/prototype-app/src/screens/CabinetDashboard.tsx), [столбцы](../../../partner-cabinet/prototype-app/src/screens/SalesFilters.tsx), [выборка](../../../partner-cabinet/prototype-app/server/cabinet-dashboard.ts), [сортировка](../../../partner-cabinet/prototype-app/server/sales-scope.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml).

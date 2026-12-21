@@ -15,6 +15,7 @@ import { accountCookie, accountSession } from './mvp.ts'
 import { configuredRoles, roleForEmail } from './staff-role.ts'
 import { staffCatalog, staffCatalogRecord, editMarket } from './market-catalog.ts'
 import { isCatalogSort } from '../shared/market-catalog.ts'
+import { isSalesSort } from '../shared/sales.ts'
 import { salesRegions } from '../shared/sales-regions.ts'
 import { db } from './db.ts'
 import { readPartnerRegistry } from './partner-registry.ts'
@@ -219,6 +220,7 @@ export function createV4Staff(
     const body=await jsonBody(c.req.raw)
     if(!body)return c.json(invalidSearch,400)
     const admin=c.var.staff.role==='admin'
+    if(!admin && isSalesSort(body.sort))return c.json({message:'Сортировка по данным продаж доступна только администратору.'},403)
     if(!admin && ('branch' in body || 'lead' in body || 'manager' in body))return c.json(salesDenied,403)
     const selection=admin ? salesSelection(body) : undefined
     return selection===null ? c.json(invalidSearch,400) : c.json(cabinetList(dashboardSearchParams(body),undefined,staffEmails,selection))

@@ -1,5 +1,6 @@
 import type { components } from '../src/api.gen.ts'
 import type { PartnerCampaignStatus } from './mvp-promo.ts'
+import { isSalesSort } from './sales.ts'
 
 export const campaignLabels = {
   authorization: 'Авторизация', contract: 'Договор', review: 'Модерация',
@@ -56,14 +57,14 @@ export function dashboardSearchParams(input: unknown) {
   }
   return params
 }
-export function dashboardFilter(params: URLSearchParams) {
+export function dashboardFilter(params: URLSearchParams, admin=false) {
   const requested = Number(params.get('page') || 1)
   const status = params.get('status') ?? '', sort = params.get('sort')
   return {
     q: (params.get('q') ?? '').trim().toLocaleLowerCase('ru').slice(0, 120),
     status: status === 'attention' ? status : Object.hasOwn(progressLabels, status) ? status as CampaignProgress : '',
     days: reportPeriod(params.get('days')),
-    sort: dashboardSorts.find(value => value === sort) ?? 'newest',
+    sort: admin && isSalesSort(sort) ? sort : dashboardSorts.find(value => value === sort) ?? 'newest',
     page: Number.isSafeInteger(requested) && requested > 0 ? requested : 1,
   } as const
 }

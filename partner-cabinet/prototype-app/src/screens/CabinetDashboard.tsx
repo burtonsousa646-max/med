@@ -14,12 +14,13 @@ import { CabinetOverview, RecentEvents } from './CabinetOverview'
 import { campaignRowPath, partnerRowTitle, useCabinetData } from './cabinet-data'
 import { mvpRequest,useMvpSession } from './MvpSession'
 import { staffReturnState } from './staff-flow'
+import { SalesCells, SalesHeaders, salesColumnLabels, salesSortOptions } from './SalesFilters'
 import { useStaffPosition } from './StaffTasks'
 import { PartnerDrafts, usePartnerDrafts } from './PartnerDraft'
 import { partnerDemo } from './mvp-demo'
 
 const formatDate=new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'short',year:'numeric',timeZone:'Europe/Moscow'})
-const columns={date:'Дата',channel:'Место покупки',contact:'Контакт партнёра'}
+const columns={date:'Дата',channel:'Место покупки',contact:'Контакт партнёра',...salesColumnLabels}
 type Column = keyof typeof columns
 
 function rowCaption(row:DashboardRow,staff:boolean) {
@@ -69,9 +70,12 @@ export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard
   const [search,setSearch]=useState(incoming)
   const searchParams=new URLSearchParams(params)
   searchParams.set('q',incoming)
-  const filter=dashboardFilter(searchParams)
+  const admin=session.role==='admin'
+  const filter=dashboardFilter(searchParams,admin)
   const [selected,setSelected]=useState<DashboardRow[]>([]), [action,setAction]=useState<DashboardRow|null>(null)
-  const [settings,setSettings]=useState(false), [visible,setVisible]=useState<Record<Column,boolean>>({date:true,channel:false,contact:staff})
+  const [settings,setSettings]=useState(false), [visible,setVisible]=useState<Record<Column,boolean>>({
+    date:true,channel:false,contact:staff,branch:true,lead:true,manager:true,
+  })
   const [exported,setExported]=useState('')
   const master=useRef<HTMLInputElement>(null), nav=useNavigate()
   const overview=useCabinetData<DashboardOverview>('/dashboard',staff,sales)
@@ -119,14 +123,17 @@ export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard
       {submittedId !== undefined && submitted.data&&<section className="crm-card" role="status"><h2>{promoOffer(submitted.data.promo).title}</h2>
         <p>Текущий этап · {progressLabel(campaignProgress(submitted.data))}</p>
         <Link to={home+'/'+submittedId}>Открыть кампанию</Link></section>}</>}
-    {showTable && !emptyWorkspace && <section className="crm-card crm-table-card" aria-label="Список кампаний">
+    {showTable && !emptyWorkspace && <section className="crm-card crm-table-card" aria-label="Список кампаний" aria-busy={list.isFetching}>
       <div className="crm-table-title"><h2>{staff?'все кампании':'мои кампании'}</h2><button className="crm-icon" onClick={()=> { setSettings(true); }} aria-label="Настроить столбцы" title="Настроить столбцы"><Columns3/></button></div>
       <div className="crm-table-controls"><form className="crm-searchfield" onSubmit={e=>{e.preventDefault();change({q:search.trim()})}}>
         <button type="submit" aria-label="Найти"><Search size={17}/></button><input type="search" aria-label={staff?'Поиск по названию компании, ИНН или почте':'Поиск по кампании'} placeholder={staff?'Компания, ИНН, почта или промокод':'Название или промокод'} value={search} maxLength={120} onChange={e=>{setSearch(e.target.value);change({q:e.target.value})}}/></form>
         <Select className="crm-filter-select" leadingIcon={<ListFilter size={16} aria-hidden="true"/>} aria-label="Фильтр по статусу" value={filter.status} onChange={e=> { change({status:e.target.value}); }}><option value="">Все статусы</option><option value="attention">Требуют внимания</option>
           {(Object.keys(progressLabels) as (keyof typeof progressLabels)[]).filter(stage=>stage!=='awaiting_payment' && (staff||stage!=='authorization')).map(stage=><option key={stage} value={stage}>{staff && (stage==='review'||stage==='contract') ? 'Этап «'+progressLabel(stage)+'»' : progressLabel(stage,staff)}</option>)}</Select>
         {filter.days>0 && <button className="bl-btn bl-btn--s" onClick={()=> { change({days:''}); }}>Запуски за {filter.days} дней <X size={14} aria-label="Снять фильтр периода"/></button>}
-        <Select className="crm-filter-select" leadingIcon={<ArrowDownUp size={16} aria-hidden="true"/>} aria-label="Сортировка" value={filter.sort} onChange={e=> { change({sort:e.target.value}); }}><option value="newest">Сначала новые</option><option value="oldest">Сначала старые</option><option value="name">По компании</option></Select></div>
+        <Select className="crm-filter-select" leadingIcon={<ArrowDownUp size={16} aria-hidden="true"/>} aria-label="Сортировка" value={filter.sort} onChange={e=> { change({sort:e.target.value}); }}>
+          <option value="newest">Сначала новые</option><option value="oldest">Сначала старые</option><option value="name">По компании</option>
+          {admin && salesSortOptions}
+        </Select></div>
       {selected.length>0 && <div className="crm-selection"><span>Выбрано · {selected.length}</span><button onClick={()=> { download(selected); }}><Download size={15}/>Скачать CSV</button><button onClick={()=> { setSelected([]); }} aria-label="Снять выбор"><X size={16}/></button></div>}
       {exported&&<p className="crm-exported" role="status">{exported}</p>}
       {list.isPending?<div className="crm-list-load" role="status" aria-busy="true">Загружаем кампании…<i/><i/><i/></div>:
@@ -136,10 +143,13 @@ export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard
           {filtered && !sales?<button className="bl-btn" onClick={()=> { change({q:'',status:'',days:''}); }}>Сбросить фильтры</button>:null}</div>:
         <div className="crm-table-scroll" tabIndex={0} aria-label="Таблица с горизонтальной прокруткой"><table className="crm-table"><thead><tr>
           <th><label className="crm-master"><input type="checkbox" ref={master} aria-label="Выбрать всю страницу" checked={all} onChange={()=> { setSelected(current=>[...current.filter(r=>!rows.some(item=>item.id===r.id)),...(all?[]:rows)]); }}/><span>Выбрать страницу</span></label></th>
-          <th scope="col">{staff?'Компания и предложение':'Предложение'}</th>{visible.contact&&staff&&<th scope="col">Контакт партнёра</th>}{visible.date&&<th scope="col">{staff?'Дата, МСК':'Дата, МСК'}</th>}{visible.channel&&<th scope="col">Место покупки</th>}<th scope="col">Статус</th><th aria-label="Действия"/></tr></thead>
+          <th scope="col">{staff?'Компания и предложение':'Предложение'}</th>{visible.contact&&staff&&<th scope="col">Контакт партнёра</th>}
+          {admin && <SalesHeaders sort={filter.sort} visible={visible} onSort={sort=>{change({sort})}}/>}
+          {visible.date&&<th scope="col">Дата, МСК</th>}{visible.channel&&<th scope="col">Место покупки</th>}<th scope="col">Статус</th><th aria-label="Действия"/></tr></thead>
           <tbody>{rows.map(r=><tr key={r.id} data-selected={selectedIds.has(r.id)}><td><input type="checkbox" aria-label={'Выбрать · '+rowLabel(r,staff)} checked={selectedIds.has(r.id)} onChange={()=> { setSelected(current=>selectedIds.has(r.id)?current.filter(s=>s.id!==r.id):[...current,r]); }}/></td>
             <td className="crm-row-title">{r.kind==='client'?<button className="cb-client" onClick={()=>openClient?.(r)}>{r.name}</button>:<Link to={detail(r)} state={source} aria-label={staff?rowLabel(r,true):undefined}>{staff?r.name:partnerRowTitle(r)}</Link>}<small>{rowCaption(r,staff)}</small>{staff&&<small>{[r.code,r.inn&&'ИНН '+r.inn,r.city].filter(Boolean).join(' · ')}</small>}</td>
             {visible.contact&&staff&&<td className="crm-row-meta">{r.contactName&&<strong>{r.contactName}</strong>}{r.phone&&<small>{r.phone}</small>}{r.email||'—'}</td>}
+            {admin && <SalesCells row={r} visible={visible}/>}
             {visible.date&&<td className="crm-row-meta">{r.submittedAt?<time dateTime={new Date(r.submittedAt).toISOString()}>{formatDate.format(r.submittedAt)}</time>:'—'}</td>}
             {visible.channel&&<td className="crm-row-meta">{channelLabels[r.channel]}</td>}<td className="crm-row-status"><CampaignStatus status={r.status} progress={r.progress} staff={staff}/>{!staff && <small className="crm-next-action"><PartnerRowAction row={r}/></small>}</td>
             <td className="crm-row-action">{r.kind==='campaign'&&rowAction?.(r)}<button type="button" className="crm-icon" aria-haspopup="dialog" aria-label={'Действия · '+rowLabel(r,staff)} onClick={()=> { setAction(r); }}><MoreHorizontal/></button></td></tr>)}</tbody></table></div>}
@@ -150,7 +160,9 @@ export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard
     {staff&&<div className="ca-anchor" id="analytics" tabIndex={-1}>{summary}</div>}
     {staff&&overview.data&&<RecentEvents data={overview.data} staff={staff} onOpen={id=>void nav('/app/staff/'+encodeURIComponent(id),{state:source})}/>}
     {!staff&&partnerDemo&&<div><a className="bl-btn" href="/app/?preview=staff" target="_blank" rel="noopener noreferrer">Открыть демо сотрудника</a></div>}
-    {settings&&<CabinetDialog title="Столбцы таблицы" close={()=> { setSettings(false); }} variant="command"><div className="crm-options">{(Object.keys(columns) as Column[]).filter(c=>c!=='contact'||staff).map(c=><label key={c}><input type="checkbox" checked={visible[c]} onChange={()=> { setVisible(v=>({...v,[c]:!v[c]})); }}/>{columns[c]}</label>)}</div></CabinetDialog>}
+    {settings&&<CabinetDialog title="Столбцы таблицы" close={()=> { setSettings(false); }} variant="command"><div className="crm-options">{(Object.keys(columns) as Column[])
+      .filter(c=>c==='contact'?staff:admin || !(c in salesColumnLabels))
+      .map(c=><label key={c}><input type="checkbox" checked={visible[c]} onChange={()=> { setVisible(v=>({...v,[c]:!v[c]})); }}/>{columns[c]}</label>)}</div></CabinetDialog>}
     {action&&<CabinetDialog title={staff?action.name:partnerRowTitle(action)} close={()=> { setAction(null); }} variant="command"><div className="crm-actions">
       <p>{rowCaption(action,staff)}</p><button onClick={()=>{if(action.kind==='client'){openClient?.(action);setAction(null)}else void nav(detail(action),{state:source})}}><FolderOpen size={18}/>{action.kind==='client'?'Открыть клиента':'Открыть кампанию'}</button>
       {staff&&action.kind==='campaign'&&<button onClick={()=>void nav(detail(action)+'?edit=1',{state:source})}>Редактировать на витрине</button>}

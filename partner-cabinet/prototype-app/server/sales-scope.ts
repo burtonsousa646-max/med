@@ -1,4 +1,4 @@
-import type { SalesSelection } from '../shared/sales.ts'
+import type { SalesColumns, SalesSelection, SalesSort } from '../shared/sales.ts'
 
 // Доступ к модерации имеет приоритет над сохранённой ролью продаж.
 const salesMembers = `members as (
@@ -13,6 +13,26 @@ export const salesMatch = `(:branch='' or m.branch=:branch) and (:manager='' or 
 export const salesDirectory=`${salesMembers}, leaders as (
   select branch,group_concat(email,char(10) order by email) leads from members where role='lead' and branch<>'' group by branch
 )`
+
+export function salesJoins(includeClients=false) {
+  const owner=includeClients ? `case when c.kind='client' and c.inn='' then
+    (select manager from sales_referrals where email=c.email) else o.manager end` : 'o.manager'
+  return `left join sales_owners o on o.inn=c.inn
+    left join members m on m.email=${owner}
+    left join leaders l on l.branch=m.branch`
+}
+
+export const salesFields='m.branch,l.leads,m.email as manager'
+export type SalesFields={branch:string|null;leads:string|null;manager:string|null}
+export function salesColumns(row:SalesFields):Required<SalesColumns> {
+  return {branch:row.branch ?? '',leads:row.leads?.split('\n') ?? [],manager:row.manager ?? ''}
+}
+
+export function salesOrder(sort:SalesSort) {
+  const field=sort.endsWith('branch') ? "nullif(m.branch,'')" : sort.endsWith('manager') ? 'm.email' : 'l.leads'
+  const direction=sort.startsWith('-') ? 'desc' : 'asc'
+  return `${field} is null,market_fold(${field}) ${direction},`
+}
 
 export function campaignScope(filters:SalesSelection|undefined, excluded:readonly string[]) {
   const active=filters && (filters.branch || filters.lead || filters.manager)

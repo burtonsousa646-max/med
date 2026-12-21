@@ -7,6 +7,7 @@
     "dev": "node --watch --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/index.ts & node --watch --env-file-if-exists=.env.autocomplete server/autocomplete.ts & vite",
     "autocomplete": "node --env-file-if-exists=.env.autocomplete server/autocomplete.ts",
     "server": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/index.ts",
+    "test:sales": "node --disable-warning=ExperimentalWarning --test scripts/sales.e2e.mjs",
     "test:mvp-browser": "node --disable-warning=ExperimentalWarning --test scripts/mvp-browser.e2e.mjs",
     "test:landing-carnica": "node --test scripts/landing-carnica.e2e.mjs",
     "test:partner-demo": "node --test scripts/partner-demo.e2e.mjs",

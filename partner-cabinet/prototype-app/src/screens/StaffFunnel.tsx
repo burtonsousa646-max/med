@@ -39,10 +39,27 @@ function ribbon(heights:number[],index:number) {
     V${50+right} C88 ${50+size} 76 ${50+size} 50 ${50+size} S12 ${50+size} 0 ${50+left}Z`
 }
 
+type FunnelItem = {id:string;label:string;count:number;before?:number;rate?:string;open?:()=>void}
+
+export function FunnelStages({items,dialog=false}:{items:FunnelItem[];dialog?:boolean}) {
+  const max=Math.max(1,...items.map(item=>item.count))
+  const heights=items.map(item=>50*item.count/max)
+  return <div className="ca-stages" style={{gridTemplateColumns:'repeat('+String(items.length)+',minmax(0,1fr))'}}>{items.map(({id,label,count,before,open,rate},i)=>{
+      const diff=count-(before??0)
+      return <button key={id} type="button" disabled={!count || !open} className="ca-stage" data-step={id} aria-haspopup={dialog?'dialog':undefined}
+        onClick={open}>
+        <span className="ca-label">{label}<ChevronRight size={14} aria-hidden="true"/></span>
+        <span className="ca-value"><strong>{number.format(count)}</strong> <span>{rate}</span></span>
+        <i className="ca-mobile-bar" aria-hidden="true"><i style={{width:String(heights[i]*2)+'%'}}/></i>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d={ribbon(heights,i)}/></svg>
+        {before!==undefined&&<span className="ca-was">Было {number.format(before)}{diff!==0&&<b data-sign={Math.sign(diff)}>{diff>0?'+':''}{number.format(diff)}</b>}</span>}
+      </button>
+    })}</div>
+}
+
 function Funnel({current,previous,dates,priorDates,open,relative,setRelative}:Group&{open:Drill}){
   const [help,setHelp]=useState(false)
   const counts=steps.map(s=>current.filter(row=>hasReached(row,s.id)).length)
-  const heights=counts.map(n=>current.length?50*n/current.length:0)
   const total=counts[0], published=counts[3]
   const unposted=total-published
   return <section className="crm-card ca-funnel" aria-label="Воронка публикации">
@@ -56,20 +73,10 @@ function Funnel({current,previous,dates,priorDates,open,relative,setRelative}:Gr
       </div>
     </div>
     <p className="ca-dates">Поступили {dates}{previous&&<> · Ранее {priorDates}</>}</p>
-    <div className="ca-stages">{steps.map(({id,label},i)=>{
-      const count=counts[i]
-      const before=previous?.filter(row=>hasReached(row,id)).length
-      const diff=count-(before??0)
-      const rate=percent(count,relative&&i?counts[i-1]:total)
-      return <button key={id} disabled={!count} className="ca-stage" data-step={id} aria-haspopup="dialog"
-        onClick={()=> { open({step:id}) }}>
-        <span className="ca-label">{label}<ChevronRight size={14} aria-hidden="true"/></span>
-        <span className="ca-value"><strong>{number.format(count)}</strong> <span>{rate}</span></span>
-        <i className="ca-mobile-bar" aria-hidden="true"><i style={{width:String(heights[i]*2)+'%'}}/></i>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d={ribbon(heights,i)}/></svg>
-        {before!==undefined&&<span className="ca-was">Было {number.format(before)}{diff!==0&&<b data-sign={Math.sign(diff)}>{diff>0?'+':''}{number.format(diff)}</b>}</span>}
-      </button>
-    })}</div>
+    <FunnelStages dialog items={steps.map(({id,label},i)=>({
+      id,label,count:counts[i],before:previous?.filter(row=>hasReached(row,id)).length,
+      rate:percent(counts[i],relative&&i?counts[i-1]:total),open:()=>{open({step:id})},
+    }))}/>
     <div className="ca-outcome">
       <span>Опубликовано <strong>{number.format(published)} из {number.format(total)} · {percent(published,total)}</strong></span>
       {unposted>0&&<button aria-haspopup="dialog" onClick={()=> { open({pending:true}) }}>Без публикации · {number.format(unposted)} <ArrowRight size={16}/></button>}

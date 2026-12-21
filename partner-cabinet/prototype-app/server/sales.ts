@@ -4,9 +4,10 @@ import { bodyLimit } from 'hono/body-limit'
 import { setCookie } from 'hono/cookie'
 import { db } from './db.ts'
 import { requestObject } from './json-data.ts'
+import { normalizeCampaignEmail } from '../shared/campaign-draft.ts'
 import { salesRegions } from '../shared/sales-regions.ts'
 import type { MvpSession } from '../shared/mvp-promo.ts'
-import type { SalesRole } from '../shared/sales.ts'
+import type { SalesMember, SalesReport, SalesRole, SalesRow } from '../shared/sales.ts'
 
 db.exec(`
   create table if not exists sales_members (
@@ -70,6 +71,111 @@ export function bindNewCompany(email: string, inn: string) {
     and not exists (select 1 from v4_submissions where json_extract(data,'$.business.inn')=:inn)`).run({inn,email})
 }
 
+const pageSize = 25
+// Этап размещения и факт первой публикации независимы. История нужна также для кампаний до начала замеров.
+const campaignSource = `with
+  first_publication as (
+    select submission_id id,min(created_at) at_ms from campaign_stage_events where stage='published' group by submission_id
+  ),
+  campaigns as (
+    select s.id, s.submitted_at submittedAt, st.status, coalesce(p.paid,0) paid,
+      coalesce(f.at_ms,m.first_live,p.published_at) publishedAt,
+      case when k.id is null then json_extract(s.data,'$.offerAccepted')=1 else k.signed_at is not null end signed,
+      coalesce(json_extract(s.data,'$.business.inn'),'') inn, coalesce(json_extract(s.data,'$.business.name'),'') name,
+      coalesce(json_extract(s.data,'$.offer.title'),'') title, coalesce(o.email,'') email
+    from v4_submissions s join campaign_owners o using(id) join campaign_stage_state st using(id)
+    left join market_publications p on p.submission_id=s.id left join market_measured_offers m using(id)
+    left join first_publication f using(id) left join campaign_submission_contracts k on k.submission_id=s.id
+  )`
+const reportSource = campaignSource + `,
+  directory as (
+    select inn,email,json_extract(profile,'$.company') name,updated_at updated from partner_companies
+    union all select inn,email,name,submittedAt from campaigns
+  ),
+  partners as (
+    select a.email,a.authorized_at from partner_authorizations a
+    where a.email not like '%@beeline.ru' and not exists (select 1 from v4_staff_members v where v.email=a.email)
+  ),
+  clients as (
+    select d.inn,d.email,d.name,o.manager,d.updated from (
+      select *,row_number() over(partition by inn order by updated desc,email,name) position from directory
+    ) d left join sales_owners o using(inn) where position=1 and d.inn<>''
+    union all
+    select '',a.email,'',r.manager,a.authorized_at from partners a
+      left join sales_referrals r using(email)
+      where not exists (select 1 from directory d where d.email=a.email and d.inn<>'')
+  ),
+  visible as (
+    select c.* from clients c left join sales_members t on t.email=c.manager
+    where (:manager='' or coalesce(c.manager,'unassigned')=:manager) and (:branch='' or t.branch=:branch)
+      and (:client='' or c.inn=:client or (c.inn='' and c.email=:client))
+  ),
+  deals as (
+    select d.*,v.manager from campaigns d join visible v on v.inn=d.inn and d.inn<>''
+  )`
+
+function salesTeam(manager: string): SalesMember[] {
+  return db.prepare(`select email,branch,role from sales_members
+    where (?='' or email=?) and not exists (select 1 from v4_staff_members m where m.email=sales_members.email)
+    order by email`).all(manager,manager) as SalesMember[]
+}
+
+type RequestedScope = { manager: string; branch: string; client: string }
+function getReport(email: string, role: SalesReport['role'], scope: RequestedScope, view: string, q: string, page: number, stage: string): SalesReport {
+  const team = salesTeam(role === 'manager' ? email : '')
+  const code = role === 'admin' ? null : db.prepare('select code from sales_members where email=?').get(email)?.code
+  const referral = typeof code === 'string' ? code : null
+  // В карточке клиента считаем только подтверждённые переходы. Первое ручное
+  // назначение без предыдущего менеджера не означает переход по ссылке.
+  const totals = db.prepare(reportSource + `
+    , client_accounts as (
+      select a.email,r.manager from partners a left join sales_referrals r using(email)
+      where :client<>'' and exists (
+        select 1 from visible v where (v.inn='' and v.email=a.email) or exists (
+          select 1 from directory d where d.inn=v.inn and d.email=a.email and d.inn<>''
+        )
+      )
+    )
+    select case when :client='' then
+      (select coalesce(sum(visits),0) from sales_members
+        where (:manager='' or email=:manager) and (:branch='' or branch=:branch))
+      else (select count(*) from client_accounts a where a.manager is not null and not exists (
+        select 1 from sales_changes c where c.action='lead_owner' and c.subject=a.email and c.previous is null
+      )) end visits,
+      case when :client='' then
+        (select count(*) from partners a
+          left join sales_referrals r using(email) left join sales_members t on t.email=r.manager
+          where (:manager='' or coalesce(r.manager,'unassigned')=:manager) and (:branch='' or t.branch=:branch))
+        else (select count(*) from client_accounts) end registrations,
+      (select count(*) from visible) clients,
+      count(*) campaigns,count(*) filter(where signed) signed,count(publishedAt) sales,
+      count(*) filter(where paid and publishedAt is not null) paid,
+      count(*) filter(where not paid and publishedAt is not null) unpaid from deals`).get(scope) as SalesReport['totals']
+  const rows = view === 'clients'
+    ? `select v.inn,v.email,v.name,v.manager,v.updated, count(d.id) campaigns,count(d.publishedAt) sales,
+        count(*) filter(where d.publishedAt is not null and not d.paid) unpaid
+      from visible v left join deals d on d.inn=v.inn
+      group by v.inn,v.email`
+    : `select inn,email,name,manager,submittedAt updated,1 campaigns,publishedAt is not null sales,
+        (publishedAt is not null and not paid) unpaid,id,title,status,submittedAt,publishedAt,signed,paid
+       from deals
+       where ${view === 'unpaid' ? 'publishedAt is not null and not paid and ' : ''}
+        (:stage='' or case :stage when 'signed' then signed
+          when 'sales' then publishedAt is not null when 'paid' then paid and publishedAt is not null end)`
+  const source = reportSource + ', rows as (' + rows + `) select * from rows
+    where :q='' or instr(cabinet_lower(name||' '||inn||' '||email${view === 'clients' ? '' : "||' '||title"}),:q)>0`
+  const filter = {...scope,q:q.toLowerCase(),...(view !== 'clients' && {stage})}
+  const total = Number(db.prepare('select count(*) n from (' + source + ')').get(filter)?.n)
+  const result = db.prepare(source + ' order by updated desc,inn,email' + (view === 'clients' ? '' : ',id') +
+    ' limit :limit offset :offset').all({...filter,limit:pageSize,offset:(page-1)*pageSize})
+  const items = result.map(row => {
+    const {inn,email,name,manager,campaigns,sales,unpaid,id,title,status,submittedAt,publishedAt,signed,paid} = row
+    return {inn,email,name,manager,campaigns,sales,unpaid,
+      ...(id && {campaign:{id,title,status,submittedAt,publishedAt,signed:!!signed,paid:!!paid}})} as SalesRow
+  })
+  return {role,referral,team,totals,items,total,pageSize}
+}
+
 type Env = { Variables: { session: MvpSession } }
 const small = bodyLimit({maxSize: 2048})
 const forbidden = {message:'Вам недоступно это действие.'}
@@ -88,6 +194,25 @@ function change(actor: string, action: string, subject: string, value: string, r
 }
 
 export const sales = new Hono<Env>()
+
+sales.post('/', small, async c => {
+  const body = await requestObject(c.req)
+  if (!body) return c.json(invalid,400)
+  const {email,role} = c.var.session
+  if (role !== 'admin' && role !== 'lead' && role !== 'manager') return c.json(forbidden,403)
+  const {manager='',branch='',view='clients',q='',page=1,client='',stage=''} = body
+  if (typeof manager !== 'string' || typeof branch !== 'string' || typeof view !== 'string' ||
+      typeof q !== 'string' || typeof client !== 'string' || typeof stage !== 'string' ||
+      typeof page !== 'number' || !Number.isInteger(page)) return c.json(invalid,400)
+  if (role === 'manager' && manager && manager !== email) return c.json(forbidden,403)
+  if (!['clients','campaigns','unpaid'].includes(view) || q.length>100 || manager.length>254 ||
+      (branch && !salesRegions.includes(branch)) || page<1 || page>1_000_000) return c.json(invalid,400)
+  const clientKey = client.trim()
+  const exactClient = /^\d{10}(?:\d{2})?$/.test(clientKey) ? clientKey : normalizeCampaignEmail(clientKey).toLowerCase()
+  if ((client && !exactClient) || (stage && !['signed','sales','paid'].includes(stage))) return c.json(invalid,400)
+  const scope = {manager:role==='manager' ? email : manager,branch,client:exactClient}
+  return c.json(getReport(email,role,scope,view,q.trim(),page,stage))
+})
 
 sales.post('/team', small, async c => {
   const body = await requestObject(c.req)

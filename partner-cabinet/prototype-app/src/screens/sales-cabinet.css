@@ -1,0 +1,38 @@
+#sales-title,#sales-list { scroll-margin-block-start:var(--cabinet-bar-offset) }
+.sales-intro { flex-wrap:wrap; gap:16px; overflow-wrap:anywhere }
+.sales-link { display:grid; gap:5px; width:min(100%,500px); font-size:.875rem; font-weight:500 }
+.sales-link>div,.sales-filters { display:flex; align-items:center; gap:8px; min-width:0 }
+.sales-link .bl-input { min-width:0; flex:1; text-overflow:ellipsis }
+.sales-link [role=status] { font-weight:400; color:var(--crm-muted) }
+.sales-filters { flex-wrap:wrap; max-width:100% }
+.sales-filters .bl-select-root { width:min(255px,100%) }
+.sales-report .ca-stage[data-step=registrations] { --fill:color-mix(in srgb,var(--ps-blue) 82%,var(--ps-teal)) }
+.sales-report .ca-stage[data-step=campaigns] { --fill:color-mix(in srgb,var(--ps-blue) 65%,var(--ps-teal)) }
+.sales-report .ca-stage[data-step=signed] { --fill:color-mix(in srgb,var(--ps-blue) 46%,var(--ps-teal)) }
+.sales-report .ca-stage[data-step=sales] { --fill:color-mix(in srgb,var(--ps-blue) 23%,var(--ps-teal)) }
+.sales-report .ca-stage[data-step=paid] { --fill:var(--ps-teal) }
+.crm-main .sales-list { padding:0; overflow:clip; container:sales / inline-size }
+.sales-list .crm-table-title { padding-bottom:12px; flex-wrap:wrap }
+.sales-list .sales-note { margin:0; padding:var(--crm-pad) }
+.sales-list .crm-searchfield { max-width:320px }
+.sales-list .crm-table { table-layout:fixed }
+.sales-list .crm-table :is(td,th):first-child { width:28% }
+.sales-list .crm-table th:nth-child(5) { width:26% }
+.sales-list .sf-link { text-align:left; min-height:32px; overflow-wrap:anywhere }
+.sales-list .sf-link svg { flex:none }
+@container sales (max-width:820px) {
+  .sales-list .crm-table,.sales-list .crm-table tbody { display:block }
+  .sales-list thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .sales-list .crm-table tr { display:grid; grid-template-columns:minmax(0,1fr); gap:9px; padding:var(--crm-pad); border-top:1px solid var(--crm-edge) }
+  .sales-list .crm-table tr td[data-field] { padding:0; border:0; min-width:0; max-width:none; width:100% }
+  .sales-list [data-view=clients] tbody tr { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .sales-list [data-view=clients] td:is(:first-child,:nth-child(5)) { grid-column:1/-1 }
+  .sales-list td:not(:first-child)::before { content:attr(data-field); display:block; font-size:.82rem; color:var(--crm-muted); margin-bottom:3px }
+  .sales-list .crm-table tr:hover td { background:transparent }
+}
+@container sales (max-width:540px) {
+  .sales-list .crm-searchfield { flex-basis:100%; max-width:none }
+}
+@media (max-width:640px) {
+  .sales-filters,.sales-filters .bl-select-root { width:100% }
+}

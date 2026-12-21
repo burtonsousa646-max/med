@@ -16,6 +16,8 @@ node scripts/preview-platform.mjs
 
 Откройте [кабинет](http://127.0.0.1:5184/app/) и войдите как `partner@example.test` или `staff@example.test`. Для получения кода нажмите «Открыть тестовую почту». Письма остаются на компьютере. При первом запуске сервер создаёт временную базу SQLite. Чтобы повторно открыть ту же базу, укажите её каталог в `LOCAL_PREVIEW_DIRECTORY` при каждом запуске.
 
+Для [проверки продаж](../specs/features/016-sales-managers/test-plan.md) откройте [кабинет продаж](http://127.0.0.1:5184/app/sales) в разных профилях браузера. Только в локальном режиме адреса `preview-manager@beeline.ru`, `preview-lead@beeline.ru` и `admin@example.test` получают коды в тестовую почту. Войдите по первым двум адресам. Для проверки ссылки менеджера используйте новый аккаунт партнёра в чистой базе.
+
 Для подсказок DaData задайте `DADATA_API_KEY` в локальном файле `prototype-app/.env.autocomplete`. Для генерации изображений настройте BeePartners по [инструкции приложения](prototype-app/README.md). Рабочие ключи и базы в репозиторий не входят.
 
 ## Проверки
@@ -38,6 +40,7 @@ pnpm lint
 pnpm exec tsc --noEmit -p scripts/tsconfig.json
 pnpm test
 pnpm run test:mvp-browser
+pnpm run test:sales
 pnpm run test:partner-demo
 pnpm exec node --test scripts/cabinet-dashboard.e2e.mjs
 ```

@@ -17,6 +17,7 @@ const LandingV2 = lazy(() => import('./screens/LandingV2'))
 const LandingV4 = lazy(() => import('./screens/LandingV4'))
 const LandingV5 = lazy(() => import('./screens/LandingV5'))
 const LandingV6 = lazy(() => import('./screens/LandingV6'))
+const SalesCabinet = lazy(() => import('./screens/SalesCabinet'))
 const V4Staff = lazy(() => import('./screens/V4Staff'))
 const LandingV3 = lazy(() => import('./screens/LandingV3'))
 const Build = lazy(() => import('./screens/Build'))
@@ -111,6 +112,7 @@ function OnRoute() {
     if (!/^\/market(?:\/|$)/.test(pathname)) scrollTo(0, 0)
     if (pathname === '/near-v2') { document.title = 'Лучшее рядом · версия 2 · билайн'; return }
     if (/^\/v5\/?$/.test(pathname)) { document.title = `${platformName} · версия 5`; return }
+    if (pathname === '/app/sales') { document.title = `Продажи · ${platformName}`; return }
     if (pathname.startsWith('/app/staff')) { document.title = `Кабинет сотрудника · ${platformName}`; return }
     const name = pathname === '/app/statistics' ? 'Статистика' : pathname === '/app/materials' ? 'Офлайн-материалы' : pathname.startsWith('/v4/create') ? 'создание кампании' : pathname === '/v4/privacy' ? 'Обработка персональных данных' : pathname === '/v4/offer' ? 'Оферта' : screenName(pathname)?.replace(/^[\d.]+ · /, '')
     document.title = (pathname === '/' || /^\/v6\/?$/.test(pathname)) ? platformName : pathname === '/v4' ? `${platformName} · версия 4` : pathname === '/v3' ? `${platformName} · версия 3` : pathname === '/v1' || pathname === '/v2' || pathname === '/mvp' ? platformName : pathname.startsWith('/market') ? 'Лучшее рядом · билайн' : `${name ?? (pathname === '/app/campaigns/new' || pathname.startsWith('/mvp/new') ? 'новая кампания' : pathname === '/mvp/login' ? 'вход' : pathname === '/mvp/done' ? 'кампания на проверке' : 'кабинет')} · ${platformName}`
@@ -186,6 +188,7 @@ createRoot(rootElement).render(
                 <Route path="/v4/privacy" element={<PublicDocument privacy />} />
                 <Route path="/mvp" element={<LandingV2 />} />
                 <Route element={<MvpShell/>}>
+                <Route path="/app/sales" element={<SalesCabinet/>}/>
                 <Route path="/app/staff/contract/:contractId" element={<V4Staff/>}/>
                 <Route path="/app/staff/offers/:offerKey?" element={<V4Staff/>}/>
                 <Route path="/app/staff/:id?" element={<V4Staff/>}/>

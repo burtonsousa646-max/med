@@ -19,8 +19,9 @@ import { CabinetGuide } from './CabinetGuide'
 const partnerLinks = [
   ['/app/campaigns','мои кампании',Megaphone], ['/app/statistics','статистика',ChartColumn], ['/app/materials','офлайн-материалы',PanelsTopLeft], ['/app/company','мои организации',Building2],
 ] as const
+const salesLink = ['/app/sales','продажи',ChartColumn] as const
 const staffLinks = [
-  ['/app/staff','кампании',Megaphone], [tasksPath,'задачи',ListChecks], ['/app/staff?catalog=1','реестр витрины',Rows3], ['/app/staff/team','сотрудники',Users],
+  ['/app/staff','кампании',Megaphone], [tasksPath,'задачи',ListChecks], ['/app/staff?catalog=1','реестр витрины',Rows3], ['/app/staff/team','сотрудники',Users], salesLink,
 ] as const
 type NavItem = readonly [string,string,LucideIcon]
 type Panel = 'nav' | 'search' | 'events' | 'profile' | 'settings' | 'guide'
@@ -98,8 +99,9 @@ function AiAssistantsBanner({placement}: {placement: BannerPlacement}) {
   </section>
 }
 
-export function AccountCabinet({children,logout,confirmLeave}:{logout:ReactNode;children:ReactNode;confirmLeave?:()=>boolean}) {
+export function AccountCabinet({children,logout,confirmLeave,onSalesSearch}:{onSalesSearch?:(text:string)=>void;logout:ReactNode;children:ReactNode;confirmLeave?:()=>boolean}) {
   const session=useMvpSession(), staff=!!session.role
+  const salesOnly = session.role==='manager' || session.role==='lead'
   const [panel,setPanel]=useState<Panel|null>(null), [search,setSearch]=useState('')
   const [rail,setRail]=usePreference('rail','full'), [theme,setTheme]=usePreference('theme','light')
   const [density,setDensity]=usePreference('density','normal'), [width,setWidth]=usePreference('width','wide')
@@ -111,18 +113,20 @@ export function AccountCabinet({children,logout,confirmLeave}:{logout:ReactNode;
   const [systemDark,setSystemDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches)
   const location=useLocation(), nav=useNavigate()
   const panelLocation=useRef(location.key)
-  const links:readonly NavItem[]=staff ? staffLinks.filter(([path])=>session.role==='admin'||!path.endsWith('/team')) : partnerLinks
-  const home=links[0][0], label=staff ? 'кабинет сотрудника' : 'кабинет партнёра'
+  const links:readonly NavItem[]=salesOnly
+    ? [salesLink]
+    : staff ? staffLinks.filter(([path])=>session.role==='admin'||(!path.endsWith('/team')&&path!=='/app/sales')) : partnerLinks
+  const home=links[0][0], label=salesOnly?'кабинет продаж':staff ? 'кабинет сотрудника' : 'кабинет партнёра'
   const routeState:unknown=location.state
   const fromCatalog=routeState && typeof routeState==="object" && "staffCatalogFilters" in routeState
   const view=new URLSearchParams(location.search)
-  const staffPage=staff && (view.get('view')==='tasks'||staffOrigin(location.state)?.tasks) ? tasksPath :
+  const staffPage=salesOnly ? location.pathname+location.search : staff && (view.get('view')==='tasks'||staffOrigin(location.state)?.tasks) ? tasksPath :
     staff && (view.get('catalog')==='1'||location.pathname.startsWith('/app/staff/offers')||fromCatalog) ? '/app/staff?catalog=1' : null
   const active=links.find(([path])=>path===staffPage)??links.slice().reverse().find(([path])=>location.pathname===path||location.pathname.startsWith(path+'/')) ?? links[0]
-  const profile=session.profile?.company || (session.role==='admin' ? 'Администратор' : staff ? 'Сотрудник' : session.email)
+  const profile=salesOnly ? (session.role==='lead'?'Руководитель':'Менеджер по продажам') : session.profile?.company || (session.role==='admin' ? 'Администратор' : staff ? 'Сотрудник' : session.email)
   const initials=profile.split(/\s+/).slice(0,2).map(s=>s[0]).join('').toUpperCase()
-  const events=useCabinetData<DashboardOverview>('/dashboard')
-  const attention=useCabinetData<DashboardList>('/dashboard/rows?status=attention',staff || (panel==='events'&&eventTab==='attention'))
+  const events=useCabinetData<DashboardOverview>('/dashboard',!salesOnly)
+  const attention=useCabinetData<DashboardList>('/dashboard/rows?status=attention',!salesOnly && (staff || (panel==='events'&&eventTab==='attention')))
   const notices=useCampaignNotifications(session.email,!staff)
   const latest=notices.data?.pages[0]
   const unread=(events.data?.recent.filter(r=>r.submittedAt>Number(seen)).length??0)+(latest?.unread??0)
@@ -158,7 +162,12 @@ export function AccountCabinet({children,logout,confirmLeave}:{logout:ReactNode;
     <Icon size={19}/><span>{text}</span>{path===tasksPath && attention.data && <span className="sf-count">{attention.data.total}</span>}</Link>)}</nav>}
   const openSearch=()=>{setSearch('');setPanel('search')}
   const openGuide=()=>{setGuideSeen('yes');setPanel('guide')}
-  const goSearch=()=>{if(search.trim() && (!confirmLeave || confirmLeave())){void nav(staff ? home+'?view=list' : home,{state:{cabinetSearch:search.trim()}});close()}}
+  function goSearch() {
+    if(!search.trim() || (confirmLeave && !confirmLeave())) return
+    if(onSalesSearch)onSalesSearch(search.trim())
+    else void nav(staff ? home+'?view=list' : home,{state:{cabinetSearch:search.trim()}})
+    close()
+  }
   function guardNavigation(event:MouseEvent<HTMLDivElement>) {
     if (!confirmLeave || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     const link=event.target instanceof Element && event.target.closest('a[href]:not([download]),[data-cabinet-logout]')
@@ -183,23 +192,23 @@ export function AccountCabinet({children,logout,confirmLeave}:{logout:ReactNode;
       <Link className="crm-header-brand" to={home} aria-label="партнерская платформа билайн"><img src={logo} alt="" width="28" height="28"/></Link>
       <span className="crm-crumb">{label}<ChevronRight size={14}/><strong>{active[1]}</strong></span>
       <div className="crm-tools"><button className="crm-search-trigger" onClick={openSearch} aria-label="Поиск по кабинету" aria-haspopup="dialog" title={'Поиск по кабинету ('+searchShortcut+')'}><Search size={17}/><span>поиск</span><kbd>{searchShortcut}</kbd></button>
-      <button className="crm-guide-trigger" onClick={openGuide} aria-label="С чего начать" aria-haspopup="dialog" title="С чего начать"><BookOpen size={18}/>{guideSeen==='no' && <span>С чего начать</span>}</button>
+      {!salesOnly && <button className="crm-guide-trigger" onClick={openGuide} aria-label="С чего начать" aria-haspopup="dialog" title="С чего начать"><BookOpen size={18}/>{guideSeen==='no' && <span>С чего начать</span>}</button>}
       <button className="crm-icon crm-theme-toggle" onClick={()=> { setTheme(dark?'light':'dark'); }} aria-label={dark?'Включить светлую тему':'Включить тёмную тему'} title={dark?'Светлая тема':'Тёмная тема'}>{dark?<Sun/>:<Moon/>}</button>
-      {staff && <button className="crm-icon crm-settings-trigger" onClick={()=> { setPanel('settings'); }} aria-label="Настройки интерфейса" aria-haspopup="dialog" title="Настройки интерфейса"><Settings2/></button>}
-      <button className="crm-icon crm-bell" onClick={()=> { setPanel('events'); }} aria-label="Последние события" aria-haspopup="dialog" title={unread?`Новых событий · ${unread}`:'Последние события'}><Bell/>{unread>0&&<b>{unread}</b>}</button>
+      {(staff && !salesOnly) && <button className="crm-icon crm-settings-trigger" onClick={()=> { setPanel('settings'); }} aria-label="Настройки интерфейса" aria-haspopup="dialog" title="Настройки интерфейса"><Settings2/></button>}
+      {!salesOnly && <button className="crm-icon crm-bell" onClick={()=> { setPanel('events'); }} aria-label="Последние события" aria-haspopup="dialog" title={unread?`Новых событий · ${unread}`:'Последние события'}><Bell/>{unread>0&&<b>{unread}</b>}</button>}
       <button className="crm-avatar" aria-label="Открыть профиль" aria-haspopup="dialog" title="Профиль" onClick={()=> { setPanel('profile'); }}>{initials}</button></div>
     </header><main id="cabinet-content" className="cab-main crm-main" tabIndex={-1}>{children}</main></div>
     {panel && <CabinetDialog key={panel} close={close} variant={panel==='search'?'command':panel==='nav'?'mobile':'drawer'}
       title={{nav:label,search:'Поиск по кабинету',events:'Последние события',profile:'Профиль',settings:'Настройки интерфейса',guide:'С чего начать'}[panel]}>
       {panel==='nav' && <>{navigation()}
         {staff && <Link className="crm-navlink" to="/market/"><Store size={18}/>витрина предложений</Link>}
-        {staff ? <button className="crm-navlink" onClick={()=> { setPanel('settings'); }}><Settings2 size={18}/>Настройки интерфейса</button>
+        {(staff && !salesOnly) ? <button className="crm-navlink" onClick={()=> { setPanel('settings'); }}><Settings2 size={18}/>Настройки интерфейса</button>
           : <button className="crm-navlink" onClick={()=> { setTheme(dark?'light':'dark'); }}>{dark?<Sun size={18}/>:<Moon size={18}/>}{dark?'Включить светлую тему':'Включить тёмную тему'}</button>}
         {!staff && <AiAssistantsBanner placement="partner_cabinet_mobile_menu"/>}</>}
       {panel==='guide' && <CabinetGuide staff={staff} close={close}/>}
       {panel==='profile' && <div className="crm-profile"><span className="crm-profile-mark"><UserRound/></span><h3>{profile}</h3><p>{session.email}</p><p>{label}</p>
         {!staff && <Link to="/app/company" className="bl-btn" onClick={close}>мои организации</Link>}{logout}</div>}
-      {staff && panel==='settings' && <div className="crm-preferences">{([
+      {(staff && !salesOnly) && panel==='settings' && <div className="crm-preferences">{([
         ['Оформление',theme,setTheme,[['light','Светлое'],['dark','Тёмное'],['system','Системное']]],
         ['Плотность таблиц',density,setDensity,[['normal','Обычная'],['compact','Компактная']]],
         ['Навигация',orientation,setOrientation,[['vertical','Боковая'],['horizontal','Верхняя']]],
@@ -208,10 +217,10 @@ export function AccountCabinet({children,logout,confirmLeave}:{logout:ReactNode;
         ['Цвета графиков',palette,setPalette,[['classic','Синий и бирюзовый'],['contrast','Бирюзовый и фиолетовый']]],
         ['Ширина рабочей области',width,setWidth,[['wide','На весь экран'],['boxed','Ограниченная']]],
       ] as const).map(([title,value,save,options])=><fieldset key={title}><legend>{title}</legend>{options.map(([id,label])=><label key={id}><input type="radio" name={title} checked={value===id} onChange={()=> { save(id); }}/>{label}{value===id&&<Check size={16}/>}</label>)}</fieldset>)}</div>}
-      {panel==='search' && <><form className="crm-command-field" onSubmit={e=>{e.preventDefault();goSearch()}}><Search size={20}/><input data-dialog-focus aria-label="Строка поиска" placeholder="Раздел, компания или кампания" value={search} maxLength={120} onChange={e=> { setSearch(e.target.value); }}/></form>
-        {search.trim() ? <button className="bl-btn bl-btn--s" onClick={()=> { setSearch(''); }}>Очистить поиск</button> : <p className="crm-muted">Выберите раздел или введите название кампании или промокод.</p>}
+      {panel==='search' && <><form className="crm-command-field" onSubmit={e=>{e.preventDefault();goSearch()}}><Search size={20}/><input data-dialog-focus aria-label="Строка поиска" placeholder={onSalesSearch?'Раздел, компания или ИНН':'Раздел, компания или кампания'} value={search} maxLength={onSalesSearch?100:120} onChange={e=> { setSearch(e.target.value); }}/></form>
+        {search.trim() ? <button className="bl-btn bl-btn--s" onClick={()=> { setSearch(''); }}>Очистить поиск</button> : <p className="crm-muted">{onSalesSearch?'Выберите раздел или введите компанию, ИНН или почту.':'Выберите раздел или введите название кампании или промокод.'}</p>}
         <nav aria-label="Результаты поиска">{links.filter(([,text])=>text.toLowerCase().includes(search.trim().toLowerCase())).map(([path,text,Icon])=><Link key={path} className="crm-navlink" to={path} onClick={close}><Icon size={18}/>{text}</Link>)}
-        {search.trim() && <button className="crm-navlink" onClick={goSearch}><Search size={18}/>искать «{search.trim()}» в кампаниях</button>}</nav></>}
+        {search.trim() && <button className="crm-navlink" onClick={goSearch}><Search size={18}/>искать «{search.trim()}» {onSalesSearch?'в продажах':'в кампаниях'}</button>}</nav></>}
       {panel==='events' && <><div className="crm-event-tabs" aria-label="Виды событий">
         <button aria-pressed={eventTab==='recent'} onClick={()=> { setEventTab('recent'); }}>Все события</button>
         <button aria-pressed={eventTab==='attention'} onClick={()=> { setEventTab('attention'); }}>Требуют внимания</button></div>

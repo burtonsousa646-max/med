@@ -75,6 +75,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mvp/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Получить воронку и список клиентов или кампаний в пределах доступа */
+        post: operations["getSalesReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mvp/sales/team": {
         parameters: {
             query?: never;
@@ -1751,6 +1768,43 @@ export interface components {
             /** @enum {string} */
             role: "manager" | "lead";
         };
+        SalesRow: {
+            inn: string;
+            name: string;
+            email: string;
+            manager: string | null;
+            campaigns: number;
+            sales: number;
+            unpaid: number;
+            campaign?: {
+                id: string;
+                title: string;
+                status: components["schemas"]["PartnerCampaignStatus"];
+                submittedAt: number;
+                publishedAt: number | null;
+                signed: boolean;
+                paid: boolean;
+            };
+        };
+        SalesReport: {
+            /** @enum {string} */
+            role: "manager" | "lead" | "admin";
+            referral: string | null;
+            team: components["schemas"]["SalesMember"][];
+            totals: {
+                visits: number;
+                registrations: number;
+                clients: number;
+                campaigns: number;
+                signed: number;
+                sales: number;
+                paid: number;
+                unpaid: number;
+            };
+            items: components["schemas"]["SalesRow"][];
+            total: number;
+            pageSize: number;
+        };
         MvpSession: {
             /** Format: email */
             email: string;
@@ -2968,6 +3022,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSalesReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    view?: "clients" | "campaigns" | "unpaid";
+                    /** @description Точный ИНН или почта клиента до указания ИНН */
+                    client?: string;
+                    /**
+                     * @description Фильтр списка кампаний, не меняет счётчики воронки.
+                     * @enum {string}
+                     */
+                    stage?: "signed" | "sales" | "paid";
+                    /** @description Почта менеджера или unassigned */
+                    manager?: string;
+                    branch?: string;
+                    q?: string;
+                    page?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Отчёт по продажам в пределах доступа */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesReport"];
+                };
             };
             default: components["responses"]["Error"];
         };

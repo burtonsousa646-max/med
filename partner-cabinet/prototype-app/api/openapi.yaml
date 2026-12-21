@@ -110,6 +110,30 @@ paths:
       responses:
         '204': { description: Переход обработан }
         default: { $ref: '#/components/responses/Error' }
+  /mvp/sales:
+    post:
+      operationId: getSalesReport
+      security: [{ mvpSession: [] }]
+      summary: Получить воронку и список клиентов или кампаний в пределах доступа
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                view: { type: string, enum: [clients, campaigns, unpaid] }
+                client: { type: string, maxLength: 254, description: Точный ИНН или почта клиента до указания ИНН }
+                stage: { type: string, enum: [signed, sales, paid], description: 'Фильтр списка кампаний, не меняет счётчики воронки.' }
+                manager: { type: string, description: Почта менеджера или unassigned }
+                branch: { type: string }
+                q: { type: string, maxLength: 100 }
+                page: { type: integer, minimum: 1, maximum: 1000000 }
+      responses:
+        '200':
+          description: Отчёт по продажам в пределах доступа
+          content: { application/json: { schema: { $ref: '#/components/schemas/SalesReport' } } }
+        default: { $ref: '#/components/responses/Error' }
   /mvp/sales/team:
     post:
       operationId: updateSalesTeam
@@ -1746,6 +1770,50 @@ components:
         email: { type: string, format: email }
         branch: { type: string }
         role: { type: string, enum: [manager, lead] }
+    SalesRow:
+      type: object
+      required: [inn, name, email, manager, campaigns, sales, unpaid]
+      properties:
+        inn: { type: string }
+        name: { type: string }
+        email: { type: string }
+        manager: { type: [string, 'null'] }
+        campaigns: { type: integer }
+        sales: { type: integer }
+        unpaid: { type: integer }
+        campaign:
+          type: object
+          required: [id, title, status, submittedAt, publishedAt, signed, paid]
+          properties:
+            id: { type: string }
+            title: { type: string }
+            status: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+            submittedAt: { type: number }
+            publishedAt: { type: [number, 'null'] }
+            signed: { type: boolean }
+            paid: { type: boolean }
+    SalesReport:
+      type: object
+      required: [role, referral, team, totals, items, total, pageSize]
+      properties:
+        role: { type: string, enum: [manager, lead, admin] }
+        referral: { type: [string, 'null'] }
+        team: { type: array, items: { $ref: '#/components/schemas/SalesMember' } }
+        totals:
+          type: object
+          required: [visits, registrations, clients, campaigns, signed, sales, paid, unpaid]
+          properties:
+            visits: { type: integer }
+            registrations: { type: integer }
+            clients: { type: integer }
+            campaigns: { type: integer }
+            signed: { type: integer }
+            sales: { type: integer }
+            paid: { type: integer }
+            unpaid: { type: integer }
+        items: { type: array, items: { $ref: '#/components/schemas/SalesRow' } }
+        total: { type: integer }
+        pageSize: { type: integer }
     MvpSession:
       type: object
       required: [email, profile]

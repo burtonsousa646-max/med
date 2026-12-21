@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, Outlet, useLocation, useOutletContext } from 'react-router'
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowLeft, Building2 } from 'lucide-react'
+import { ArrowLeft, Building2, LogOut } from 'lucide-react'
 import { Brand, toast } from '../ui'
 import { jsonObject } from '../../shared/json-data'
 import { autocompleteInn, queryClient, responseError } from '../api'
@@ -52,6 +52,15 @@ export function MvpShell() {
     if(partnerDemo && staff)next.set('preview','staff')
     return <Navigate to={'/app/?'+next.toString()} replace/>
   }
+  const sales = pathname === '/app/sales' || pathname === '/app/sales/'
+  if (session.data?.role === 'manager' || session.data?.role === 'lead') {
+    return sales ? <Outlet key={session.data.email} context={session.data}/> : <Navigate to="/app/sales" replace/>
+  }
+  if (session.data && sales) {
+    if (session.data.role === 'admin') return <Outlet key={session.data.email} context={session.data}/>
+    return <Navigate to={session.data.role ? '/app/staff' : '/app/campaigns'} replace/>
+  }
+  if (session.data?.role === 'admin' && entry && back === '/app/sales') return <Navigate to={back} replace/>
   if (session.data && entry && cabinetPath && !!session.data.role===/^\/app\/staff(?:[/?]|$)/.test(back)) return <Navigate to={back} replace/>
   if (session.data?.role && !staff) return <Navigate to="/app/staff" replace/>
   if (session.data && !session.data.role && staff) return <Navigate to="/app/campaigns" replace/>
@@ -80,7 +89,7 @@ export function LogoutButton() {
       location.assign('/')
     } catch (e) { toast(errorMessage(e)); setBusy(false) }
   }
-  return <button data-cabinet-logout className="bl-btn bl-btn--s" disabled={busy} onClick={() => void logout()}>{busy ? 'выходим…' : 'выйти'}</button>
+  return <button data-cabinet-logout className="bl-btn bl-btn--s" disabled={busy} onClick={() => void logout()}>{session.role && <LogOut size={16} aria-hidden="true"/>}{busy ? 'выходим…' : 'выйти'}</button>
 }
 
 const pendingLoginKey = partnerDemo ? 'mvp-demo-email-challenge' : 'mvp-email-challenge'

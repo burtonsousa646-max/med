@@ -2,13 +2,15 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, test } from 'node:test'
 import { Hono } from 'hono'
-import type { MvpSession } from '../shared/mvp-promo.ts'
+import type { MvpSession, Promo } from '../shared/mvp-promo.ts'
+import type { SalesReport, SalesView } from '../shared/sales.ts'
 import { responseJson } from './test-response.ts'
 
 process.env.DB_PATH = ':memory:'
 const { db } = await import('./db.ts')
 const { accountCookie, createMvp } = await import('./mvp.ts')
 const { createV4Staff } = await import('./v4-staff.ts')
+const { moveCampaign, readReview, updateReview } = await import('./market.ts')
 after(() => { db.close() })
 
 const adminEmail = 'sales-admin@beeline.ru'
@@ -43,6 +45,22 @@ async function login(email: string, source = '') {
   return cookie
 }
 
+type ReportFilter = {
+  view?: SalesView
+  manager?: string
+  branch?: string
+  q?: string
+  page?: number
+  client?: string
+  stage?: 'signed' | 'sales' | 'paid'
+}
+
+async function report(cookie: string, filter: ReportFilter = {}) {
+  const response = await api.request('/sales', post(filter, cookie))
+  assert.equal(response.status, 200, await response.clone().text())
+  return responseJson<SalesReport>(response)
+}
+
 async function referralVisit(code: string | null) {
   assert.ok(code)
   assert.match(code, /^[A-Za-z0-9_-]{24}$/)
@@ -64,18 +82,23 @@ void test('TC1. Роли продаж зависят от точного дом�
   assert.equal(await role(manager), 'manager')
   assert.equal(await role(admin), 'admin')
   assert.equal(await role(moderator), 'staff')
+  assert.equal((await api.request('/sales', post({}))).status, 401)
+  assert.equal((await api.request('/sales', post({}, moderator))).status, 403)
+
   for (const email of ['roles-partner@example.test', 'roles-subdomain@sales.beeline.ru', 'roles-suffix@beeline.ru.example.test']) {
     const partner = await login(email)
     assert.equal(await role(partner), undefined, email)
+    assert.equal((await api.request('/sales', post({}, partner))).status, 403, email)
   }
 
   const team = (cookie: string, body: object) => api.request('/sales/team', post(body, cookie))
   assert.equal((await team(manager, { email: managerEmail, role: 'lead' })).status, 403)
   assert.equal((await team(admin, { email: managerEmail, role: 'lead' })).status, 204)
   assert.equal(await role(manager), 'lead')
+  assert.equal((await report(manager)).role, 'lead')
   assert.equal((await team(manager, { email: otherManagerEmail, branch: 'Несуществующий регион' })).status, 422)
   assert.equal((await team(manager, { email: otherManagerEmail, branch: 'Москва' })).status, 204)
-  assert.equal(db.prepare('select branch from sales_members where email=?').get(otherManagerEmail)?.branch, 'Москва')
+  assert.equal((await report(admin)).team.find(member => member.email === otherManagerEmail)?.branch, 'Москва')
   assert.equal((await team(manager, { email: otherManagerEmail, role: 'lead' })).status, 403)
   assert.equal((await team(manager, { email: managerEmail, role: 'manager' })).status, 403)
   assert.equal((await staff.request('/api/v4/staff/submissions/search', post({}, manager))).status, 401)
@@ -84,6 +107,7 @@ void test('TC1. Роли продаж зависят от точного дом�
     post({ reviewed: true, paid: true, erid: 'ExampleErid', version: 0 }, manager))).status, 401)
   assert.equal((await team(admin, { email: managerEmail, role: 'manager' })).status, 204)
   assert.equal(await role(manager), 'manager')
+  assert.equal((await report(manager)).role, 'manager')
   assert.equal((await team(manager, { email: otherManagerEmail, branch: 'Санкт-Петербург' })).status, 403)
   assert.equal((await staff.request('/api/v4/staff/submissions/search', post({}, manager))).status, 401)
 })
@@ -100,45 +124,219 @@ void test('TC2. Источник регистрации и закреплени�
   const lead = await login(leadEmail)
   const adminCookie = await loginAfterCooldown(adminEmail)
   assert.equal((await api.request('/sales/team', post({ email: leadEmail, role: 'lead' }, adminCookie))).status, 204)
-
-  const referralCode = (email: string) => {
-    const code = db.prepare('select code from sales_members where email=?').get(email)?.code
-    assert.equal(typeof code, 'string')
-    return String(code)
+  for (const [email, branch] of [[firstEmail, 'Москва'], [secondEmail, 'Санкт-Петербург']]) {
+    assert.equal((await api.request('/sales/team', post({ email, branch }, adminCookie))).status, 204)
   }
-  const referrer = (email: string) => db.prepare('select manager from sales_referrals where email=?').get(email)?.manager
-  const responsible = (inn: string) => db.prepare('select manager from sales_owners where inn=?').get(inn)?.manager
+
+  const a = await report(first), b = await report(second)
+  assert.notEqual(a.referral, b.referral)
+  const sourceA = await referralVisit(a.referral)
+  const partnerCookie = await login(partnerEmail, sourceA)
+  const emailFunnel = await report(first, { client: partnerEmail.toUpperCase() })
+  assert.equal(emailFunnel.items[0]?.email, partnerEmail)
+  assert.deepEqual(emailFunnel.totals, {
+    visits: 1, registrations: 1, clients: 1, campaigns: 0, signed: 0, sales: 0, paid: 0, unpaid: 0,
+  })
   const company = { inn: '7707083893', company: 'Фонарики', addr: '' }
-  const firstCode = referralCode(firstEmail), secondCode = referralCode(secondEmail)
-  assert.notEqual(firstCode, secondCode)
-  const partner = await login(partnerEmail, await referralVisit(firstCode))
-  assert.equal(referrer(partnerEmail), firstEmail)
-  assert.equal((await api.request('/company', post(company, partner))).status, 200)
-  assert.equal(responsible(company.inn), firstEmail)
+  assert.equal((await api.request('/company', post(company, partnerCookie))).status, 200)
+  const referred = await report(first)
+  assert.equal(referred.items.find(item => item.inn === company.inn)?.manager, firstEmail)
+  assert.equal(referred.totals.visits, a.totals.visits + 1)
+  assert.equal(referred.totals.registrations, a.totals.registrations + 1)
+  assert.equal(referred.totals.clients, a.totals.clients + 1)
 
-  const returning = await loginAfterCooldown(partnerEmail, await referralVisit(secondCode))
-  assert.equal(referrer(partnerEmail), firstEmail)
+  const sourceB = await referralVisit(b.referral)
+  const returning = await loginAfterCooldown(partnerEmail, sourceB)
   assert.equal((await api.request('/company', post(company, returning))).status, 200)
-  const duplicateEmail = 'same-company@example.test'
-  const duplicate = await login(duplicateEmail, await referralVisit(secondCode))
-  assert.equal(referrer(duplicateEmail), secondEmail)
-  assert.equal((await api.request('/company', post(company, duplicate))).status, 200)
-  assert.equal(responsible(company.inn), firstEmail)
+  assert.equal((await report(second)).totals.registrations, b.totals.registrations)
+  const secondPartner = await login('same-company@example.test', await referralVisit(b.referral))
+  assert.equal((await api.request('/company', post(company, secondPartner))).status, 200)
+  const afterRepeat = await report(second)
+  assert.equal(afterRepeat.totals.visits, b.totals.visits + 2)
+  assert.equal(afterRepeat.totals.registrations, b.totals.registrations + 1)
+  assert.equal(afterRepeat.totals.clients, b.totals.clients)
+  assert.ok(!afterRepeat.items.some(item => item.inn === company.inn))
+  assert.equal((await report(first)).items.filter(item => item.inn === company.inn).length, 1)
+  assert.equal((await api.request('/sales', post({ manager: firstEmail }, second))).status, 403)
 
-  const assign = (cookie: string, inn: string) => api.request('/sales/assign', post({ manager: secondEmail, inn }, cookie))
-  assert.equal((await assign(first, company.inn)).status, 403)
-  assert.equal((await assign(second, company.inn)).status, 403)
-  assert.equal((await assign(lead, company.inn)).status, 204)
-  assert.equal(responsible(company.inn), secondEmail)
+  const findCompany = async (filter: ReportFilter) => (await report(lead, { view: 'clients', page: 1, ...filter }))
+    .items.find(item => item.inn === company.inn)
+  assert.equal((await findCompany({ branch: 'Москва' }))?.manager, firstEmail)
+  assert.equal(await findCompany({ branch: 'Санкт-Петербург' }), undefined)
+  assert.equal((await findCompany({ q: 'фонарики' }))?.inn, company.inn)
+  assert.equal(await findCompany({ q: 'other-company' }), undefined)
+  assert.equal((await findCompany({ manager: firstEmail }))?.manager, firstEmail)
+
+  await referralVisit(a.referral)
+  const companyFilter = { client: company.inn }
+  const companyFunnel = await report(first, companyFilter)
+  assert.deepEqual(companyFunnel.totals, { ...emailFunnel.totals, visits: 2, registrations: 2 })
+  assert.deepEqual((await report(lead, { ...companyFilter, manager: firstEmail, branch: 'Москва' })).totals, companyFunnel.totals)
+  assert.deepEqual((await report(adminCookie, companyFilter)).totals, companyFunnel.totals)
+  const noClient = { visits: 0, registrations: 0, clients: 0, campaigns: 0, signed: 0, sales: 0, paid: 0, unpaid: 0 }
+  for (const [cookie, filter] of [
+    [first, { client: partnerEmail }],
+    [second, companyFilter],
+    [lead, { ...companyFilter, branch: 'Санкт-Петербург' }],
+    [lead, { ...companyFilter, manager: secondEmail }],
+  ] as const) {
+    const hidden = await report(cookie, filter)
+    assert.deepEqual(hidden.totals, noClient)
+    assert.deepEqual(hidden.items, [])
+    assert.equal(hidden.total, 0)
+  }
+  assert.equal((await api.request('/sales', post({ client: company.inn.slice(0, -1) }, first))).status, 400)
+  for (const stage of ['signed', 'sales', 'paid'] as const) {
+    const clients = await report(first, { ...companyFilter, stage })
+    assert.deepEqual(clients.items, companyFunnel.items)
+    assert.deepEqual(clients.totals, companyFunnel.totals)
+  }
+
   const direct = { inn: '0000000018', company: 'Прямое обращение', addr: '' }
-  const directPartner = await login('direct-client@example.test')
-  assert.equal((await api.request('/company', post(direct, directPartner))).status, 200)
-  assert.equal(responsible(direct.inn), undefined)
+  const directEmail = 'direct-client@example.test'
+  await login(directEmail)
+  assert.equal((await api.request('/sales/assign', post({ email: directEmail, manager: firstEmail }, lead))).status, 204)
+  const assignedEmail = await report(first, { client: directEmail })
+  assert.equal(assignedEmail.items[0]?.email, directEmail)
+  assert.deepEqual(assignedEmail.totals, { ...emailFunnel.totals, visits: 0 })
+  const unassignedPartner = await login('unassigned-client@example.test')
+  assert.equal((await api.request('/company', post(direct, unassignedPartner))).status, 200)
+  const unassigned = await report(lead, { view: 'clients', manager: 'unassigned' })
+  assert.equal(unassigned.items.find(item => item.inn === direct.inn)?.manager, null)
+  const assign = (cookie: string, inn: string, manager = secondEmail) => api.request('/sales/assign', post({ manager, inn }, cookie))
+  assert.equal((await assign(first, company.inn)).status, 403)
+  assert.equal((await assign(lead, company.inn)).status, 204)
   assert.equal((await assign(adminCookie, direct.inn)).status, 204)
-  assert.equal(responsible(direct.inn), secondEmail)
+  assert.equal((await findCompany({ branch: 'Санкт-Петербург' }))?.manager, secondEmail)
+  assert.ok(!(await report(first)).items.some(item => item.inn === company.inn))
+  const former = await report(first, companyFilter)
+  assert.deepEqual(former.totals, noClient)
+  assert.deepEqual(former.items, [])
+  assert.deepEqual((await report(second, companyFilter)).totals, companyFunnel.totals)
+  assert.deepEqual((await report(second, { client: direct.inn })).totals, { ...emailFunnel.totals, visits: 0 })
+  const transferred = await report(second)
+  for (const inn of [company.inn, direct.inn]) {
+    assert.equal(transferred.items.find(item => item.inn === inn)?.manager, secondEmail)
+  }
 
   async function loginAfterCooldown(email: string, source = '') {
     now += 60_001
     return login(email, source)
   }
+})
+
+void test('TC3. Первая публикация считается продажей, оплата не меняет статус кампании', async t => {
+  let now = Math.ceil(Date.now() / 86_400_000) * 86_400_000 + 9 * 3_600_000
+  t.mock.method(Date, 'now', () => now)
+  const managerEmail = 'campaign-manager@beeline.ru'
+  const manager = await login(managerEmail)
+  const email = 'sales-campaign@example.test'
+  const partner = await login(email, await referralVisit((await report(manager)).referral))
+  const company = { inn: '7701000001', company: 'Кофейня', addr: 'Москва, ул. Первая, 12' }
+  assert.equal((await api.request('/company', post(company, partner))).status, 200)
+  const contract = randomUUID()
+  const promo = {
+    code: 'SALES20', off: '20', cond: 'на первую покупку', site: 'shop.example.test', till: '2099-07-01',
+    fee: '9', check: '2500', via: 'постбэк', design: 'coffee-teal.png',
+    addresses: [company.addr], online: false, mode: 'manual', area: 'весь город', city: 'Москва',
+  } satisfies Promo
+
+  db.prepare('insert into campaign_contracts(id,email,inn,company,created_at) values (?,?,?,?,?)')
+    .run(contract, email, company.inn, company.company, now)
+  const submission = await api.request('/campaigns', post({ key: contract, inn: company.inn, promo, awaitSignature: true }, partner))
+  assert.equal(submission.status, 201, await submission.clone().text())
+  const { id } = await responseJson<{ id: string }>(submission)
+  const index = async (view: 'campaigns' | 'unpaid', stage?: ReportFilter['stage']) => {
+    const data = await report(manager, { view, client: company.inn, stage })
+    return { totals: data.totals, campaign: data.items.find(item => item.campaign?.id === id)?.campaign }
+  }
+  const move = (status: 'published' | 'stopped') => moveCampaign(id, moderatorEmail, { status, version: readReview(id).version })
+  const review = (reviewed: boolean, erid: string, paid = false) => updateReview(id, moderatorEmail, { reviewed, erid, paid, version: readReview(id).version })
+
+  const pending = await index('campaigns')
+  assert.equal(pending.campaign?.status, 'contract')
+  assert.equal(pending.campaign.publishedAt, null)
+  assert.equal(pending.campaign.signed, false)
+  assert.deepEqual(pending.totals, {
+    visits: 1, registrations: 1, clients: 1, campaigns: 1, signed: 0, sales: 0, paid: 0, unpaid: 0,
+  })
+  for (const stage of ['signed', 'sales', 'paid'] as const) {
+    assert.deepEqual(await index('campaigns', stage), { totals: pending.totals, campaign: undefined })
+  }
+  assert.equal((await api.request('/sales', post({ view: 'campaigns', stage: 'invalid' }, manager))).status, 400)
+  assert.equal(move('published').status, 422)
+  assert.equal(review(true, 'ExampleErid').status, 422)
+
+  db.prepare('update campaign_contracts set signed_at=? where id=?').run(now, contract)
+  const signed = await index('campaigns')
+  assert.equal(signed.totals.signed, pending.totals.signed + 1)
+  assert.equal(signed.campaign?.signed, true)
+  assert.deepEqual(await index('campaigns', 'signed'), signed)
+  assert.deepEqual(await index('campaigns', 'sales'), { totals: signed.totals, campaign: undefined })
+  assert.ok('review' in review(false, 'ExampleErid'))
+  assert.equal(move('published').status, 422)
+  assert.ok('review' in review(true, ''))
+  assert.equal(move('published').status, 422)
+  assert.equal(readReview(id).paid, false)
+
+  assert.ok('review' in review(true, 'ExampleErid'))
+  assert.ok('review' in move('published'))
+  const published = await index('campaigns')
+  assert.equal(published.campaign?.status, 'published')
+  assert.equal(published.campaign.paid, false)
+  assert.ok(published.campaign.publishedAt)
+  assert.equal(published.totals.sales, pending.totals.sales + 1)
+  assert.equal(published.totals.unpaid, pending.totals.unpaid + 1)
+  assert.deepEqual(await index('campaigns', 'sales'), published)
+  assert.deepEqual(await index('campaigns', 'paid'), { totals: published.totals, campaign: undefined })
+  assert.equal((await index('unpaid')).campaign?.id, id)
+
+  now += 1_000
+  assert.ok('review' in move('stopped'))
+  const stopped = await index('campaigns')
+  assert.equal(stopped.campaign?.status, 'stopped')
+  assert.equal(stopped.totals.sales, published.totals.sales)
+  now += 1_000
+  assert.ok('review' in move('published'))
+  const resumed = await index('campaigns')
+  assert.equal(resumed.campaign?.status, 'published')
+  assert.equal(resumed.totals.sales, published.totals.sales)
+  assert.equal(resumed.campaign.publishedAt, published.campaign.publishedAt)
+  assert.equal((await index('unpaid')).campaign?.id, id)
+
+  const forbiddenPayment = await staff.request('/api/v4/staff/submissions/' + id + '/review',
+    post({ reviewed: true, erid: 'ExampleErid', paid: true, version: readReview(id).version }, manager))
+  assert.equal(forbiddenPayment.status, 401)
+  assert.equal((await index('unpaid')).campaign?.paid, false)
+  assert.ok('review' in review(true, 'ExampleErid', true))
+  const settled = await index('campaigns')
+  const settledCampaign = settled.campaign
+  assert.ok(settledCampaign)
+  assert.equal(settledCampaign.status, 'published')
+  assert.equal(settledCampaign.paid, true)
+  assert.equal(settled.totals.sales, published.totals.sales)
+  assert.equal(settled.totals.paid, published.totals.paid + 1)
+  assert.deepEqual(await index('campaigns', 'paid'), settled)
+  assert.equal((await index('unpaid')).campaign, undefined)
+
+  now += 5 * 60_000
+  const admin = await login(adminEmail)
+  const replacementEmail = 'campaign-replacement@beeline.ru'
+  const replacement = await login(replacementEmail)
+  assert.ok('review' in move('stopped'))
+  db.prepare("update v4_submissions set data=json_set(data,'$.offer.until','2000-01-01') where id=?").run(id)
+  assert.equal(move('published').status, 422)
+  assert.equal((await index('campaigns')).campaign?.status, 'archived')
+
+  assert.equal((await api.request('/sales/assign', post({ inn: company.inn, manager: replacementEmail }, admin))).status, 204)
+  const filter = { view: 'campaigns', client: company.inn, stage: 'paid' } as const
+  const former = await report(manager, filter)
+  assert.deepEqual(former.items, [])
+  assert.equal(former.total, 0)
+  assert.deepEqual(former.totals, {
+    visits: 0, registrations: 0, clients: 0, campaigns: 0, signed: 0, sales: 0, paid: 0, unpaid: 0,
+  })
+  const transferred = await report(replacement, filter)
+  assert.equal(transferred.items[0]?.campaign?.id, id)
+  assert.deepEqual(transferred.totals, settled.totals)
 })

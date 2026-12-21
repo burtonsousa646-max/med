@@ -162,6 +162,21 @@ paths:
         '404': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /mvp/sales/team:
+    get:
+      operationId: getSalesTeam
+      summary: Получить сотрудников продаж для администратора или руководителя
+      tags: [Sales]
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Сотрудники продаж с ролями и филиалами
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SalesMember' }
+        '403': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
     post:
       operationId: updateSalesTeam
       security: [{ mvpSession: [] }]

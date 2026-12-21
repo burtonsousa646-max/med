@@ -53,6 +53,14 @@ export function MvpShell() {
     return <Navigate to={'/app/?'+next.toString()} replace/>
   }
   const sales = pathname === '/app/sales' || pathname === '/app/sales/'
+  const employees = '/app/staff/team'
+  if (session.data?.role === 'staff' && (pathname===employees || pathname===employees+'/')) return <Navigate to="/app/staff" replace/>
+  if (session.data?.role === 'lead' || session.data?.role === 'admin') {
+    if ((sales && params.get('view')==='team') || (entry && (back===employees || back==='/app/sales?view=team'))) {
+      return <Navigate to={employees} replace/>
+    }
+    if (pathname===employees || pathname===employees+'/') return <Outlet key={session.data.email} context={session.data}/>
+  }
   if (session.data?.role === 'manager' || session.data?.role === 'lead') {
     return sales ? <Outlet key={session.data.email} context={session.data}/> : <Navigate to="/app/sales" replace/>
   }

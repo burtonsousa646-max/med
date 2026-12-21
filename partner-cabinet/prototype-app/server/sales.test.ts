@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { after, test } from 'node:test'
 import { Hono } from 'hono'
 import type { MvpSession, Promo } from '../shared/mvp-promo.ts'
-import type { SalesCampaignDetails, SalesReport, SalesView } from '../shared/sales.ts'
+import type { SalesCampaignDetails, SalesMember, SalesReport, SalesView } from '../shared/sales.ts'
 import { responseJson } from './test-response.ts'
 
 process.env.DB_PATH = ':memory:'
@@ -85,19 +85,40 @@ void test('TC1. Роли продаж зависят от точного дом�
   assert.equal((await api.request('/sales', post({}))).status, 401)
   assert.equal((await api.request('/sales', post({}, moderator))).status, 403)
 
+  const listTeam = (cookie?: string) => api.request('/sales/team', get(cookie))
+  const readTeam = async (cookie: string) => {
+    const response = await listTeam(cookie)
+    assert.equal(response.status, 200, await response.clone().text())
+    return responseJson<SalesMember[]>(response)
+  }
+  assert.equal((await listTeam()).status, 401)
+  assert.equal((await listTeam(manager)).status, 403)
+  assert.equal((await listTeam(moderator)).status, 403)
+
   for (const email of ['roles-partner@example.test', 'roles-subdomain@sales.beeline.ru', 'roles-suffix@beeline.ru.example.test']) {
     const partner = await login(email)
     assert.equal(await role(partner), undefined, email)
     assert.equal((await api.request('/sales', post({}, partner))).status, 403, email)
+    assert.equal((await listTeam(partner)).status, 403, email)
   }
+
+  const otherMember: SalesMember = { email: otherManagerEmail, branch: '', role: 'manager' }
+  const promotedMember: SalesMember = { email: managerEmail, branch: '', role: 'manager' }
+  const colleagues = [otherMember, promotedMember]
+  assert.deepEqual(await readTeam(admin), colleagues)
 
   const team = (cookie: string, body: object) => api.request('/sales/team', post(body, cookie))
   assert.equal((await team(manager, { email: managerEmail, role: 'lead' })).status, 403)
   assert.equal((await team(admin, { email: managerEmail, role: 'lead' })).status, 204)
   assert.equal(await role(manager), 'lead')
+  promotedMember.role = 'lead'
+  assert.deepEqual(await readTeam(manager), colleagues)
   assert.equal((await report(manager)).role, 'lead')
   assert.equal((await team(manager, { email: otherManagerEmail, branch: 'Несуществующий регион' })).status, 422)
   assert.equal((await team(manager, { email: otherManagerEmail, branch: 'Москва' })).status, 204)
+  otherMember.branch = 'Москва'
+  assert.deepEqual(await readTeam(manager), colleagues)
+  assert.deepEqual(await readTeam(admin), colleagues)
   assert.equal((await report(admin)).team.find(member => member.email === otherManagerEmail)?.branch, 'Москва')
   assert.equal((await team(manager, { email: otherManagerEmail, role: 'lead' })).status, 403)
   assert.equal((await team(manager, { email: managerEmail, role: 'manager' })).status, 403)
@@ -107,6 +128,9 @@ void test('TC1. Роли продаж зависят от точного дом�
     post({ reviewed: true, paid: true, erid: 'ExampleErid', version: 0 }, manager))).status, 401)
   assert.equal((await team(admin, { email: managerEmail, role: 'manager' })).status, 204)
   assert.equal(await role(manager), 'manager')
+  assert.equal((await listTeam(manager)).status, 403)
+  promotedMember.role = 'manager'
+  assert.deepEqual(await readTeam(admin), colleagues)
   assert.equal((await report(manager)).role, 'manager')
   assert.equal((await team(manager, { email: otherManagerEmail, branch: 'Санкт-Петербург' })).status, 403)
   assert.equal((await staff.request('/api/v4/staff/submissions/search', post({}, manager))).status, 401)

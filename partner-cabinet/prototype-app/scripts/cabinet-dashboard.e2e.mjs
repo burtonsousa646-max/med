@@ -562,9 +562,13 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await page.keyboard.press('Escape')
   await page.getByRole('link',{name:'сотрудники',exact:true}).click()
   await page.getByRole('cell',{name:'owner@example.test'}).waitFor()
-  for(const name of ['Добавить сотрудника','У кого есть доступ']){
-    assert.deepEqual(await panelStyle(page.getByRole('region',{name})),glass)
-  }
+  await page.getByRole('cell',{name:'manager@beeline.ru'}).waitFor()
+  assert.deepEqual(await panelStyle(page.getByRole('region',{name:'Роли и филиалы'})),glass)
+  await page.getByRole('button',{name:'Добавить модератора'}).click()
+  const addModerator=page.getByRole('dialog',{name:'Добавить модератора'})
+  assert.deepEqual(await panelStyle(addModerator),overlay)
+  await page.keyboard.press('Escape')
+  await addModerator.waitFor({state:'hidden'})
   await page.getByRole('link',{name:'кампании',exact:true}).click()
   const taskLink=page.getByRole('link',{name:'задачи',exact:true})
   await taskLink.getByText('5').waitFor()

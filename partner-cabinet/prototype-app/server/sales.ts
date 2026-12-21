@@ -257,6 +257,12 @@ sales.post('/', small, async c => {
   return c.json(getReport(email,role,scope,view,q.trim(),page,stage))
 })
 
+sales.get('/team', c => {
+  const {role} = c.var.session
+  if (role !== 'admin' && role !== 'lead') return c.json(forbidden,403)
+  return c.json(salesTeam(''))
+})
+
 sales.post('/team', small, async c => {
   const body = await requestObject(c.req)
   const {email:actor,role} = c.var.session

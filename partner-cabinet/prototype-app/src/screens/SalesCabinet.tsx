@@ -14,7 +14,7 @@ import { FunnelStages } from './StaffFunnel'
 import './staff-flow.css'
 import './partner-statistics.css'
 import './staff-analytics.css'
-import './sales-cabinet.css'
+import { EditField, useSalesUpdate } from './SalesEdit'
 
 const stageLabels = [
   ['visits','Переходы'], ['registrations','Регистрации'], ['campaigns','Заявки'],
@@ -78,8 +78,9 @@ function Client({row,open}:{row:SalesRow;open?:()=>void}) {
     {row.name && row.email && <small>{row.email}</small>}</>
 }
 
-function Records({data,view,open}:{data:SalesReport;view:SalesView;open:(row:SalesRow)=>void}) {
+function Records({data,view,busy,save,open}:{data:SalesReport;view:SalesView;busy:boolean;save:(body:object)=>void;open:(row:SalesRow)=>void}) {
   const [campaignId,setCampaignId] = useState('')
+  const managers = data.team.filter(member=>member.role==='manager').map(({email})=>({label:email,value:email}))
   const manage = data.role!=='manager'
   return <><table className="crm-table" data-view={view}>
     <thead><tr><th>Клиент</th>
@@ -104,7 +105,9 @@ function Records({data,view,open}:{data:SalesReport;view:SalesView;open:(row:Sal
           <td data-field="Заявки">{row.campaigns}</td>
           <td data-field="Продажи">{row.sales}</td>
           <td data-field="Без оплаты">{row.unpaid}</td>
-          {manage && <td data-field="Менеджер">{manager||'Не назначен'}</td>}
+          {manage && <td data-field="Менеджер"><EditField key={manager} current={manager??''} label={'Менеджер · '+(inn||email)}
+            options={manager && managers.some(item=>item.value===manager) ? managers : [{value:manager??'',label:manager||'Не назначен'},...managers]}
+            disabled={busy} save={value=>{save({manager:value,...(inn?{inn}:{email})})}}/></td>}
         </>}
       </tr>
     })}</tbody>
@@ -125,6 +128,7 @@ export default function SalesCabinet() {
   const [manager,setManager] = useState(''), [branch,setBranch] = useState('')
   const [search,setSearch] = useState(state?.cabinetSearch ?? ''), [q,setQ] = useState(search)
   const [page,setPage] = useState(1)
+  const assign = useSalesUpdate('assign')
   const filter = {manager,branch,view,q,page,client:client?.key,stage}
   const report = useQuery({
     queryKey:['sales',email,role,filter], retry:false, gcTime:0, refetchInterval:30_000,
@@ -149,6 +153,7 @@ export default function SalesCabinet() {
     setPage(1)
     setSearch(term)
     setQ(term)
+    assign.reset()
   }
   const tabs = [
     ['clients','Клиенты',data?.totals.clients],['campaigns','Кампании',data?.totals.campaigns],
@@ -177,6 +182,8 @@ export default function SalesCabinet() {
       </div>}
     </div>
     {data && (!client || !!data.totals.clients) && <Funnel totals={data.totals} client={!!client} open={stage=>{show('campaigns',{client,stage})}} unpaid={()=>{show('unpaid',{client})}}/>}
+    {assign.isSuccess && <p role="status">Менеджер назначен.</p>}
+    {assign.isError && <p role="alert">{errorMessage(assign.error)}</p>}
     {report.isPending && <p role="status">Загружаем продажи…</p>}
     {report.error && <div role="alert">{errorMessage(report.error)} <button className="bl-btn bl-btn--s" onClick={()=>{show('clients');setManager('');setBranch('');void report.refetch()}}>Обновить</button></div>}
     {data && client && !data.totals.clients && <p role="status">Клиент недоступен. Вернитесь к списку клиентов.</p>}
@@ -192,7 +199,7 @@ export default function SalesCabinet() {
             <button type="submit" aria-label="Найти"><Search size={20}/></button>
           </form>
         </div>
-        {data.items.length ? <Records data={data} view={view} open={row=>{show('campaigns',{client:{key:row.inn||row.email,name:row.name||row.email}})}}/> :
+        {data.items.length ? <Records data={data} view={view} save={assign.mutate} busy={assign.isPending} open={row=>{show('campaigns',{client:{key:row.inn||row.email,name:row.name||row.email}})}}/> :
           <p className="crm-muted sales-note">{q||stage?'По этим условиям ничего не найдено.':view==='unpaid'?'Все опубликованные кампании оплачены.':view==='campaigns'?'Пока нет заявок.':canManage?'Пока нет клиентов.':'Когда клиент зарегистрируется по вашей ссылке, он появится здесь.'}</p>}
         {(pages>1||page>1)&&<footer className="crm-pagination"><button aria-label="Предыдущая страница" className="crm-icon" disabled={page===1} onClick={()=>{setPage(page-1)}}><ArrowLeft size={16}/></button>
           <span>{page} из {pages}</span>

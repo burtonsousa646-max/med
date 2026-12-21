@@ -19,9 +19,12 @@ import { CabinetGuide } from './CabinetGuide'
 const partnerLinks = [
   ['/app/campaigns','мои кампании',Megaphone], ['/app/statistics','статистика',ChartColumn], ['/app/materials','офлайн-материалы',PanelsTopLeft], ['/app/company','мои организации',Building2],
 ] as const
-const salesLink = ['/app/sales','продажи',ChartColumn] as const
+const employeesLink = ['/app/staff/team','сотрудники',Users] as const
 const staffLinks = [
-  ['/app/staff','кампании',Megaphone], [tasksPath,'задачи',ListChecks], ['/app/staff?catalog=1','реестр витрины',Rows3], ['/app/staff/team','сотрудники',Users], salesLink,
+  ['/app/staff','кампании',Megaphone], [tasksPath,'задачи',ListChecks], ['/app/staff?catalog=1','реестр витрины',Rows3], employeesLink, ['/app/sales','продажи',ChartColumn],
+] as const
+const salesLinks = [
+  ['/app/sales','продажи', ChartColumn], employeesLink,
 ] as const
 type NavItem = readonly [string,string,LucideIcon]
 type Panel = 'nav' | 'search' | 'events' | 'profile' | 'settings' | 'guide'
@@ -118,7 +121,7 @@ export function AccountCabinet({children,logout,confirmLeave,onSalesSearch}:{onS
   const location=useLocation(), nav=useNavigate()
   const panelLocation=useRef(location.key)
   const links:readonly NavItem[]=salesOnly
-    ? [salesLink]
+    ? salesLinks.filter(([path])=>session.role==='lead'||path!==employeesLink[0])
     : staff ? staffLinks.filter(([path])=>session.role==='admin'||(!path.endsWith('/team')&&path!=='/app/sales')) : partnerLinks
   const home=links[0][0], label=salesOnly?'кабинет продаж':staff ? 'кабинет сотрудника' : 'кабинет партнёра'
   const routeState:unknown=location.state

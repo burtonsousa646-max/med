@@ -35,12 +35,8 @@
 .staff-fields .bl-tag { margin-top: 4px; }
 .staff-offer .campaign-creative { margin-bottom: 16px; border-radius: var(--radius-500); }
 .staff-attachments { gap: 8px; margin-top: 16px; }
-.staff-member-form { align-items: end; gap: 12px; }
-.staff-member-form .bl-field { width: min(100%, 390px); }
+.staff-member-form { display: grid; gap: 16px; }
 .staff-member-form button { min-height: 44px; }
-.staff-member-feedback { margin: 14px 0 0; overflow-wrap: anywhere; }
-.staff-members-table td:first-child { overflow-wrap: anywhere; }
-.staff-members-table td:nth-child(2) { white-space: normal; }
 .partner-campaigns td:first-child { overflow-wrap: anywhere; }
 .partner-campaigns .bl-tag, .staff-table .bl-tag { white-space: nowrap; }
 .staff-login { width: min(1440px, 100%); margin-inline: auto; padding: 28px clamp(16px, 4vw, 48px) 48px; }
@@ -67,7 +63,6 @@
   .staff-table :is(th, td):nth-child(3) { display: none; }
   .staff-table :is(th, td):nth-child(4) { white-space: normal; }
   .staff-panel { padding: 16px; }
-  .staff-members-table :is(th, td):last-child { display: none; }
 }
 @media (max-width: 400px) {
   .staff-compact-offer { display: block; margin-top: 4px; }

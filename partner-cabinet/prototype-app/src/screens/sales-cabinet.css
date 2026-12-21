@@ -1,11 +1,13 @@
 #sales-title,#sales-list { scroll-margin-block-start:var(--cabinet-bar-offset) }
 .sales-intro { flex-wrap:wrap; gap:16px; overflow-wrap:anywhere }
 .sales-link { display:grid; gap:5px; width:min(100%,500px); font-size:.875rem; font-weight:500 }
-.sales-link>div,.sales-filters { display:flex; align-items:center; gap:8px; min-width:0 }
+.sales-link>div,.sales-filters,.sales-edit { display:flex; align-items:center; gap:8px; min-width:0 }
 .sales-link .bl-input { min-width:0; flex:1; text-overflow:ellipsis }
 .sales-link [role=status] { font-weight:400; color:var(--crm-muted) }
 .sales-filters { flex-wrap:wrap; max-width:100% }
 .sales-filters .bl-select-root { width:min(255px,100%) }
+.sales-edit { flex-wrap:wrap }
+.sales-edit .bl-select-root { width:100%; min-width:0 }
 .sales-report .ca-stage[data-step=registrations] { --fill:color-mix(in srgb,var(--ps-blue) 82%,var(--ps-teal)) }
 .sales-report .ca-stage[data-step=campaigns] { --fill:color-mix(in srgb,var(--ps-blue) 65%,var(--ps-teal)) }
 .sales-report .ca-stage[data-step=signed] { --fill:color-mix(in srgb,var(--ps-blue) 46%,var(--ps-teal)) }

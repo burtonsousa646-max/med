@@ -33,3 +33,9 @@ status: review
 **Выполнено локально.** [Требование R7](requirements.md) и [проверка TC6](test-plan.md).
 
 Связанные изменения — [API продаж](../../../partner-cabinet/prototype-app/server/sales.ts), [список кампаний](../../../partner-cabinet/prototype-app/src/screens/SalesCabinet.tsx), [карточка кампании](../../../partner-cabinet/prototype-app/src/screens/SalesCampaign.tsx), [навигация](../../../partner-cabinet/prototype-app/src/screens/AccountCabinet.tsx).
+
+## T6. Объединить управление ролями в «Сотрудниках»
+
+**Выполнено локально.** [Требования R1, R3, R8](requirements.md) и [проверка TC7](test-plan.md). Перенести роли продаж и филиалы в общую таблицу, убрать «Команду» и сохранить права каждой роли.
+
+Связанные изменения — [сотрудники](../../../partner-cabinet/prototype-app/src/screens/StaffTeam.tsx), [маршруты](../../../partner-cabinet/prototype-app/src/screens/MvpSession.tsx), [навигация](../../../partner-cabinet/prototype-app/src/screens/AccountCabinet.tsx), [API](../../../partner-cabinet/prototype-app/server/sales.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml).

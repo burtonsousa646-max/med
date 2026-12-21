@@ -130,6 +130,7 @@ model AccessRolePermission {
 }
 
 model SalesPoint {
+  revision       BigInt       @default(1)
   id             String       @id @db.Uuid
   organizationId String       @map("organization_id") @db.Uuid
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -138,6 +139,7 @@ model SalesPoint {
   isActive       Boolean      @default(true) @map("is_active")
 
   @@index([organizationId])
+  @@index([organizationId, id])
   @@map("sales_points")
 }
 
@@ -172,4 +174,22 @@ model EmployeeBranchAssignment {
 
   @@unique([employeeId, revision])
   @@map("employee_branch_assignments")
+}
+
+// Снимок позволяет повторить исходный ответ после следующих изменений точки.
+model SalesPointReceipt {
+  actorUserId    String   @map("actor_user_id") @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  idempotencyKey String   @map("idempotency_key") @db.Uuid
+  operation      String
+  requestHash    String   @map("request_hash")
+  salesPointId   String   @map("sales_point_id") @db.Uuid
+  revision       BigInt
+  name           String
+  address        String
+  isActive       Boolean  @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@id([actorUserId, organizationId, idempotencyKey])
+  @@map("sales_point_receipts")
 }

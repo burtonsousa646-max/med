@@ -29,7 +29,8 @@
                 "campaigns.submit",
                 "my-campaigns.access",
                 "organization.access",
-                "organization.invite"
+                "organization.invite",
+                "organization.points.manage"
               ],
               "role_code": "partner-manager"
             }
@@ -56,7 +57,7 @@
       "response": [
         {
           "contents": {
-            "content": "Cg9wYXJ0bmVyLW1hbmFnZXISEWNhbXBhaWducy5hcHByb3ZlEhBjYW1wYWlnbnMuY3JlYXRlEhBjYW1wYWlnbnMuZGVsZXRlEg5jYW1wYWlnbnMuZWRpdBIQY2FtcGFpZ25zLmxhdW5jaBIOY2FtcGFpZ25zLnJlYWQSEGNhbXBhaWducy5zdWJtaXQSE215LWNhbXBhaWducy5hY2Nlc3MSE29yZ2FuaXphdGlvbi5hY2Nlc3MSE29yZ2FuaXphdGlvbi5pbnZpdGU=",
+            "content": "Cg9wYXJ0bmVyLW1hbmFnZXISEWNhbXBhaWducy5hcHByb3ZlEhBjYW1wYWlnbnMuY3JlYXRlEhBjYW1wYWlnbnMuZGVsZXRlEg5jYW1wYWlnbnMuZWRpdBIQY2FtcGFpZ25zLmxhdW5jaBIOY2FtcGFpZ25zLnJlYWQSEGNhbXBhaWducy5zdWJtaXQSE215LWNhbXBhaWducy5hY2Nlc3MSE29yZ2FuaXphdGlvbi5hY2Nlc3MSE29yZ2FuaXphdGlvbi5pbnZpdGUSGm9yZ2FuaXphdGlvbi5wb2ludHMubWFuYWdl",
             "contentType": "application/protobuf;message=.platform.partners.v1.GetUserAccessResponse",
             "contentTypeHint": "BINARY",
             "encoded": "base64"

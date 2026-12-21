@@ -9,3 +9,9 @@ export type { SalesPointRepository, OfferOrganizationView } from './sales-point.
 export { SalesPoints } from './sales-points.ts'
 export type { AssignBranch, BranchRepository } from './branch.repository.ts'
 export { AssignEmployeeBranch, ResolvePlacementBranch } from './branches.ts'
+export { PointDirectory } from './point-directory.ts'
+export type {
+  PointDirectoryRepository,
+  PointCommand,
+  PointList,
+} from './point-directory.repository.ts'

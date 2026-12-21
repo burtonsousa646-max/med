@@ -27,6 +27,8 @@ export class GetUserAccess {
           switch (code) {
             case 'organization.register':
               return !profile.hasMembership
+            case 'organization.points.manage':
+              return profile.hasMembership && profile.role.code === 'partner-manager'
             case 'organization.invite':
               return profile.isFirstRepresentative
             case 'campaigns.submit':

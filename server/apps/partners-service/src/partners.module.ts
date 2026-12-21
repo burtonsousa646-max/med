@@ -3,6 +3,7 @@ import type { PartnersConfig } from '@platform/config'
 import { HealthModule } from '@platform/health'
 import {
   AssignEmployeeBranch,
+  PointDirectory,
   Invitations,
   EnsureUserProfile,
   GetUserAccess,
@@ -13,11 +14,12 @@ import {
   createDatabase,
   PARTNERS_DATABASE,
   PrismaBranchRepository,
+  PrismaPointDirectory,
   PrismaInvitations,
   PrismaProfileRepository,
   type PartnersDatabase,
 } from './infrastructure/prisma'
-import { InvitationController, ProfileController } from './presentation'
+import { InvitationController, ProfileController, PointDirectoryController } from './presentation'
 import { GrpcNotifications } from './infrastructure/grpc/notifications.ts'
 import { InvitationDeliveryWorker } from './application/invitation-delivery.ts'
 
@@ -30,8 +32,13 @@ export class PartnersModule {
     return {
       module: PartnersModule,
       imports: [HealthModule.register({ serviceName: SERVICE_NAME })],
-      controllers: [ProfileController, InvitationController],
+      controllers: [ProfileController, InvitationController, PointDirectoryController],
       providers: [
+        {
+          provide: PointDirectory,
+          inject: [PARTNERS_DATABASE],
+          useFactory: (db: PartnersDatabase) => new PointDirectory(new PrismaPointDirectory(db)),
+        },
         {
           provide: AssignEmployeeBranch,
           inject: [PARTNERS_DATABASE],

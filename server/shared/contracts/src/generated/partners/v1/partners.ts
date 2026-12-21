@@ -197,6 +197,76 @@ export interface AssignEmployeeBranchResponse {
   revision: number;
 }
 
+/** Ревизия начинается с 1. Отключение и повторная активация сохраняют идентификатор. */
+export interface OrganizationSalesPoint {
+  salesPointId: string;
+  name: string;
+  address: string;
+  isActive: boolean;
+  revision: number;
+}
+
+/** Редактор получает только поля выбора. Право изменения справочника не требуется. */
+export interface CampaignSalesPoint {
+  salesPointId: string;
+  name: string;
+  address: string;
+}
+
+export interface ListOrganizationSalesPointsRequest {
+  actorUserId: string;
+  cursor?:
+    | string
+    | undefined;
+  /** 1–100. */
+  limit: number;
+}
+
+export interface ListOrganizationSalesPointsResponse {
+  items: OrganizationSalesPoint[];
+  nextCursor?: string | undefined;
+}
+
+export interface ListCampaignSalesPointsRequest {
+  actorUserId: string;
+  cursor?:
+    | string
+    | undefined;
+  /** 1–100. */
+  limit: number;
+}
+
+export interface ListCampaignSalesPointsResponse {
+  items: CampaignSalesPoint[];
+  nextCursor?: string | undefined;
+}
+
+export interface CreateSalesPointRequest {
+  actorUserId: string;
+  idempotencyKey: string;
+  name: string;
+  address: string;
+}
+
+export interface CreateSalesPointResponse {
+  point: OrganizationSalesPoint | undefined;
+}
+
+export interface UpdateSalesPointRequest {
+  actorUserId: string;
+  idempotencyKey: string;
+  salesPointId: string;
+  expectedRevision: number;
+  name: string;
+  address: string;
+  /** Присутствие обязательно, отсутствие не должно отключить точку. */
+  isActive?: boolean | undefined;
+}
+
+export interface UpdateSalesPointResponse {
+  point: OrganizationSalesPoint | undefined;
+}
+
 export const PLATFORM_PARTNERS_V1_PACKAGE_NAME = "platform.partners.v1";
 
 /**
@@ -207,6 +277,23 @@ export const PLATFORM_PARTNERS_V1_PACKAGE_NAME = "platform.partners.v1";
  */
 
 export interface PartnersServiceClient {
+  /**
+   * Кабинет. Gateway передаёт пользователя из сессии, Partners определяет организацию.
+   * Справочник включает неактивные точки. Список для кампании содержит только активные.
+   */
+
+  listOrganizationSalesPoints(
+    request: ListOrganizationSalesPointsRequest,
+  ): Observable<ListOrganizationSalesPointsResponse>;
+
+  listCampaignSalesPoints(request: ListCampaignSalesPointsRequest): Observable<ListCampaignSalesPointsResponse>;
+
+  /** Только менеджер своей организации. При повторе проверять действующие права до квитанции. */
+
+  createSalesPoint(request: CreateSalesPointRequest): Observable<CreateSalesPointResponse>;
+
+  updateSalesPoint(request: UpdateSalesPointRequest): Observable<UpdateSalesPointResponse>;
+
   /** Только Launcher. Возвращает филиал, когда все регионы однозначно указывают на него. */
 
   resolvePlacementBranch(request: ResolvePlacementBranchRequest): Observable<ResolvePlacementBranchResponse>;
@@ -279,6 +366,35 @@ export interface PartnersServiceClient {
  */
 
 export interface PartnersServiceController {
+  /**
+   * Кабинет. Gateway передаёт пользователя из сессии, Partners определяет организацию.
+   * Справочник включает неактивные точки. Список для кампании содержит только активные.
+   */
+
+  listOrganizationSalesPoints(
+    request: ListOrganizationSalesPointsRequest,
+  ):
+    | Promise<ListOrganizationSalesPointsResponse>
+    | Observable<ListOrganizationSalesPointsResponse>
+    | ListOrganizationSalesPointsResponse;
+
+  listCampaignSalesPoints(
+    request: ListCampaignSalesPointsRequest,
+  ):
+    | Promise<ListCampaignSalesPointsResponse>
+    | Observable<ListCampaignSalesPointsResponse>
+    | ListCampaignSalesPointsResponse;
+
+  /** Только менеджер своей организации. При повторе проверять действующие права до квитанции. */
+
+  createSalesPoint(
+    request: CreateSalesPointRequest,
+  ): Promise<CreateSalesPointResponse> | Observable<CreateSalesPointResponse> | CreateSalesPointResponse;
+
+  updateSalesPoint(
+    request: UpdateSalesPointRequest,
+  ): Promise<UpdateSalesPointResponse> | Observable<UpdateSalesPointResponse> | UpdateSalesPointResponse;
+
   /** Только Launcher. Возвращает филиал, когда все регионы однозначно указывают на него. */
 
   resolvePlacementBranch(
@@ -379,6 +495,10 @@ export interface PartnersServiceController {
 export function PartnersServiceControllerMethods() {
   return function (constructor: Function) {
     const grpcMethods: string[] = [
+      "listOrganizationSalesPoints",
+      "listCampaignSalesPoints",
+      "createSalesPoint",
+      "updateSalesPoint",
       "resolvePlacementBranch",
       "assignEmployeeBranch",
       "ensureUserProfile",

@@ -9,6 +9,13 @@ import "google/protobuf/timestamp.proto";
 // ABORTED (409). Для занятого ИНН — ALREADY_EXISTS с кодом invitation_required.
 // Временная недоступность — UNAVAILABLE. Профиль и контакты выдаются доверенным потребителям.
 service PartnersService {
+  // Кабинет. Gateway передаёт пользователя из сессии, Partners определяет организацию.
+  // Справочник включает неактивные точки. Список для кампании содержит только активные.
+  rpc ListOrganizationSalesPoints(ListOrganizationSalesPointsRequest) returns (ListOrganizationSalesPointsResponse);
+  rpc ListCampaignSalesPoints(ListCampaignSalesPointsRequest) returns (ListCampaignSalesPointsResponse);
+  // Только менеджер своей организации. При повторе проверять действующие права до квитанции.
+  rpc CreateSalesPoint(CreateSalesPointRequest) returns (CreateSalesPointResponse);
+  rpc UpdateSalesPoint(UpdateSalesPointRequest) returns (UpdateSalesPointResponse);
   // Только Launcher. Возвращает филиал, когда все регионы однозначно указывают на него.
   rpc ResolvePlacementBranch(ResolvePlacementBranchRequest) returns (ResolvePlacementBranchResponse);
   // Только менеджер платформы. Повтор и конфликт проверяются по ключу и ревизии.
@@ -213,4 +220,68 @@ message AssignEmployeeBranchRequest {
 message AssignEmployeeBranchResponse {
   string branch_id = 1;
   uint32 revision = 2;
+}
+
+// Ревизия начинается с 1. Отключение и повторная активация сохраняют идентификатор.
+message OrganizationSalesPoint {
+  string sales_point_id = 1;
+  string name = 2;
+  string address = 3;
+  bool is_active = 4;
+  uint32 revision = 5;
+}
+
+// Редактор получает только поля выбора. Право изменения справочника не требуется.
+message CampaignSalesPoint {
+  string sales_point_id = 1;
+  string name = 2;
+  string address = 3;
+}
+
+message ListOrganizationSalesPointsRequest {
+  string actor_user_id = 1;
+  optional string cursor = 2;
+  uint32 limit = 3; // 1–100.
+}
+
+message ListOrganizationSalesPointsResponse {
+  repeated OrganizationSalesPoint items = 1;
+  optional string next_cursor = 2;
+}
+
+message ListCampaignSalesPointsRequest {
+  string actor_user_id = 1;
+  optional string cursor = 2;
+  uint32 limit = 3; // 1–100.
+}
+
+message ListCampaignSalesPointsResponse {
+  repeated CampaignSalesPoint items = 1;
+  optional string next_cursor = 2;
+}
+
+message CreateSalesPointRequest {
+  string actor_user_id = 1;
+  string idempotency_key = 2;
+  string name = 3;
+  string address = 4;
+}
+
+message CreateSalesPointResponse {
+  OrganizationSalesPoint point = 1;
+}
+
+message UpdateSalesPointRequest {
+  string actor_user_id = 1;
+  string idempotency_key = 2;
+  string sales_point_id = 3;
+  uint32 expected_revision = 4;
+  string name = 5;
+  string address = 6;
+  // Присутствие обязательно, отсутствие не должно отключить точку.
+  optional bool is_active = 7;
+}
+
+message UpdateSalesPointResponse {
+  OrganizationSalesPoint point = 1;
 }

@@ -7,7 +7,14 @@ servers:
   - url: /api
 tags:
   - name: campaign-launcher
+  - name: partners
 paths:
+  /v1/partners/sales-points:
+    $ref: ../openapi-shared/sales-points.yaml#/pathItems/organization
+  /v1/partners/sales-points/{salesPointId}:
+    $ref: ../openapi-shared/sales-points.yaml#/pathItems/point
+  /v1/campaign/sales-points:
+    $ref: ../openapi-shared/sales-points.yaml#/pathItems/campaign
   /v1/campaign/drafts/{draftId}/launch:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/launch
   /v1/campaign/drafts/{draftId}/contracts/{contractVersionId}:

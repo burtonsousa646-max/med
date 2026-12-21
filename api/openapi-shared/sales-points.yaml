@@ -1,0 +1,230 @@
+pathItems:
+  organization:
+    get:
+      operationId: listOrganizationSalesPoints
+      summary: Получить активные и неактивные точки своей организации
+      tags: [partners]
+      security:
+        - Access: []
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: Страница точек
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationSalesPointPage'
+        '400':
+          $ref: ./auth-partners.yaml#/components/responses/AuthPartnersInvalidRequest
+        '401':
+          $ref: ./auth-partners.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./auth-partners.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./auth-partners.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./auth-partners.yaml#/components/responses/Limited
+        '500':
+          $ref: ./auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ./auth-partners.yaml#/components/responses/Unavailable
+    post:
+      operationId: createSalesPoint
+      summary: Создать активную точку своей организации
+      tags: [partners]
+      security:
+        - Access: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSalesPoint'
+      responses:
+        '201':
+          description: Сохранённая точка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationSalesPoint'
+        '400':
+          $ref: ./auth-partners.yaml#/components/responses/AuthPartnersInvalidRequest
+        '401':
+          $ref: ./auth-partners.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./auth-partners.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./auth-partners.yaml#/components/responses/NotFound
+        '409':
+          $ref: ./auth-partners.yaml#/components/responses/Conflict
+        '413':
+          $ref: ./auth-partners.yaml#/components/responses/TooLarge
+        '415':
+          $ref: ./auth-partners.yaml#/components/responses/Unsupported
+        '429':
+          $ref: ./auth-partners.yaml#/components/responses/Limited
+        '500':
+          $ref: ./auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ./auth-partners.yaml#/components/responses/Unavailable
+  point:
+    put:
+      operationId: updateSalesPoint
+      summary: Заменить название, адрес и признак активности точки
+      tags: [partners]
+      security:
+        - Access: []
+      parameters:
+        - name: salesPointId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateSalesPoint'
+      responses:
+        '200':
+          description: Сохранённая точка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrganizationSalesPoint'
+        '400':
+          $ref: ./auth-partners.yaml#/components/responses/AuthPartnersInvalidRequest
+        '401':
+          $ref: ./auth-partners.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./auth-partners.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./auth-partners.yaml#/components/responses/NotFound
+        '409':
+          $ref: ./auth-partners.yaml#/components/responses/Conflict
+        '413':
+          $ref: ./auth-partners.yaml#/components/responses/TooLarge
+        '415':
+          $ref: ./auth-partners.yaml#/components/responses/Unsupported
+        '429':
+          $ref: ./auth-partners.yaml#/components/responses/Limited
+        '500':
+          $ref: ./auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ./auth-partners.yaml#/components/responses/Unavailable
+  campaign:
+    get:
+      operationId: listCampaignSalesPoints
+      summary: Получить активные точки для выбора в кампании
+      tags: [partners]
+      security:
+        - Access: []
+      parameters:
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/cursor'
+      responses:
+        '200':
+          description: Страница точек
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CampaignSalesPointPage'
+        '400':
+          $ref: ./auth-partners.yaml#/components/responses/AuthPartnersInvalidRequest
+        '401':
+          $ref: ./auth-partners.yaml#/components/responses/Unauthorized
+        '403':
+          $ref: ./auth-partners.yaml#/components/responses/Forbidden
+        '404':
+          $ref: ./auth-partners.yaml#/components/responses/NotFound
+        '429':
+          $ref: ./auth-partners.yaml#/components/responses/Limited
+        '500':
+          $ref: ./auth-partners.yaml#/components/responses/Internal
+        '503':
+          $ref: ./auth-partners.yaml#/components/responses/Unavailable
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { type: string, format: uuid }
+    limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    cursor:
+      name: cursor
+      in: query
+      schema: { type: string, minLength: 1 }
+  schemas:
+    SalesPointText:
+      type: string
+      minLength: 1
+      description: После удаления пробелов по краям значение не должно быть пустым.
+    SalesPointRevision:
+      type: integer
+      minimum: 1
+      maximum: 4294967295
+    CreateSalesPoint:
+      type: object
+      additionalProperties: false
+      required: [name, address]
+      properties:
+        name: { $ref: '#/components/schemas/SalesPointText' }
+        address: { $ref: '#/components/schemas/SalesPointText' }
+    UpdateSalesPoint:
+      type: object
+      additionalProperties: false
+      required: [name, address, isActive, revision]
+      properties:
+        name: { $ref: '#/components/schemas/SalesPointText' }
+        address: { $ref: '#/components/schemas/SalesPointText' }
+        isActive: { type: boolean }
+        revision: { $ref: '#/components/schemas/SalesPointRevision' }
+    OrganizationSalesPoint:
+      type: object
+      additionalProperties: false
+      required: [id, name, address, isActive, revision]
+      properties:
+        id: { type: string, format: uuid }
+        name: { $ref: '#/components/schemas/SalesPointText' }
+        address: { $ref: '#/components/schemas/SalesPointText' }
+        isActive: { type: boolean }
+        revision: { $ref: '#/components/schemas/SalesPointRevision' }
+    CampaignSalesPoint:
+      type: object
+      additionalProperties: false
+      required: [id, name, address]
+      properties:
+        id: { type: string, format: uuid }
+        name: { $ref: '#/components/schemas/SalesPointText' }
+        address: { $ref: '#/components/schemas/SalesPointText' }
+    OrganizationSalesPointPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/OrganizationSalesPoint'
+        nextCursor: { type: string, minLength: 1 }
+    CampaignSalesPointPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/CampaignSalesPoint'
+        nextCursor: { type: string, minLength: 1 }

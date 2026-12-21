@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto'
 import { after, test } from 'node:test'
 import { Hono } from 'hono'
 import type { MvpSession, Promo } from '../shared/mvp-promo.ts'
+import { emptyCampaignDraft } from '../shared/campaign-draft.ts'
+import type { CatalogListItem } from '../shared/market-catalog.ts'
 import type { SalesBranchOverview, SalesCampaignDetails, SalesMember, SalesReport, SalesView } from '../shared/sales.ts'
 import { responseJson } from './test-response.ts'
 
@@ -492,4 +494,67 @@ void test('TC3. Первая публикация считается прода�
   const transferred = await report(replacement, filter)
   assert.equal(transferred.items[0]?.campaign?.id, id)
   assert.deepEqual(transferred.totals, settled.totals)
+})
+
+void test('TC9. Предложения показывают филиал и руководителей только администратору', async t => {
+  const now = Date.now() + 3 * 86_400_000
+  t.mock.method(Date, 'now', () => now)
+  const admin = await login(adminEmail)
+  const moderator = await login(moderatorEmail)
+  const managers = ['catalog-omsk@beeline.ru', 'catalog-tomsk@beeline.ru', 'catalog-other@beeline.ru']
+  const leads = ['catalog-z@beeline.ru', 'catalog-a@beeline.ru', 'catalog-b@beeline.ru']
+  for (const email of [...managers, ...leads]) await login(email)
+  const update = async (email: string, fields: object) => {
+    assert.equal((await api.request('/sales/team', post({ email, ...fields }, admin))).status, 204)
+  }
+  for (const [i, branch] of ['Омская область', 'Томская область', 'Краснодарский край'].entries()) await update(managers[i], { branch })
+  for (const [i, branch] of ['Омская область', 'Омская область', 'Томская область'].entries()) {
+    await update(leads[i], { role: 'lead' })
+    await update(leads[i], { branch })
+  }
+  const insert = db.prepare('insert into v4_submissions(id,draft_id,digest,data,submitted_at,mail_next_at) values(?,?,?,?,?,?)')
+  const assign = db.prepare('insert into sales_owners(inn,manager) values(?,?)')
+  function addOffer(inn:string) {
+    const id = randomUUID()
+    const draft = emptyCampaignDraft()
+    const data = { ...draft, business: { ...draft.business, inn, name: 'Проверка каталога TC9 ' + inn } }
+    insert.run(id, id, 'fixture', JSON.stringify(data), Date.now(), Date.now())
+    return id
+  }
+  for (const [i, inn] of ['7701000901', '7701000902', '7701000903', '7701000904'].entries()) {
+    addOffer(inn)
+    if (i < managers.length) assign.run(inn, managers[i])
+  }
+  const request = (cookie: string, sort = '', offset = 0) => staff.request('/api/v4/staff/offers?' +
+    new URLSearchParams({q:'Проверка каталога TC9', sort, offset:String(offset)}).toString(), get(cookie))
+  const items = async (cookie: string, sort = '', offset = 0) => {
+    const response = await request(cookie, sort, offset)
+    assert.equal(response.status, 200, await response.clone().text())
+    return (await responseJson<{ items: CatalogListItem[] }>(response)).items
+  }
+  const rows = await items(admin)
+  assert.equal(rows.length, 4)
+  assert.deepEqual(rows.map(row => [row.branch, row.leads]).sort(), [
+    ['', []], ['Краснодарский край', []], ['Омская область', [leads[1], leads[0]]], ['Томская область', [leads[2]]],
+  ].sort())
+  for (const [sort, expected] of [
+    ['branch', ['Краснодарский край', 'Омская область', 'Томская область', '']],
+    ['-branch', ['Томская область', 'Омская область', 'Краснодарский край', '']],
+    ['lead', [leads[1], leads[2], '', '']],
+    ['-lead', [leads[2], leads[1], '', '']],
+  ] as const) {
+    const sorted = await items(admin, sort)
+    assert.deepEqual(sorted.map(row => sort.endsWith('branch') ? row.branch : row.leads?.[0] ?? ''), expected)
+    assert.equal((await request(moderator, sort)).status, 403)
+  }
+  for (const row of await items(moderator)) {
+    assert.equal('branch' in row, false)
+    assert.equal('leads' in row, false)
+  }
+  assert.equal((await request(admin, 'unknown')).status, 400)
+  for (let i=0; i<40; i++) addOffer('7701000901')
+  const first = await items(admin, 'branch'), second = await items(admin, 'branch', 40)
+  assert.equal(first.length, 40)
+  assert.equal(new Set([...first, ...second].map(row=>row.key)).size, 44)
+  assert.deepEqual(second.map(row=>row.branch), ['Омская область', 'Омская область', 'Томская область', ''])
 })

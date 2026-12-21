@@ -14,6 +14,7 @@ import { campaignCardCopy, moveCampaign, readPartnerCampaign, readReview, update
 import { accountCookie, accountSession } from './mvp.ts'
 import { configuredRoles, roleForEmail } from './staff-role.ts'
 import { staffCatalog, staffCatalogRecord, editMarket } from './market-catalog.ts'
+import { isCatalogSort } from '../shared/market-catalog.ts'
 import { db } from './db.ts'
 import { readPartnerRegistry } from './partner-registry.ts'
 import type { RegistryDetails } from '../shared/partner-details.ts'
@@ -196,8 +197,10 @@ export function createV4Staff(
   protectedRoutes.post('/dashboard/rows', smallBody, async c => c.json(cabinetList(dashboardSearchParams(await jsonBody(c.req.raw)),undefined,staffEmails)))
   protectedRoutes.get('/offers', c=>{
     const query=(c.req.query('q') ?? '').trim(), offset=Number(c.req.query('offset') ?? 0)
-    if (query.length>200 || !Number.isSafeInteger(offset) || offset<0) return c.json({message:'Проверьте параметры поиска'},400)
-    return c.json(staffCatalog(query,offset,c.req.query('status') ?? ''))
+    const sort=c.req.query('sort') ?? '', admin=c.var.staff.role==='admin'
+    if (query.length>200 || !Number.isSafeInteger(offset) || offset<0 || !isCatalogSort(sort)) return c.json({message:'Проверьте параметры поиска'},400)
+    if (sort && !admin) return c.json({message:'Сортировка по данным продаж доступна только администратору.'},403)
+    return c.json(staffCatalog(query,offset,c.req.query('status') ?? '',admin ? {sort,staffEmails} : undefined))
   })
   protectedRoutes.get('/offers/:key', c=>{
     const item=staffCatalogRecord(c.req.param('key'))

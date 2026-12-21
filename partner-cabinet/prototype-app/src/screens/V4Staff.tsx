@@ -106,7 +106,7 @@ function SubmissionDetails({ email, id, onExpired }: { email: string; id: string
       focus.focus({preventScroll:true})
     })
   }
-  const back=fromCatalog?'Реестр витрины':origin?.tasks?'К задачам':origin?.report?'К аналитике':origin&&(origin.search||origin.params.has('status')||origin.params.has('page')||origin.params.has('sort'))?'К результатам':'Все кампании'
+  const back=fromCatalog?'Все предложения':origin?.tasks?'К задачам':origin?.report?'К аналитике':origin&&(origin.search||origin.params.has('status')||origin.params.has('page')||origin.params.has('sort'))?'К результатам':'Все кампании'
   useEffect(()=>{window.scrollTo(0,0)},[editing,id])
   return <>
     <div className="sf-case-nav">
@@ -290,7 +290,7 @@ export default function V4Staff() {
       logout={<button data-cabinet-logout type="button" className="bl-btn bl-btn--s" disabled={signingOut} onClick={() => void logout()}><LogOut size={16} aria-hidden="true"/>выйти</button>}>
         {error !== null && error !== undefined && <Retry error={error} retry={() => void logout()}/>}
         {contractId ? <StaffContract email={email} id={contractId} onExpired={expired}/> : offersPage && !offerKey ? <Navigate replace to={{pathname:home,search:location.search}} state={routeState}/>
-          : offerKey || (!id && params.get('catalog')==='1') ? <StaffOffers offerKey={offerKey} email={email} request={staffRequest} onExpired={expired}/>
+          : offerKey || (!id && params.get('catalog')==='1') ? <StaffOffers admin={session.role==='admin'} offerKey={offerKey} email={email} request={staffRequest} onExpired={expired}/>
           : id ? <SubmissionDetails key={id} email={email} id={id} onExpired={expired}/>
           : params.get('view')==='tasks' ? <StaffTasks email={email} onExpired={expired}/>
           : <CampaignBoard email={email} onExpired={expired}/>}

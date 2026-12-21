@@ -2214,6 +2214,18 @@ export interface components {
             description: string;
             group: string;
         };
+        CatalogPage: {
+            total: number;
+            items: components["schemas"]["CatalogListItem"][];
+        };
+        CatalogListItem: components["schemas"]["CatalogRecord"] & components["schemas"]["StaffSalesColumns"];
+        /** @description Только для администратора. В ответах партнёру и модератору эти поля отсутствуют. */
+        StaffSalesColumns: {
+            /** @description Филиал ответственного менеджера или пустая строка. */
+            branch?: string;
+            /** @description Руководители филиала в алфавитном порядке. */
+            leads?: string[];
+        };
         CatalogRecord: {
             /** Format: uuid */
             key: string;
@@ -4437,6 +4449,8 @@ export interface operations {
             query?: {
                 q?: string;
                 status?: "published" | "unpublished" | "expired";
+                /** @description Только для администратора. Минус задаёт обратный порядок. Пустые значения идут в конце. */
+                sort?: "branch" | "-branch" | "lead" | "-lead";
                 offset?: number;
             };
             header?: never;
@@ -4445,16 +4459,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Реестр предложений */
+            /** @description Все предложения партнёров и акции билайна */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        total: number;
-                        items: components["schemas"]["CatalogRecord"][];
-                    };
+                    "application/json": components["schemas"]["CatalogPage"];
                 };
             };
             default: components["responses"]["Error"];

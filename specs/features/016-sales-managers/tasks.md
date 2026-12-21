@@ -45,3 +45,9 @@ status: review
 **Выполнено локально.** [Требования R3, R6, R7, R9](requirements.md) и [проверка TC8](test-plan.md). Добавить сводку, график и недавние кампании филиала.
 
 Связанные изменения — [обзор филиала](../../../partner-cabinet/prototype-app/src/screens/BranchOverview.tsx), [продажи](../../../partner-cabinet/prototype-app/src/screens/SalesCabinet.tsx), [сервер](../../../partner-cabinet/prototype-app/server/sales.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml), [график](../../../partner-cabinet/prototype-app/src/screens/CabinetTrend.tsx).
+
+## T8. Обновить «Все предложения» и добавить сортировки
+
+**Выполнено локально.** [Требования R10, R11](requirements.md) и [проверки TC9, TC10](test-plan.md). Переименовать пункт меню, ограничить настройки по роли, добавить сортировку по филиалу и руководителю.
+
+Связанные изменения — [оболочка](../../../partner-cabinet/prototype-app/src/screens/AccountCabinet.tsx), [предложения](../../../partner-cabinet/prototype-app/src/screens/StaffOffers.tsx), [выборка](../../../partner-cabinet/prototype-app/server/market-catalog.ts), [права](../../../partner-cabinet/prototype-app/server/v4-staff.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml).

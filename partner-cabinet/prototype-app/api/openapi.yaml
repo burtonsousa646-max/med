@@ -923,18 +923,17 @@ paths:
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 200 } }
         - { name: status, in: query, schema: { type: string, enum: [published, unpublished, expired] } }
+        - name: sort
+          in: query
+          description: Только для администратора. Минус задаёт обратный порядок. Пустые значения идут в конце.
+          schema: { type: string, enum: [branch, '-branch', lead, '-lead'] }
         - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
       responses:
         '200':
-          description: Реестр предложений
+          description: Все предложения партнёров и акции билайна
           content:
             application/json:
-              schema:
-                type: object
-                required: [total, items]
-                properties:
-                  total: { type: integer }
-                  items: { type: array, items: { $ref: '#/components/schemas/CatalogRecord' } }
+              schema: { $ref: '#/components/schemas/CatalogPage' }
         default: { $ref: '#/components/responses/Error' }
   /v4/staff/offers/{key}:
     parameters: [{ name: key, in: path, required: true, schema: { type: string, format: uuid } }]
@@ -2255,6 +2254,25 @@ components:
         condition: { type: string, maxLength: 700 }
         description: { type: string, maxLength: 12000 }
         group: { type: string }
+    CatalogPage:
+      type: object
+      required: [total, items]
+      properties:
+        total: { type: integer }
+        items: { type: array, items: { $ref: '#/components/schemas/CatalogListItem' } }
+    CatalogListItem:
+      allOf:
+        - { $ref: '#/components/schemas/CatalogRecord' }
+        - { $ref: '#/components/schemas/StaffSalesColumns' }
+    StaffSalesColumns:
+      type: object
+      description: Только для администратора. В ответах партнёру и модератору эти поля отсутствуют.
+      properties:
+        branch: { type: string, description: Филиал ответственного менеджера или пустая строка. }
+        leads:
+          type: array
+          description: Руководители филиала в алфавитном порядке.
+          items: { type: string, format: email }
     CatalogRecord:
       type: object
       required: [key, origin, status, version, fields, publicId]

@@ -21,7 +21,7 @@ const partnerLinks = [
 ] as const
 const employeesLink = ['/app/staff/team','сотрудники',Users] as const
 const staffLinks = [
-  ['/app/staff','кампании',Megaphone], [tasksPath,'задачи',ListChecks], ['/app/staff?catalog=1','реестр витрины',Rows3], employeesLink, ['/app/sales','продажи',ChartColumn],
+  ['/app/staff','кампании',Megaphone], [tasksPath,'задачи',ListChecks], ['/app/staff?catalog=1','все предложения',Rows3], employeesLink, ['/app/sales','продажи',ChartColumn],
 ] as const
 const salesLinks = [
   ['/app/sales','продажи', ChartColumn], employeesLink,
@@ -109,6 +109,7 @@ function AiAssistantsBanner({placement}: {placement: BannerPlacement}) {
 export function AccountCabinet({children,logout,confirmLeave,onSalesSearch}:{onSalesSearch?:(text:string)=>void;logout:ReactNode;children:ReactNode;confirmLeave?:()=>boolean}) {
   const session=useMvpSession(), staff=!!session.role
   const salesOnly = session.role==='manager' || session.role==='lead'
+  const canCustomize = session.role==='staff'
   const [panel,setPanel]=useState<Panel|null>(null), [search,setSearch]=useState('')
   const [rail,setRail]=usePreference('rail','full'), [theme,setTheme]=usePreference('theme','light')
   const [density,setDensity]=usePreference('density','normal'), [width,setWidth]=usePreference('width','wide')
@@ -201,7 +202,7 @@ export function AccountCabinet({children,logout,confirmLeave,onSalesSearch}:{onS
       <div className="crm-tools"><button className="crm-search-trigger" onClick={openSearch} aria-label="Поиск по кабинету" aria-haspopup="dialog" title={'Поиск по кабинету ('+searchShortcut+')'}><Search size={17}/><span>поиск</span><kbd>{searchShortcut}</kbd></button>
       {!salesOnly && <button className="crm-guide-trigger" onClick={openGuide} aria-label="С чего начать" aria-haspopup="dialog" title="С чего начать"><BookOpen size={18}/>{guideSeen==='no' && <span>С чего начать</span>}</button>}
       <button className="crm-icon crm-theme-toggle" onClick={()=> { setTheme(dark?'light':'dark'); }} aria-label={dark?'Включить светлую тему':'Включить тёмную тему'} title={dark?'Светлая тема':'Тёмная тема'}>{dark?<Sun/>:<Moon/>}</button>
-      {(staff && !salesOnly) && <button className="crm-icon crm-settings-trigger" onClick={()=> { setPanel('settings'); }} aria-label="Настройки интерфейса" aria-haspopup="dialog" title="Настройки интерфейса"><Settings2/></button>}
+      {canCustomize && <button className="crm-icon crm-settings-trigger" onClick={()=> { setPanel('settings'); }} aria-label="Настройки интерфейса" aria-haspopup="dialog" title="Настройки интерфейса"><Settings2/></button>}
       {!salesOnly && <button className="crm-icon crm-bell" onClick={()=> { setPanel('events'); }} aria-label="Последние события" aria-haspopup="dialog" title={unread?`Новых событий · ${unread}`:'Последние события'}><Bell/>{unread>0&&<b>{unread}</b>}</button>}
       <button className="crm-avatar" aria-label="Открыть профиль" aria-haspopup="dialog" title="Профиль" onClick={()=> { setPanel('profile'); }}>{initials}</button></div>
     </header><main id="cabinet-content" className="cab-main crm-main" tabIndex={-1}>{children}</main></div>
@@ -209,13 +210,13 @@ export function AccountCabinet({children,logout,confirmLeave,onSalesSearch}:{onS
       title={{nav:label,search:'Поиск по кабинету',events:'Последние события',profile:'Профиль',settings:'Настройки интерфейса',guide:'С чего начать'}[panel]}>
       {panel==='nav' && <>{navigation()}
         {staff && <Link className="crm-navlink" to="/market/"><Store size={18}/>витрина предложений</Link>}
-        {(staff && !salesOnly) ? <button className="crm-navlink" onClick={()=> { setPanel('settings'); }}><Settings2 size={18}/>Настройки интерфейса</button>
+        {canCustomize ? <button className="crm-navlink" onClick={()=> { setPanel('settings'); }}><Settings2 size={18}/>Настройки интерфейса</button>
           : <button className="crm-navlink" onClick={()=> { setTheme(dark?'light':'dark'); }}>{dark?<Sun size={18}/>:<Moon size={18}/>}{dark?'Включить светлую тему':'Включить тёмную тему'}</button>}
         {!staff && <AiAssistantsBanner placement="partner_cabinet_mobile_menu"/>}</>}
       {panel==='guide' && <CabinetGuide staff={staff} close={close}/>}
       {panel==='profile' && <div className="crm-profile"><span className="crm-profile-mark"><UserRound/></span><h3>{profile}</h3><p>{session.email}</p><p>{label}</p>
         {!staff && <Link to="/app/company" className="bl-btn" onClick={close}>мои организации</Link>}{logout}</div>}
-      {(staff && !salesOnly) && panel==='settings' && <div className="crm-preferences">{([
+      {canCustomize && panel==='settings' && <div className="crm-preferences">{([
         ['Оформление',theme,setTheme,[['light','Светлое'],['dark','Тёмное'],['system','Системное']]],
         ['Плотность таблиц',density,setDensity,[['normal','Обычная'],['compact','Компактная']]],
         ['Навигация',orientation,setOrientation,[['vertical','Боковая'],['horizontal','Верхняя']]],

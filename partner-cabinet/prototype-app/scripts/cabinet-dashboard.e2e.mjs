@@ -36,6 +36,10 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
         confirmedAt:i===2 ? r.submittedAt+120*60_000 : null,
       },
     }))})
+    if(path==='/api/mvp/sales/team'){
+      if(role==='staff')errors.push('Модератор запросил данные сотрудников продаж')
+      return route.fulfill({json:[{email:'manager@beeline.ru',role:'manager',branch:'Москва'}]})
+    }
     if(path==='/api/v4/staff/team')return route.fulfill({json:{members:[{email:'owner@example.test',role:'admin',addedAt:null}]}})
     if(path==='/api/v4/staff/dashboard')return route.fulfill({json:summary})
     if(path==='/api/v4/staff/dashboard/rows'){
@@ -424,6 +428,8 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await page.goto(origin+'/app/staff/')
   await page.getByRole('button',{name:'Открыть меню'}).click()
   await mobileMenu.waitFor()
+  assert.equal(await mobileMenu.getByRole('button',{name:'Настройки интерфейса'}).count(),0)
+  await mobileMenu.getByRole('button',{name:/Включить .*тему/}).waitFor()
   assert.equal(await storefront(mobileMenu).getAttribute('href'),'/market/')
   assert.equal(await mobileMenu.getByText(aiAssistantsTitle,{exact:true}).count(),0)
   await page.keyboard.press('Escape')
@@ -542,24 +548,8 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await page.setViewportSize({width:1761,height:1000})
   assert.ok(await board.evaluate(el=>el.scrollWidth<=el.clientWidth))
   assert.equal(await jump.isVisible(),false)
-  const settings=page.getByRole('dialog',{name:'Настройки интерфейса'})
-  await page.getByRole('button',{name:'Настройки интерфейса'}).click()
-  assert.deepEqual(await panelStyle(settings),overlay)
-  await settings.getByRole('radio',{name:'Ограниченная'}).check()
-  assert.ok(await page.locator('.cb-stage-jump').isVisible())
-  assert.ok(await board.evaluate(el=>el.scrollWidth>el.clientWidth))
-  await settings.getByRole('radio',{name:'На весь экран'}).check()
+  assert.equal(await page.getByRole('button',{name:'Настройки интерфейса'}).count(),0)
   await page.setViewportSize({width:1440,height:920})
-  const shadow=()=>page.locator('.cb-lane').first().evaluate(el=>getComputedStyle(el).boxShadow)
-  const standard=await shadow()
-  for(const name of ['С рамкой','С тенью']){
-    await settings.getByRole('radio',{name,exact:true}).check()
-    assert.notEqual(await shadow(),standard)
-    await checkStaffPanels()
-  }
-  await settings.getByRole('radio',{name:'Плоские'}).check()
-  assert.equal(await shadow(),standard)
-  await page.keyboard.press('Escape')
   await page.getByRole('link',{name:'сотрудники',exact:true}).click()
   await page.getByRole('cell',{name:'owner@example.test'}).waitFor()
   await page.getByRole('cell',{name:'manager@beeline.ru'}).waitFor()
@@ -603,6 +593,26 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await page.getByRole('link',{name:'кампании',exact:true}).click()
   role='staff'
   await page.reload()
+  await page.setViewportSize({width:1761,height:1000})
+  await board.waitFor()
+  const settings=page.getByRole('dialog',{name:'Настройки интерфейса'})
+  await page.getByRole('button',{name:'Настройки интерфейса'}).click()
+  assert.deepEqual(await panelStyle(settings),overlay)
+  await settings.getByRole('radio',{name:'Ограниченная'}).check()
+  assert.ok(await page.locator('.cb-stage-jump').isVisible())
+  assert.ok(await board.evaluate(el=>el.scrollWidth>el.clientWidth))
+  await settings.getByRole('radio',{name:'На весь экран'}).check()
+  await page.setViewportSize({width:1440,height:920})
+  const shadow=()=>page.locator('.cb-lane').first().evaluate(el=>getComputedStyle(el).boxShadow)
+  const standard=await shadow()
+  for(const name of ['С рамкой','С тенью']){
+    await settings.getByRole('radio',{name,exact:true}).check()
+    assert.notEqual(await shadow(),standard)
+    await checkStaffPanels()
+  }
+  await settings.getByRole('radio',{name:'Плоские'}).check()
+  assert.equal(await shadow(),standard)
+  await page.keyboard.press('Escape')
   assert.equal(await storefront(sidebarBottom).getAttribute('href'),'/market/')
   await page.setViewportSize({width:320,height:844})
   await page.getByRole('button',{name:'Открыть меню'}).click()

@@ -100,15 +100,10 @@
 .sf-review>p { margin:0 0 16px; line-height:1.4; font-size:.935rem }
 .sf-review .staff-fields { margin-bottom:18px }
 .sf-review .staff-check { font-weight:500 }
-.sf-verified { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 12px; padding-block-end:14px; border-bottom:1px solid var(--crm-edge) }
-.sf-verified small { grid-column:1; color:var(--crm-muted) }
-.sf-review .sf-verified button { grid-column:2; grid-row:1/3; margin-top:0 }
+.sf-payment { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:18px; padding-top:16px; border-top:1px solid var(--crm-edge) }
+.sf-payment p { margin:4px 0 0; color:var(--crm-muted) }
 .sf-manual summary { min-height:44px; padding-block:10px; cursor:pointer; color:var(--color-text-link); font-weight:500 }
 .sf-manual .sf-action { margin-top:12px }
-@media (max-width:540px) {
-  .sf-verified { grid-template-columns:1fr }
-  .sf-review .sf-verified button { grid-column:1; grid-row:auto }
-}
 .sf-review .staff-check input { accent-color:var(--cabinet-accent) }
 .sf-review .staff-review-legend { width:100%; padding-top:14px; border-top:1px solid var(--crm-edge); color:var(--crm-ink); font-weight:500 }
 .sf-review .staff-review-legend span { float:right; color:var(--color-text-link) }

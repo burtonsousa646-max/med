@@ -123,7 +123,7 @@ function SubmissionDetails({ email, id, onExpired }: { email: string; id: string
       <div className="staff-case-title sf-title">
         <h1 className="bl-display-l">{submission.business.name}</h1>
         <div className="staff-case-status" role="status"><CampaignStatus staff status={submission.status} progress={campaignProgress({
-          status:submission.status, contract:submission.contract, approved:submission.review.reviewed && !!submission.review.erid, paid:submission.review.paid,
+          status:submission.status, contract:submission.contract, approved:submission.review.reviewed && !!submission.review.erid,
         })}/></div>
         <p>{submission.offer.title}{submission.offer.promo && <span className="sf-code">{submission.offer.promo}</span>}</p>
         <small>{submission.business.inn && 'ИНН '+submission.business.inn+' · '}Кампания получена <time dateTime={new Date(submission.submittedAt).toISOString()}>{dateTime.format(submission.submittedAt)}</time> МСК</small>

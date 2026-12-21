@@ -33,7 +33,6 @@ function rowLabel(row:DashboardRow,staff:boolean) {
 function PartnerRowAction({row}:{row:DashboardRow}) {
   if(row.status==='published' && row.publicId)return <Link to={partnerPreviewPath(row.publicId)} state={{fromCampaign:true}} onClick={()=> { analytics.event('mvp_public_offer_click',{source:'cabinet'}); }}>Открыть на витрине</Link>
   const path=campaignRowPath(row,false)
-  if(row.progress==='awaiting_payment')return <Link to={path}>Как оплатить</Link>
   if(row.progress==='signature')return <Link to={path+'?section=contract'}>{partnerDemo?'Как подписать договор':'Загрузить подписанный договор'}</Link>
   if(row.progress==='signature_review'||row.progress==='preparing')return <Link to={path}>Открыть кампанию</Link>
   if(row.status==='contract')return <Link to={row.kind==='contract'?path:path+'?section=contract'}>Открыть договор</Link>
@@ -107,7 +106,7 @@ export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard
     {!staff && <><div className="crm-page-heading"><div><h1>рекламные кампании</h1><p>Предложения ваших организаций и их публикация на витрине.</p></div>
       <div className="crm-heading-actions">
       {!firstCampaign && <Link className={resumeDraft?'bl-btn':'bl-btn bl-btn--primary crm-primary'} to="/app/campaigns/new" onClick={()=> { analytics.event('mvp_create_click',{source:'cabinet'}); }}><Plus size={17}/>новая кампания</Link>}</div></div>
-      {!filtered && total>0 && (task?.progress==='signature'||task?.progress==='awaiting_payment') && <section className="crm-card mvp-pending-task" aria-labelledby="pending-task">
+      {!filtered && total>0 && task?.progress==='signature' && <section className="crm-card mvp-pending-task" aria-labelledby="pending-task">
         <div><h2 id="pending-task">{progressLabel(task.progress)}</h2><p>{rowLabel(task,false)}</p></div>
         <div className="bl-row"><PartnerRowAction row={task}/>
           {attention.data && attention.data.total>1 && <Link to="?status=attention">Все задачи · {attention.data.total}</Link>}
@@ -123,7 +122,7 @@ export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard
       <div className="crm-table-controls"><form className="crm-searchfield" onSubmit={e=>{e.preventDefault();change({q:search.trim()})}}>
         <button type="submit" aria-label="Найти"><Search size={17}/></button><input type="search" aria-label={staff?'Поиск по названию компании, ИНН или почте':'Поиск по кампании'} placeholder={staff?'Компания, ИНН, почта или промокод':'Название или промокод'} value={search} maxLength={120} onChange={e=>{setSearch(e.target.value);change({q:e.target.value})}}/></form>
         <Select className="crm-filter-select" leadingIcon={<ListFilter size={16} aria-hidden="true"/>} aria-label="Фильтр по статусу" value={filter.status} onChange={e=> { change({status:e.target.value}); }}><option value="">Все статусы</option><option value="attention">Требуют внимания</option>
-          {(Object.keys(progressLabels) as (keyof typeof progressLabels)[]).filter(stage=>staff||stage!=='authorization').map(stage=><option key={stage} value={stage}>{staff && (stage==='review'||stage==='contract') ? 'Этап «'+progressLabel(stage)+'»' : progressLabel(stage,staff)}</option>)}</Select>
+          {(Object.keys(progressLabels) as (keyof typeof progressLabels)[]).filter(stage=>stage!=='awaiting_payment' && (staff||stage!=='authorization')).map(stage=><option key={stage} value={stage}>{staff && (stage==='review'||stage==='contract') ? 'Этап «'+progressLabel(stage)+'»' : progressLabel(stage,staff)}</option>)}</Select>
         {filter.days>0 && <button className="bl-btn bl-btn--s" onClick={()=> { change({days:''}); }}>Запуски за {filter.days} дней <X size={14} aria-label="Снять фильтр периода"/></button>}
         <Select className="crm-filter-select" leadingIcon={<ArrowDownUp size={16} aria-hidden="true"/>} aria-label="Сортировка" value={filter.sort} onChange={e=> { change({sort:e.target.value}); }}><option value="newest">Сначала новые</option><option value="oldest">Сначала старые</option><option value="name">По компании</option></Select></div>
       {selected.length>0 && <div className="crm-selection"><span>Выбрано · {selected.length}</span><button onClick={()=> { download(selected); }}><Download size={15}/>Скачать CSV</button><button onClick={()=> { setSelected([]); }} aria-label="Снять выбор"><X size={16}/></button></div>}

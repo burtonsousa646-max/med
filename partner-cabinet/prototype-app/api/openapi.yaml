@@ -1946,6 +1946,7 @@ components:
         version: { type: integer }
         submittedAt: { type: integer }
         channel: { $ref: '#/components/schemas/CabinetChannel', description: Канал кампании. Только для карточек кампаний. }
+        unpaid: { type: boolean, description: Кампания выходила на витрину и ожидает оплаты. }
         milestone:
           type: string
           enum: [received, signed, verified, published]
@@ -2014,6 +2015,7 @@ components:
                   channel: { $ref: '#/components/schemas/CabinetChannel' }
     PartnerCampaignStatus: { type: string, enum: [authorization, contract, review, published, stopped, archived] }
     ReviewInput:
+      description: Для публикации нужны подтверждённый договор, проверка, действующий срок и erid. Оплату можно подтвердить после публикации.
       type: object
       required: [reviewed, paid, erid, version]
       properties:

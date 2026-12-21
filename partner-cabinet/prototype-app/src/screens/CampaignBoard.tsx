@@ -22,7 +22,6 @@ function knownStageBlock(card:BoardCard, target:PartnerCampaignStatus) {
   if (target==='contract' || target==='archived') return ''
   if (card.progress==='signature') return 'Дождитесь подписанного договора от партнёра.'
   if (card.progress==='signature_review') return 'Подтвердите подпись в карточке кампании.'
-  if (target==='published' && card.progress==='awaiting_payment') return 'Подтвердите оплату в карточке кампании.'
   return ''
 }
 

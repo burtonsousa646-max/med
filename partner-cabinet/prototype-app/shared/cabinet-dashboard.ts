@@ -21,17 +21,16 @@ type ProgressInput = {
   status: PartnerCampaignStatus
   contract?: {signedAt: number | null; signedCopyName?: string | null} | null
   approved?: boolean
-  paid?: boolean
 }
-export function campaignProgress({status, contract, approved, paid}: ProgressInput): CampaignProgress {
+export function campaignProgress({status, contract, approved}: ProgressInput): CampaignProgress {
   if (status !== 'contract' && status !== 'review') return status
   if (contract && !contract.signedAt) return contract.signedCopyName ? 'signature_review' : 'signature'
-  if (approved) return paid ? 'preparing' : 'awaiting_payment'
+  if (approved) return 'preparing'
   return status
 }
 
 export function attentionProgress(staff: boolean): CampaignProgress[] {
-  return staff ? ['signature_review', 'contract', 'review', 'preparing'] : ['signature', 'awaiting_payment']
+  return staff ? ['signature_review', 'contract', 'review', 'preparing'] : ['signature']
 }
 
 export type BoardCard = components['schemas']['CampaignBoardCard']

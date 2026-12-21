@@ -230,7 +230,7 @@ export function AccountCabinet({children,logout,confirmLeave}:{logout:ReactNode;
   </div>
 }
 export function CampaignStatus({status,progress=status,staff=false}:{status:PartnerCampaignStatus;progress?:CampaignProgress;staff?:boolean}) {
-  const attention=progress==='awaiting_payment' || progress==='signature'
+  const attention=progress==='signature'
   const color=attention?'contract':progress==='signature_review'?'review':status
   return <span className="crm-status" data-status={color}><i/>{progressLabel(progress,staff)}</span>
 }

@@ -1946,6 +1946,8 @@ export interface components {
             submittedAt: number;
             /** @description Канал кампании. Только для карточек кампаний. */
             channel?: components["schemas"]["CabinetChannel"];
+            /** @description Кампания выходила на витрину и ожидает оплаты. */
+            unpaid?: boolean;
             /**
              * @description Этап кампании для воронки. У опубликованных ранее кампаний сохраняется published. Только для карточек кампаний.
              * @enum {string}
@@ -2003,6 +2005,7 @@ export interface components {
         };
         /** @enum {string} */
         PartnerCampaignStatus: "authorization" | "contract" | "review" | "published" | "stopped" | "archived";
+        /** @description Для публикации нужны подтверждённый договор, проверка, действующий срок и erid. Оплату можно подтвердить после публикации. */
         ReviewInput: {
             reviewed: boolean;
             paid: boolean;

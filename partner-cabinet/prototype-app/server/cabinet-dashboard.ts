@@ -12,16 +12,17 @@ const common = `s.id, s.submitted_at as submittedAt, ${fields('business.name')} 
 const ownerArgs = (owner?: string): Record<string,string> => owner === undefined ? {} : {owner}
 db.function('cabinet_lower', {deterministic:true}, value => String(value ?? '').toLowerCase())
 
-db.function('cabinet_progress', {deterministic:true}, (status, contractId, signedAt, signedCopyName, approved, paid) =>
+db.function('cabinet_progress', {deterministic:true}, (status, contractId, signedAt, signedCopyName, approved) =>
   campaignProgress({
     status: status as DashboardRow['status'],
     contract: contractId ? {signedAt: signedAt as number | null, signedCopyName: signedCopyName as string | null} : null,
-    approved: !!approved, paid: !!paid,
+    approved: !!approved,
   }))
 
 db.function('cabinet_client_id',{deterministic:true}, email=>'client-'+createHash('sha256').update(String(email)).digest('hex'))
 const partnerAccounts = `from mvp_accounts a left join partner_authorizations log on log.email=a.email
-  where not exists (select 1 from v4_staff_members m where m.email=a.email)
+  where a.email not like '%@beeline.ru'
+    and not exists (select 1 from v4_staff_members m where m.email=a.email)
     and a.email not in (select value from json_each(:excluded))`
 
 export function cabinetOverview(owner?: string, excluded:readonly string[]=[]): DashboardOverview {
@@ -91,7 +92,7 @@ function cabinetRows(owner?:string, includeMilestone=false) {
   const campaigns = `select ${common}, st.version, st.status, ${channel} as channel, ${fields('offer.title')} as title,
     ${fields('business.inn')} as inn, ${fields('email')} as email, ${fields('business.city')} as city,
     ${fields('contactName')} as contactName, ${fields('business.phone')} as phone, 'campaign' as kind,
-    cabinet_progress(st.status, k.id, k.signed_at, copy.name, p.reviewed=1 and p.erid<>'', p.paid) as progress${campaignMilestone}
+    cabinet_progress(st.status, k.id, k.signed_at, copy.name, p.reviewed=1 and p.erid<>'') as progress${campaignMilestone}
     ${scope(owner)} ${statusJoins}
     left join campaign_contracts k on k.submission_id=s.id
     left join campaign_contract_signed_copies copy on copy.contract_id=k.id and copy.version=k.version
@@ -107,20 +108,22 @@ function cabinetRows(owner?:string, includeMilestone=false) {
 }
 
 export function campaignBoard(excluded:readonly string[]):BoardCard[] {
-  type Row = Omit<BoardCard, 'channel' | 'milestone' | 'intake'> & {
+  type Row = Omit<BoardCard, 'channel' | 'milestone' | 'intake' | 'unpaid'> & {
     channel: NonNullable<BoardCard['channel']>
     milestone: NonNullable<BoardCard['milestone']> | null
+    payment: number | null
     hasSignedCopy: number | null
     reachedReview: number | null
     firstUploadAt: number | null
     confirmedAt: number | null
   }
   const rows = db.prepare(`select id,kind,name,title,code,inn,email,status,version,submittedAt,progress,channel,milestone,
-    hasSignedCopy,reachedReview,firstUploadAt,confirmedAt
-    from (${cabinetRows(undefined, true)}) order by submittedAt desc,id desc`)
+    hasSignedCopy,reachedReview,firstUploadAt,confirmedAt,
+    (select paid from market_publications where submission_id=cards.id) payment
+    from (${cabinetRows(undefined, true)}) cards order by submittedAt desc,id desc`)
     .all({excluded:JSON.stringify(excluded)}) as Row[]
-  return rows.map(({channel,milestone,hasSignedCopy,reachedReview,firstUploadAt,confirmedAt,...card})=>milestone===null ? card : {
-    ...card,channel,milestone,
+  return rows.map(({channel,milestone,hasSignedCopy,reachedReview,firstUploadAt,confirmedAt,payment,...card})=>milestone===null ? card : {
+    ...card,channel,milestone,unpaid:milestone==='published' && !payment,
     intake:{hasSignedCopy:!!hasSignedCopy,reachedReview:!!reachedReview,firstUploadAt,confirmedAt},
   })
 }

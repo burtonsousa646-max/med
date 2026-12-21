@@ -11,13 +11,13 @@ const taskTypes=[
   {id:'all',label:'К проверке',matches:isStaffTask},
   {id:'contract',label:'Договоры',matches:(c:BoardCard)=>['signature_review','contract'].includes(c.progress??c.status)},
   {id:'review',label:'Предложения',matches:(c:BoardCard)=>['review','preparing'].includes(c.progress??c.status)},
-  {id:'payment',label:'Ожидают оплаты',matches:(c:BoardCard)=>c.progress==='awaiting_payment'},
+  {id:'payment',label:'Ожидают оплаты',matches:(c:BoardCard)=>!!c.unpaid},
 ]
-function taskAction(card:BoardCard){
+function taskAction(card:BoardCard, payment:boolean){
+  if (payment) return {text:'Проверить оплату',icon:WalletCards}
   switch(card.progress??card.status){
     case 'contract':return {text:'Проверить договор',icon:FileCheck2}
     case 'signature_review':return {text:'Проверить подпись',icon:FileCheck2}
-    case 'awaiting_payment':return {text:'Проверить оплату',icon:WalletCards}
     case 'preparing':return {text:'Проверить публикацию',icon:CircleCheck}
     default:return {text:'Проверить предложение',icon:BadgeCheck}
   }
@@ -119,7 +119,7 @@ export function StaffTasks({email,onExpired}:{email:string;onExpired:()=>void}){
         </div>
         :<><div className="sf-row sf-labels" aria-hidden="true"><span>Организация</span><span>Предложение</span><span>Получено, МСК</span><span>Что сделать</span></div>
           <ul className="sf-rows">{rows.map(row=>{
-            const {text,icon:Icon}=taskAction(row)
+            const {text,icon:Icon}=taskAction(row,filter.id==='payment')
             return <li key={row.id}><Link to={'/app/staff/'+encodeURIComponent(row.id)} state={staffReturnState(location)} className="sf-row">
               <span><strong>{row.name}</strong>{row.inn&&<small>ИНН {row.inn}</small>}</span>
               <span className="sf-offer-title">{row.title}{row.code&&<small>{row.code}</small>}</span>

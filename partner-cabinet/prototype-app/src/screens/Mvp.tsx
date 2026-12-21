@@ -722,7 +722,6 @@ export function MvpDone() {
   const advertiser=contract?.company || me.company
   const progress=campaignProgress(receipt.data)
   const awaitingSignature=progress==='signature'||progress==='signature_review'
-  const awaitingPayment=progress==='awaiting_payment'
   const invoiceSubject='Запрос счёта по кампании '+p.code
   const invoiceText='Здравствуйте! Пришлите, пожалуйста, счёт для '+advertiser+' на оплату размещения по кампании '+p.code+' (№ '+id+').'
   const invoiceLink='mailto:'+contractMailbox+'?subject='+encodeURIComponent(invoiceSubject)+'&body='+encodeURIComponent(invoiceText)
@@ -736,8 +735,8 @@ export function MvpDone() {
     authorization:'Проверяем данные компании и контакт для связи.',
     signature:partnerDemo?'Заявка получена. Подпишите договор и отправьте его по почте.':'Заявка получена. Загрузите подписанный договор. После подтверждения менеджером начнётся модерация.',
     signature_review:'Договор у менеджера. После подтверждения подписи начнётся модерация. Пока от вас ничего не требуется.',
-    preparing:'Оплата подтверждена. Готовим предложение к публикации.',
-    awaiting_payment:'Предложение прошло проверку. Для публикации нужна оплата.',
+    preparing:'Предложение прошло проверку. Готовим его к публикации.',
+    awaiting_payment:'Предложение прошло проверку. Готовим его к публикации.',
     contract:'Менеджер проверяет документы по кампании.',
     review:'Кампания на модерации. Проверяем условия предложения и маркировку.',
     published:'Предложение опубликовано на витрине «Лучшее рядом».',
@@ -755,7 +754,9 @@ export function MvpDone() {
             <span className="bl-caption">Промокод {p.code}</span>
           </div>
           <p className="bl-lead">{note}</p>
-          {awaitingPayment&&<div className="mvp-invoice">
+          {receipt.data.approved&&receipt.data.paid&&<p>Оплата размещения подтверждена.</p>}
+          {receipt.data.approved&&!receipt.data.paid&&<div className="mvp-invoice">
+            <h2 className="bl-h4">Оплата размещения</h2>
             <strong>{advertiser} · ИНН {contract?.inn || me.inn}</strong>
             <div className="bl-row">
               <a className="bl-btn bl-btn--primary" href={invoiceLink} onClick={()=> { analytics.event('mvp_invoice_click'); }}>Запросить счёт</a>

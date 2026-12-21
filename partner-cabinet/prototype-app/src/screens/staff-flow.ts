@@ -1,5 +1,6 @@
 import type { Location } from 'react-router'
 import { attentionProgress, type BoardCard } from '../../shared/cabinet-dashboard'
+import { isModerationComplete } from '../../shared/market'
 import { promoDay } from '../../shared/mvp-promo'
 import type { V4Submission } from '../../shared/v4-staff'
 
@@ -15,8 +16,7 @@ export function staffReadiness(value:V4Submission) {
   const expired=!!value.offer.until && value.offer.until<promoDay()
   const blocker=expired ? 'Срок предложения истёк. Для нового периода партнёру нужно создать кампанию.'
     : !contractReady ? (contract?'Сначала подтвердите получение подписанного договора.':'Нет подтверждения договора или принятой оферты.')
-    : !review.reviewed || !review.erid ? 'Сначала проверьте предложение и укажите erid.'
-    : !review.paid ? 'Сначала подтвердите оплату.' : ''
+    : !isModerationComplete(review) ? 'Сначала проверьте предложение и укажите erid.' : ''
   return {expired,contractReady,ready:!blocker,blocker}
 }
 

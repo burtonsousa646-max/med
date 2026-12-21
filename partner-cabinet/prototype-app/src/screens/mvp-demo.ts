@@ -12,7 +12,7 @@ import { audienceGroups } from '../../shared/campaign-draft'
 import { posterSource } from '../../shared/partner-poster'
 import { promoMarketCard, promoOffer } from '../../shared/campaign-market'
 import { designs, promoDay, validPromo, type PartnerCampaignStatus, type MvpSession, type Profile, type Receipt } from '../../shared/mvp-promo'
-import type { Review, MarketOffer } from '../../shared/market'
+import { isModerationComplete, type Review, type MarketOffer } from '../../shared/market'
 import { v4StaffPageSize, type V4Submission } from '../../shared/v4-staff'
 import { queryClient } from '../api'
 import { applyCatalogPatch, catalogFields, catalogPatch, validCatalogFields, type CatalogRecord } from '../../shared/market-catalog'
@@ -61,7 +61,7 @@ function prepareDemoCampaigns() {
       promo:{code,cond,off:code.slice(-2),site:demoCompany.website,till:promoDay(30),design:'plain',
         online:false,addresses:[demoCompany.registeredAddress],mode:'auto',check:'850',fee:'8',via:'постбэк'},
       review:status==='review' ? emptyReview : {reviewed:true,paid:!!publicId,erid:`DemoCoffee${i}`,version:1,
-        status:publicId ? 'published' : 'awaiting_payment',publicId}}
+        status:publicId ? 'published' : 'review',publicId}}
     try { localStorage.setItem(receiptPrefix+id,JSON.stringify(r)) }
     catch { return } // Existing campaigns still open when storage is full.
   }
@@ -101,7 +101,7 @@ function readReceipt(id:string):DemoReceipt {
   const { status, profile, promo, submittedAt, publicId, marketId, review, events, reusableContract } = value
   const r: DemoReceipt = {
     id, profile, promo, submittedAt, publicId: typeof publicId === 'string' ? publicId : null,
-    status: status === 'awaiting_payment' ? 'contract' : status === 'expired' ? 'archived' :
+    status: status === 'expired' ? 'archived' :
       isStatus(status) && status !== 'authorization' ? status : 'review',
     marketId: typeof marketId === 'string' ? marketId : undefined,
     review: isReview(review) ? review : undefined,
@@ -115,7 +115,8 @@ function readReceipt(id:string):DemoReceipt {
   const reference=r.reusableContract
   const contract=demoContract(reference?.id??id)
   r.contract=reference&&contract?.version===reference.version?{...contract,reused:true}:reference?null:contract
-  r.approved=!!r.review?.reviewed && !!r.review.erid
+  if (r.review?.status==='awaiting_payment') r.review={...r.review,status:'review'}
+  r.approved=!!r.review && isModerationComplete(r.review)
   r.paid=r.review?.paid??false
   return r
 }
@@ -440,7 +441,7 @@ export async function mockStaffRequest(path:string,body?:object) {
       return {
         kind:'campaign',inn:receipt.profile.inn,email:demoEmail,id:receipt.id,version:receipt.review?.version??0,
         status:receipt.status,progress:campaignProgress(receipt),title:demoOffer(receipt).title,name:receipt.profile.company,
-        code:receipt.promo.code,submittedAt:receipt.submittedAt,milestone,
+        code:receipt.promo.code,submittedAt:receipt.submittedAt,milestone,unpaid:!!published && !receipt.paid,
         intake:{
           hasSignedCopy:!receipt.reusableContract && !!receipt.contract?.signedCopyName,
           reachedReview:!!published || !!receipt.reusableContract || receipt.status==='review'
@@ -493,13 +494,19 @@ export async function mockStaffRequest(path:string,body?:object) {
     if (typeof reviewed !== 'boolean' || typeof paid !== 'boolean' || typeof erid !== 'string' || !/^[A-Za-z0-9]{0,100}$/.test(erid)) throw new Error('Проверьте отметки и erid')
     if (target ? target===r.status : old.reviewed===reviewed && old.paid===paid && old.erid===erid) return {review:old,changed:false}
     if (request.version !== old.version) throw new Error('Кампания изменилась. Обновите её перед сохранением')
-    const ready=reviewed && paid && !!erid
-    const next=target ?? (ready && (!old.reviewed || !old.paid || !old.erid) ? 'published' : r.status==='published' && !ready ? 'stopped' : r.status)
+    if (!target && r.review && old.reviewed === reviewed && old.erid === erid) {
+      const review:Review={...old,paid,version:old.version+1}
+      localStorage.setItem(receiptPrefix+id,JSON.stringify({...r,review}))
+      return {review,changed:true}
+    }
+    const ready=isModerationComplete({reviewed,erid})
+    const newlyReady=ready && !isModerationComplete(old) && (r.status==='review' || r.status==='contract')
+    const next=target ?? (newlyReady ? 'published' : r.status==='published' && !ready ? 'stopped' : r.status)
     if(r.contract && !r.contract.signedAt && !['contract','archived'].includes(next))throw new Error('Сначала подтвердите получение подписанного договора.')
-    if(next==='published' && !ready)throw new Error('Для активации проверьте оффер, укажите erid и подтвердите оплату.')
+    if(next==='published' && !ready)throw new Error('Для публикации проверьте предложение и укажите erid.')
     if(next!=='archived' && r.promo.till && r.promo.till<promoDay())throw new Error('Срок действия предложения закончился')
     const active=next==='published',marketId=r.marketId ?? (active ? crypto.randomUUID() : undefined)
-    const review:Review={version:old.version+1,reviewed,paid,erid,status:active ? 'published' : reviewed && erid && !paid ? 'awaiting_payment' : 'review',publicId:active ? marketId ?? null : null}
+    const review:Review={version:old.version+1,reviewed,paid,erid,status:active ? 'published' : 'review',publicId:active ? marketId ?? null : null}
     const events=[...(r.events??[])]
     if(next!==r.status){
       const latest=Math.max(0,...allReceipts().flatMap(receipt=>receipt.events?.at(-1)?.eventId??0))

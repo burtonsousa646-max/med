@@ -1,0 +1,35 @@
+---
+feature: 016-sales-managers
+status: review
+---
+# Работа по согласованному сценарию
+
+## T1. Разделить права и добавить филиалы
+
+**Выполнено локально.** [Требования R1, R3](requirements.md) и [проверки TC1, TC2](test-plan.md).
+
+Связанные изменения — [доступ к продажам](../../../partner-cabinet/prototype-app/server/sales.ts), [регионы](../../../partner-cabinet/prototype-app/shared/sales-regions.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml).
+
+## T2. Закрепить клиента за менеджером
+
+**Выполнено локально.** [Требования R2](requirements.md) и [проверки TC2, TC4, TC5](test-plan.md).
+
+Связанные изменения — [формирование и копирование ссылки](../../../partner-cabinet/prototype-app/src/screens/SalesCabinet.tsx), [обработка ссылки](../../../partner-cabinet/prototype-app/src/main.tsx), [регистрация партнёра](../../../partner-cabinet/prototype-app/server/mvp.ts), [передача клиента](../../../partner-cabinet/prototype-app/server/sales.ts).
+
+## T3. Показать воронку команды и отдельного клиента
+
+**Выполнено локально.** [Требования R3, R4, R5, R6](requirements.md) и [проверки TC4, TC5](test-plan.md).
+
+Связанные изменения — [кабинет продаж](../../../partner-cabinet/prototype-app/src/screens/SalesCabinet.tsx), [навигация](../../../partner-cabinet/prototype-app/src/screens/AccountCabinet.tsx), [график](../../../partner-cabinet/prototype-app/src/screens/StaffFunnel.tsx).
+
+## T4. Разрешить публикацию после модерации до оплаты
+
+**Выполнено локально.** [Требования R4, R5](requirements.md) и [проверки TC3, TC4](test-plan.md).
+
+Связанные изменения — [проверка условий](../../../partner-cabinet/prototype-app/server/market.ts), [подтверждение оплаты](../../../partner-cabinet/prototype-app/src/screens/StaffReview.tsx), [список без оплаты](../../../partner-cabinet/prototype-app/src/screens/StaffTasks.tsx).
+
+## T5. Открыть кампанию из списка продаж
+
+**Выполнено локально.** [Требование R7](requirements.md) и [проверка TC6](test-plan.md).
+
+Связанные изменения — [API продаж](../../../partner-cabinet/prototype-app/server/sales.ts), [список кампаний](../../../partner-cabinet/prototype-app/src/screens/SalesCabinet.tsx), [карточка кампании](../../../partner-cabinet/prototype-app/src/screens/SalesCampaign.tsx), [навигация](../../../partner-cabinet/prototype-app/src/screens/AccountCabinet.tsx).

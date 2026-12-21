@@ -39,6 +39,40 @@ export function createAppRegistry(
         ...operations,
         ...(
           [
+            ['listOrganizationSalesPoints', 'GET', '/v1/partners/sales-points'],
+            ['createSalesPoint', 'POST', '/v1/partners/sales-points'],
+            ['updateSalesPoint', 'PUT', '/v1/partners/sales-points/{salesPointId}'],
+          ] as const
+        ).map<OperationBinding>(([operationId, method, path]) => ({
+          operationId,
+          method,
+          path,
+          handler: operationId,
+          controller: PartnersController,
+          userActivity: method !== 'GET',
+          access: {
+            section: 'organization',
+            sectionPermission: 'organization.access',
+            actionPermissions: method === 'GET' ? [] : ['organization.points.manage'],
+            flag: ORGANIZATION_SECTION,
+          },
+        })),
+        {
+          operationId: 'listCampaignSalesPoints',
+          method: 'GET',
+          path: '/v1/campaign/sales-points',
+          handler: 'listCampaignSalesPoints',
+          controller: PartnersController,
+          userActivity: false,
+          access: {
+            section: 'my-campaigns',
+            sectionPermission: 'my-campaigns.access',
+            actionPermissions: ['campaigns.edit'],
+            flag: MY_CAMPAIGNS_SECTION,
+          },
+        },
+        ...(
+          [
             ['createCampaignDraft', 'POST', '/v1/campaign/drafts', 'campaigns.create'],
             ['listCampaigns', 'GET', '/v1/campaign/drafts', 'campaigns.read'],
             ['getCampaignDraft', 'GET', '/v1/campaign/drafts/{draftId}', 'campaigns.read'],

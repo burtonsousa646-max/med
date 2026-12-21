@@ -35,6 +35,33 @@
       }
     },
     {
+      "description": "выбор точки для кампании",
+      "providerStates": [
+        {
+          "name": "сотрудник редактирует кампанию"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/campaign/sales-points"
+      },
+      "response": {
+        "body": {
+          "items": [
+            {
+              "address": "Москва",
+              "id": "018f4ca0-f068-7762-8a00-000000001061",
+              "name": "Центр"
+            }
+          ]
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 200
+      }
+    },
+    {
       "description": "запрос профиля партнёра",
       "providerStates": [
         {
@@ -88,6 +115,72 @@
       },
       "response": {
         "status": 204
+      }
+    },
+    {
+      "description": "обновление устаревшей версии точки",
+      "providerStates": [
+        {
+          "name": "коллега изменил точку"
+        }
+      ],
+      "request": {
+        "body": {
+          "address": "Москва",
+          "isActive": false,
+          "name": "Центр",
+          "revision": 1
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "018f4ca0-f068-7762-8a00-000000001064"
+        },
+        "method": "PUT",
+        "path": "/api/v1/partners/sales-points/018f4ca0-f068-7762-8a00-000000001061"
+      },
+      "response": {
+        "body": {
+          "code": "conflict"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 409
+      }
+    },
+    {
+      "description": "отключение точки с проверкой версии",
+      "providerStates": [
+        {
+          "name": "менеджер управляет точками"
+        }
+      ],
+      "request": {
+        "body": {
+          "address": "Москва",
+          "isActive": false,
+          "name": "Центр",
+          "revision": 1
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "018f4ca0-f068-7762-8a00-000000001063"
+        },
+        "method": "PUT",
+        "path": "/api/v1/partners/sales-points/018f4ca0-f068-7762-8a00-000000001061"
+      },
+      "response": {
+        "body": {
+          "address": "Москва",
+          "id": "018f4ca0-f068-7762-8a00-000000001061",
+          "isActive": false,
+          "name": "Центр",
+          "revision": 2
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 200
       }
     },
     {
@@ -176,6 +269,39 @@
           "Content-Type": "application/json"
         },
         "status": 200
+      }
+    },
+    {
+      "description": "создание активной точки",
+      "providerStates": [
+        {
+          "name": "менеджер управляет точками"
+        }
+      ],
+      "request": {
+        "body": {
+          "address": "Москва",
+          "name": "Центр"
+        },
+        "headers": {
+          "Content-Type": "application/json",
+          "Idempotency-Key": "018f4ca0-f068-7762-8a00-000000001062"
+        },
+        "method": "POST",
+        "path": "/api/v1/partners/sales-points"
+      },
+      "response": {
+        "body": {
+          "address": "Москва",
+          "id": "018f4ca0-f068-7762-8a00-000000001061",
+          "isActive": true,
+          "name": "Центр",
+          "revision": 1
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 201
       }
     },
     {
@@ -275,6 +401,44 @@
           "Content-Type": "application/json"
         },
         "status": 409
+      }
+    },
+    {
+      "description": "страница справочника точек",
+      "providerStates": [
+        {
+          "name": "сотрудник читает справочник"
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/partners/sales-points",
+        "query": {
+          "cursor": [
+            "before"
+          ],
+          "limit": [
+            "1"
+          ]
+        }
+      },
+      "response": {
+        "body": {
+          "items": [
+            {
+              "address": "Москва",
+              "id": "018f4ca0-f068-7762-8a00-000000001061",
+              "isActive": true,
+              "name": "Центр",
+              "revision": 1
+            }
+          ],
+          "nextCursor": "next"
+        },
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "status": 200
       }
     },
     {

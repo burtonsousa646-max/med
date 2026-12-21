@@ -4,6 +4,58 @@
  */
 
 export interface paths {
+    "/v1/partners/sales-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить активные и неактивные точки своей организации */
+        get: operations["listOrganizationSalesPoints"];
+        put?: never;
+        /** Создать активную точку своей организации */
+        post: operations["createSalesPoint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/partners/sales-points/{salesPointId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Заменить название, адрес и признак активности точки */
+        put: operations["updateSalesPoint"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/campaign/sales-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить активные точки для выбора в кампании */
+        get: operations["listCampaignSalesPoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/staff/employees/{employeeId}/branch": {
         parameters: {
             query?: never;
@@ -428,6 +480,48 @@ export interface components {
         };
         /** @description Белый список флагов бэкофиса. */
         BackofficeFeatureFlags: Record<string, never>;
+        /** @description После удаления пробелов по краям значение не должно быть пустым. */
+        SalesPointText: string;
+        SalesPointRevision: number;
+        OrganizationSalesPoint: {
+            /** Format: uuid */
+            id: string;
+            name: components["schemas"]["SalesPointText"];
+            address: components["schemas"]["SalesPointText"];
+            isActive: boolean;
+            revision: components["schemas"]["SalesPointRevision"];
+        };
+        OrganizationSalesPointPage: {
+            items: components["schemas"]["OrganizationSalesPoint"][];
+            nextCursor?: string;
+        };
+        AuthPartnersError: {
+            code: string;
+            message: string;
+            details?: {
+                [key: string]: unknown;
+            };
+        };
+        CreateSalesPoint: {
+            name: components["schemas"]["SalesPointText"];
+            address: components["schemas"]["SalesPointText"];
+        };
+        UpdateSalesPoint: {
+            name: components["schemas"]["SalesPointText"];
+            address: components["schemas"]["SalesPointText"];
+            isActive: boolean;
+            revision: components["schemas"]["SalesPointRevision"];
+        };
+        CampaignSalesPoint: {
+            /** Format: uuid */
+            id: string;
+            name: components["schemas"]["SalesPointText"];
+            address: components["schemas"]["SalesPointText"];
+        };
+        CampaignSalesPointPage: {
+            items: components["schemas"]["CampaignSalesPoint"][];
+            nextCursor?: string;
+        };
         EmployeeBranchInput: {
             /** Format: uuid */
             branchId: string;
@@ -437,13 +531,6 @@ export interface components {
             /** Format: uuid */
             branchId: string;
             revision: number;
-        };
-        AuthPartnersError: {
-            code: string;
-            message: string;
-            details?: {
-                [key: string]: unknown;
-            };
         };
         CampaignError: {
             /** @description Машинный код в lower_snake_case. */
@@ -735,6 +822,36 @@ export interface components {
                 "application/json": components["schemas"]["AuthPartnersError"];
             };
         };
+        /** @description Превышено ограничение частоты или числа попыток. */
+        Limited: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Внутренняя ошибка. */
+        Internal: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
+        /** @description Временная недоступность зависимости или истечение дедлайна. */
+        Unavailable: {
+            headers: {
+                "Cache-Control"?: "no-store";
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["AuthPartnersError"];
+            };
+        };
         /** @description Конфликт состояния приглашения, членства или повтор ключа с другими данными. */
         Conflict: {
             headers: {
@@ -773,36 +890,6 @@ export interface components {
             };
             content: {
                 "application/json": components["schemas"]["CampaignError"];
-            };
-        };
-        /** @description Превышено ограничение частоты или числа попыток. */
-        Limited: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Внутренняя ошибка. */
-        Internal: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
-            };
-        };
-        /** @description Временная недоступность зависимости или истечение дедлайна. */
-        Unavailable: {
-            headers: {
-                "Cache-Control"?: "no-store";
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["AuthPartnersError"];
             };
         };
         /** @description Доступная версия кампании. */
@@ -897,6 +984,8 @@ export interface components {
         };
     };
     parameters: {
+        limit: number;
+        cursor: string;
         IdempotencyKey: string;
         draftId: string;
         revision: number;
@@ -910,6 +999,140 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listOrganizationSalesPoints: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["limit"];
+                cursor?: components["parameters"]["cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница точек */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationSalesPointPage"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    createSalesPoint: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSalesPoint"];
+            };
+        };
+        responses: {
+            /** @description Сохранённая точка */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationSalesPoint"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            415: components["responses"]["Unsupported"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    updateSalesPoint: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                salesPointId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSalesPoint"];
+            };
+        };
+        responses: {
+            /** @description Сохранённая точка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationSalesPoint"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            413: components["responses"]["TooLarge"];
+            415: components["responses"]["Unsupported"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listCampaignSalesPoints: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["limit"];
+                cursor?: components["parameters"]["cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Страница точек */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSalesPointPage"];
+                };
+            };
+            400: components["responses"]["AuthPartnersInvalidRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["Limited"];
+            500: components["responses"]["Internal"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     assignEmployeeBranch: {
         parameters: {
             query?: never;

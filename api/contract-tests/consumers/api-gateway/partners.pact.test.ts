@@ -15,13 +15,77 @@ const userId = '018f4ca0-f068-7762-8a00-000000001002'
 const invitationId = '018f4ca0-f068-7762-8a00-000000001003'
 
 describe('Контракт Gateway → Partners', () => {
-  it('вызывает операции профиля и приглашений', async () => {
+  it('вызывает операции профиля, приглашений и точек продаж', async () => {
     const pact = new PactV4({
       consumer: 'api-gateway',
       provider: 'partners-service',
       dir: directory,
     })
+    const salesPointId = '018f4ca0-f068-7762-8a00-000000001061'
+    const text = { name: 'Центр', address: 'Москва' }
+    const choice = { sales_point_id: salesPointId, ...text }
+    const point = { ...choice, is_active: true, revision: 1 }
+    const state = 'у менеджера есть активная точка'
+    const list = { actorUserId: userId, limit: 20 }
+    const request = { actor_user_id: userId, limit: 20 }
+    const command = { actor_user_id: userId, idempotency_key: idempotencyKey, ...text }
     const interactions = [
+      {
+        name: 'получить справочник с версиями',
+        state,
+        method: 'ListOrganizationSalesPoints',
+        request,
+        response: { items: [point] },
+        call: (client: PartnersGrpcClient) =>
+          client.listOrganizationSalesPoints(list, new RequestScope(3000)),
+      },
+      {
+        name: 'выбрать активную точку кампании',
+        state,
+        method: 'ListCampaignSalesPoints',
+        request,
+        response: { items: [choice] },
+        call: (client: PartnersGrpcClient) =>
+          client.listCampaignSalesPoints(list, new RequestScope(3000)),
+      },
+      {
+        name: 'создать точку',
+        state: 'менеджер зарегистрировал организацию',
+        method: 'CreateSalesPoint',
+        request: command,
+        response: { point: { ...point, sales_point_id: "matching(type, '" + salesPointId + "')" } },
+        call: (client: PartnersGrpcClient) =>
+          client.createSalesPoint(
+            { actorUserId: userId, idempotencyKey, ...text },
+            new RequestScope(3000),
+          ),
+      },
+      {
+        name: 'изменить адрес точки',
+        state,
+        method: 'UpdateSalesPoint',
+        request: {
+          ...command,
+          sales_point_id: salesPointId,
+          address: 'Казань',
+          expected_revision: 1,
+          is_active: true,
+        },
+        response: { point: { ...point, address: 'Казань', revision: 2 } },
+        call: (client: PartnersGrpcClient) =>
+          client.updateSalesPoint(
+            {
+              actorUserId: userId,
+              idempotencyKey,
+              ...text,
+              salesPointId,
+              address: 'Казань',
+              expectedRevision: 1,
+              isActive: true,
+            },
+            new RequestScope(3000),
+          ),
+      },
       {
         name: 'получить организацию при повторе регистрации по ИНН',
         state: 'менеджер зарегистрировал организацию',

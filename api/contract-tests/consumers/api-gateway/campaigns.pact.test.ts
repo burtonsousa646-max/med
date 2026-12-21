@@ -11,6 +11,8 @@ const proto = fileURLToPath(
 )
 const userId = '018f4ca0-f068-7762-8a00-000000004001'
 const draftId = '018f4ca0-f068-7762-8a00-000000004005'
+const organizationId = '018f4ca0-f068-7762-8a00-000000004007'
+const inn = '012345678901'
 const key = '018f4ca0-f068-7762-8a00-000000004006'
 const actor = { userId, companyId: '' }
 const owner = { authenticated: actor }
@@ -28,7 +30,7 @@ const draft = {
 }
 const change = { target: item, revision: 1, idempotency_key: key }
 
-it('004/T5 — Gateway передаёт личность, ревизию и ключ команды Launcher', async () => {
+it('004/T5, T10 — Gateway передаёт личность, ревизию и ключ команды Launcher', async () => {
   const pact = new PactV4({ consumer: 'api-gateway', provider: 'campaign-launcher-service', dir })
   const operations = [
     {
@@ -78,6 +80,22 @@ it('004/T5 — Gateway передаёт личность, ревизию и кл
           },
           scope,
         ),
+    },
+    {
+      method: 'BindOrganization',
+      state: 'автор личного черновика вступил в организацию',
+      request: { ...change, inn },
+      response: {
+        draft: {
+          ...draft,
+          revision: 2,
+          organization_id: organizationId,
+          business: { inn },
+          locked_fields: ['PROFILE_FIELD_INN'],
+        },
+      },
+      call: (client: LauncherGrpcClient, scope: RequestScope) =>
+        client.bindOrganization({ target, revision: 1, idempotencyKey: key, inn }, scope),
     },
     {
       method: 'DeleteDraft',

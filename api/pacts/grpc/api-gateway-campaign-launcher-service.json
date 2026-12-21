@@ -4,6 +4,84 @@
   },
   "interactions": [
     {
+      "description": "Кабинет вызывает BindOrganization",
+      "interactionMarkup": {
+        "markup": "```protobuf\nmessage BindOrganizationResponse {\n    message .platform.campaign_launcher.v1.Draft draft = 1;\n}\n```\n",
+        "markupType": "COMMON_MARK"
+      },
+      "pending": false,
+      "pluginConfiguration": {
+        "protobuf": {
+          "descriptorKey": "aada27d05276b9728a9ae6a5fc9b10f8",
+          "expectations": {
+            "request": {
+              "idempotency_key": "018f4ca0-f068-7762-8a00-000000004006",
+              "inn": "012345678901",
+              "revision": 1.0,
+              "target": {
+                "draft_id": "018f4ca0-f068-7762-8a00-000000004005",
+                "owner": {
+                  "authenticated": {
+                    "user_id": "018f4ca0-f068-7762-8a00-000000004001"
+                  }
+                }
+              }
+            },
+            "response": {
+              "draft": {
+                "author_id": "018f4ca0-f068-7762-8a00-000000004001",
+                "business": {
+                  "inn": "012345678901"
+                },
+                "id": "018f4ca0-f068-7762-8a00-000000004005",
+                "locked_fields": [
+                  "PROFILE_FIELD_INN"
+                ],
+                "organization_id": "018f4ca0-f068-7762-8a00-000000004007",
+                "proposal": {
+                  "title": "Скидка"
+                },
+                "revision": 2.0,
+                "status": "DRAFT_STATUS_DRAFT"
+              }
+            }
+          },
+          "service": ".platform.campaign_launcher.v1.CampaignLauncherService/BindOrganization"
+        }
+      },
+      "providerStates": [
+        {
+          "name": "автор личного черновика вступил в организацию"
+        }
+      ],
+      "request": {
+        "contents": {
+          "content": "ClAKKBImCiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDESJDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwNDAwNRABGiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDYiDDAxMjM0NTY3ODkwMQ==",
+          "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.BindOrganizationRequest",
+          "contentTypeHint": "BINARY",
+          "encoded": "base64"
+        },
+        "metadata": {
+          "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.BindOrganizationRequest"
+        }
+      },
+      "response": [
+        {
+          "contents": {
+            "content": "CpkBCiQwMThmNGNhMC1mMDY4LTc3NjItOGEwMC0wMDAwMDAwMDQwMDUQARgCIg4KDDAxMjM0NTY3ODkwMSoBATIOCgzQodC60LjQtNC60LA6JDAxOGY0Y2EwLWYwNjgtNzc2Mi04YTAwLTAwMDAwMDAwNDAwMUIkMDE4ZjRjYTAtZjA2OC03NzYyLThhMDAtMDAwMDAwMDA0MDA3",
+            "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.BindOrganizationResponse",
+            "contentTypeHint": "BINARY",
+            "encoded": "base64"
+          },
+          "metadata": {
+            "contentType": "application/protobuf;message=.platform.campaign_launcher.v1.BindOrganizationResponse"
+          }
+        }
+      ],
+      "transport": "grpc",
+      "type": "Synchronous/Messages"
+    },
+    {
       "description": "Кабинет вызывает CreateDraft",
       "interactionMarkup": {
         "markup": "```protobuf\nmessage CreateDraftResponse {\n    message .platform.campaign_launcher.v1.Draft draft = 1;\n}\n```\n",

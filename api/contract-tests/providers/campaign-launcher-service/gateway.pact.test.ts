@@ -33,7 +33,7 @@ async function reset(db: LauncherDatabase) {
   await db.campaign.deleteMany({ where: { authorId: userId } })
 }
 
-it('004/T5 — Launcher выполняет пять операций Gateway', async () => {
+it('004/T5, T10 — Launcher выполняет операции Gateway', async () => {
   const databaseUrl = process.env['TEST_CAMPAIGN_LAUNCHER_DATABASE_URL']
   if (!databaseUrl || new URL(databaseUrl).pathname !== '/campaign_launcher_service_test')
     throw new Error('Нужна тестовая БД Launcher')
@@ -46,7 +46,8 @@ it('004/T5 — Launcher выполняет пять операций Gateway', a
   })
   const service = await createLauncherApp({ ...config, http: { host: '127.0.0.1', port: 0 } })
   const db = service.app.get<LauncherDatabase>(LAUNCHER_DATABASE)
-  vi.spyOn(service.app.get<GrpcPartners>(PARTNERS), 'current').mockResolvedValue({
+  const current = vi.spyOn(service.app.get<GrpcPartners>(PARTNERS), 'current')
+  const author = {
     userId,
     manager: true,
     profile: {},
@@ -57,7 +58,31 @@ it('004/T5 — Launcher выполняет пять операций Gateway', a
       'campaigns.edit',
       'campaigns.delete',
     ],
-  })
+  }
+  async function prepare(registered = false) {
+    await reset(db)
+    current.mockResolvedValue(
+      registered
+        ? {
+            ...author,
+            organizationId: '018f4ca0-f068-7762-8a00-000000004007',
+            profile: { inn: '012345678901' },
+          }
+        : author,
+    )
+  }
+  async function personalDraft(registered = false) {
+    await prepare(registered)
+    await db.campaign.create({
+      data: {
+        id,
+        authorId: userId,
+        editorId: userId,
+        proposal: { create: { title: 'Скидка' } },
+        snapshot: { create: {} },
+      },
+    })
+  }
   try {
     await service.listen()
     await new Verifier({
@@ -73,19 +98,9 @@ it('004/T5 — Launcher выполняет пять операций Gateway', a
         ),
       ],
       stateHandlers: {
-        'первое изменение предложения': () => reset(db),
-        'доступен личный черновик': async () => {
-          await reset(db)
-          await db.campaign.create({
-            data: {
-              id,
-              authorId: userId,
-              editorId: userId,
-              proposal: { create: { title: 'Скидка' } },
-              snapshot: { create: {} },
-            },
-          })
-        },
+        'первое изменение предложения': () => prepare(),
+        'доступен личный черновик': () => personalDraft(),
+        'автор личного черновика вступил в организацию': () => personalDraft(true),
       },
     }).verifyProvider()
   } finally {

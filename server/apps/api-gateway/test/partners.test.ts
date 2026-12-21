@@ -6,6 +6,10 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { join, resolve } from 'node:path'
+import {
+  DraftStatus,
+  ProfileField,
+} from '@platform/contracts/campaign-launcher/v1/campaign_launcher'
 import { status } from '@grpc/grpc-js'
 import { FeatureFlagsClient, type InMemoryFeatureFlags } from '@platform/feature-flags'
 import { readGatewayConfig } from '@platform/config'
@@ -187,6 +191,7 @@ beforeAll(async () => {
       {
         provide: LauncherGrpcClient,
         useValue: {
+          bindOrganization: launcherCall,
           createDraft: launcherCall,
           getDraft: launcherCall,
           listCampaigns: launcherCall,
@@ -550,10 +555,11 @@ describe('004/T5 — доступность раздела кампаний', ()
     ['POST', path, { proposal }],
     ['GET', item],
     ['PUT', item, { revision: 1, business: {}, proposal }],
+    ['POST', item + '/bind-organization', { inn: '0123456789', revision: 1 }],
     ['DELETE', item + '?revision=1'],
   ] as const
 
-  it('R2.4 — выключенный раздел закрывает все пять операций даже при наличии прав', async () => {
+  it('R2.4 — выключенный раздел закрывает все операции даже при наличии прав', async () => {
     const flags = gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient)
     flags.set(MY_CAMPAIGNS_SECTION, false)
     for (const [method, url, body] of requests) {
@@ -844,5 +850,122 @@ describe('006/T10 — добавление организации без кам�
     partners.getUserAccess.mockResolvedValueOnce(granted)
     partners.resolveCampaignOrganization.mockResolvedValueOnce({})
     expect((await register()).status).toBe(503)
+  })
+})
+
+describe('004/T10 — привязка личного черновика', () => {
+  const draftId = '018f4ca0-f068-7762-8a00-000000004005'
+  const organizationId = '018f4ca0-f068-7762-8a00-000000004007'
+  const key = '018f4ca0-f068-7762-8a00-000000004006'
+  const path = '/api/v1/campaign/drafts/' + draftId + '/bind-organization'
+  const requestHeaders = { ...headers, 'Idempotency-Key': key }
+  const access = {
+    roleCode: 'partner-employee',
+    permissions: ['my-campaigns.access', 'campaigns.edit'],
+  }
+  const body = { inn: '012345678901', revision: 1 }
+  const draft = {
+    id: draftId,
+    authorId: userId,
+    organizationId,
+    revision: 2,
+    status: DraftStatus.DRAFT_STATUS_DRAFT,
+    lockedFields: [ProfileField.PROFILE_FIELD_INN],
+    business: { inn: body.inn, phone: '', locations: [] },
+  }
+  const bind = (input: unknown = body, h: Record<string, string> = requestHeaders) =>
+    fetch(base + path, { method: 'POST', headers: h, body: JSON.stringify(input) })
+
+  beforeEach(() => {
+    gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient).set(MY_CAMPAIGNS_SECTION, true)
+  })
+  afterEach(() => {
+    gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient).set(MY_CAMPAIGNS_SECTION, false)
+  })
+
+  it('после сбоя повторяет тот же ключ и возвращает тот же черновик без права регистрации', async () => {
+    partners.getUserAccess.mockResolvedValueOnce(access).mockResolvedValueOnce(access)
+    launcherCall
+      .mockRejectedValueOnce({ code: status.UNAVAILABLE })
+      .mockResolvedValueOnce({ draft })
+    expect((await bind()).status).toBe(503)
+    const response = await bind()
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toMatchObject({
+      id: draftId,
+      authorId: userId,
+      organizationId,
+      revision: 2,
+      lockedFields: ['inn'],
+      business: { inn: body.inn },
+    })
+    expect(launcherCall).toHaveBeenCalledTimes(2)
+    for (const n of [1, 2])
+      expect(launcherCall).toHaveBeenNthCalledWith(
+        n,
+        {
+          target: { draftId, owner: { authenticated: { userId, companyId: '' } } },
+          idempotencyKey: key,
+          ...body,
+        },
+        expect.anything(),
+      )
+    expect(auth.validateSession).toHaveBeenCalledWith(
+      { accessToken: 'token', userActivity: true },
+      expect.anything(),
+    )
+    expect(partners.resolveCampaignOrganization).not.toHaveBeenCalled()
+  })
+
+  it('требует сессию, доверенный Origin и оба права', async () => {
+    expect((await bind(body, { ...requestHeaders, cookie: '' })).status).toBe(401)
+    expect((await bind(body, { ...requestHeaders, origin: 'https://other.test' })).status).toBe(403)
+    for (const permission of access.permissions) {
+      partners.getUserAccess.mockResolvedValueOnce({ ...access, permissions: [permission] })
+      expect((await bind()).status).toBe(403)
+    }
+    expect(launcherCall).not.toHaveBeenCalled()
+  })
+
+  it('не допускает подмену владельца, неверный ИНН, отсутствие ключа или версии', async () => {
+    for (const invalid of [
+      { ...body, userId },
+      { ...body, organizationId },
+      { ...body, inn: '12345678901' },
+      { inn: body.inn },
+      { ...body, revision: 0 },
+    ]) {
+      expect((await bind(invalid)).status).toBe(400)
+    }
+    expect((await bind(body, headers)).status).toBe(400)
+    expect(launcherCall).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [status.NOT_FOUND, 404, 'not_found'],
+    [status.ABORTED, 409, 'conflict'],
+    [status.ALREADY_EXISTS, 409, 'invitation_required'],
+  ] as const)('скрывает реквизиты при ответе Launcher %i', async (code, http, machineCode) => {
+    partners.getUserAccess.mockResolvedValueOnce(access)
+    launcherCall.mockRejectedValueOnce({ code, details: organizationId })
+    const response = await bind()
+    expect(response.status).toBe(http)
+    const error: unknown = await response.json()
+    expect(error).toMatchObject({ code: machineCode })
+    expect(JSON.stringify(error)).not.toContain(organizationId)
+  })
+
+  it('не возвращает чужой черновик или неподтверждённую привязку', async () => {
+    for (const change of [
+      { id: organizationId },
+      { authorId: organizationId },
+      { organizationId: undefined },
+      { business: { inn: '1234567890' } },
+    ]) {
+      partners.getUserAccess.mockResolvedValueOnce(access)
+      launcherCall.mockResolvedValueOnce({ draft: { ...draft, ...change } })
+      expect((await bind()).status).toBe(503)
+    }
   })
 })

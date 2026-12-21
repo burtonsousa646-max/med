@@ -42,6 +42,12 @@ export function createAppRegistry(
             ['createCampaignDraft', 'POST', '/v1/campaign/drafts', 'campaigns.create'],
             ['listCampaigns', 'GET', '/v1/campaign/drafts', 'campaigns.read'],
             ['getCampaignDraft', 'GET', '/v1/campaign/drafts/{draftId}', 'campaigns.read'],
+            [
+              'bindCampaignOrganization',
+              'POST',
+              '/v1/campaign/drafts/{draftId}/bind-organization',
+              'campaigns.edit',
+            ],
             ['saveCampaignDraft', 'PUT', '/v1/campaign/drafts/{draftId}', 'campaigns.edit'],
             ['deleteCampaignDraft', 'DELETE', '/v1/campaign/drafts/{draftId}', 'campaigns.delete'],
           ] as const

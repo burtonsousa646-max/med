@@ -13,11 +13,12 @@ import {
   Query,
   Req,
 } from '@nestjs/common'
+import { status } from '@grpc/grpc-js'
 import type { Request } from 'express'
 import type { components } from '../generated/platform.ts'
 import { AuthPolicy } from '../auth/policy.ts'
 import { RequestContexts } from '../context.ts'
-import { GatewayError } from '../errors.ts'
+import { GatewayError, InvitationRequiredError } from '../errors.ts'
 import { LauncherGrpcClient } from './client.ts'
 import { business, proposal, snapshot } from './mapping.ts'
 
@@ -106,6 +107,38 @@ export class CampaignController {
       this.contexts.get(req),
     )
     return snapshot(result.draft)
+  }
+
+  /** Привязывает личный черновик от имени автора, подтверждённого сессией. */
+  @Post(':draftId/bind-organization')
+  @HttpCode(200)
+  async bindCampaignOrganization(
+    @Req() req: Request,
+    @Param('draftId') id: string,
+    @Headers('idempotency-key') idempotencyKey: string,
+    @Body() { inn, revision }: components['schemas']['CampaignBind'],
+  ) {
+    const target = this.target(req, id)
+    const { draft } = await this.client
+      .bindOrganization({ target, idempotencyKey, inn, revision }, this.contexts.get(req))
+      .catch((error: unknown) => {
+        if (
+          error &&
+          typeof error === 'object' &&
+          'code' in error &&
+          error.code === status.ALREADY_EXISTS
+        )
+          throw new InvitationRequiredError()
+        throw error
+      })
+    if (
+      !draft?.organizationId ||
+      draft.id !== id.toLowerCase() ||
+      draft.authorId !== target.owner.authenticated.userId.toLowerCase() ||
+      draft.business?.inn !== inn
+    )
+      throw new GatewayError(503)
+    return snapshot(draft)
   }
 
   /** Удаляет только указанную версию. */

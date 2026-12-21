@@ -2,6 +2,8 @@ import { credentials, makeGenericClientConstructor, type ServiceDefinition } fro
 import { loadSync } from '@grpc/proto-loader'
 import { PROTO_LOADER_OPTIONS, protoPath } from '@platform/contracts'
 import type {
+  BindOrganizationRequest,
+  BindOrganizationResponse,
   CreateDraftRequest,
   CreateDraftResponse,
   GetDraftRequest,
@@ -76,6 +78,15 @@ export class LauncherGrpcClient {
     return this.executor.execute<SaveDraftResponse>(
       (metadata, deadline, callback) =>
         this.client.saveDraft(request, metadata, { deadline }, callback),
+      scope,
+    )
+  }
+
+  /** Выполняет привязку с исходными ключом, версией и бюджетом запроса. */
+  bindOrganization(request: BindOrganizationRequest, scope: RequestScope) {
+    return this.executor.execute<BindOrganizationResponse>(
+      (metadata, deadline, callback) =>
+        this.client.bindOrganization(request, metadata, { deadline }, callback),
       scope,
     )
   }

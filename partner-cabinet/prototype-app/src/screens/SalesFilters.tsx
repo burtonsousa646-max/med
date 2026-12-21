@@ -4,7 +4,7 @@ import type { SalesColumns, SalesMember, SalesSelection, SalesSort } from '../..
 import { Select } from '../ui'
 import { mvpRequest } from './MvpSession'
 
-export const salesColumnLabels={branch:'Филиал',lead:'Руководитель'}
+export const salesColumnLabels={branch:'Филиал',lead:'Руководитель',manager:'Менеджер'}
 const fields=Object.keys(salesColumnLabels) as (keyof typeof salesColumnLabels)[]
 
 export const salesSortOptions=fields.flatMap(field=>[

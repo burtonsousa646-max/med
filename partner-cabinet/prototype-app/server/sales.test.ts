@@ -537,6 +537,7 @@ void test('TC9. Предложения показывают филиал и ру
   assert.deepEqual(rows.map(row => [row.branch, row.leads]).sort(), [
     ['', []], ['Краснодарский край', []], ['Омская область', [leads[1], leads[0]]], ['Томская область', [leads[2]]],
   ].sort())
+  assert.deepEqual(rows.map(row=>row.manager).sort(), ['', ...managers].sort())
   for (const [sort, expected] of [
     ['branch', ['Краснодарский край', 'Омская область', 'Томская область', '']],
     ['-branch', ['Томская область', 'Омская область', 'Краснодарский край', '']],
@@ -547,9 +548,17 @@ void test('TC9. Предложения показывают филиал и ру
     assert.deepEqual(sorted.map(row => sort.endsWith('branch') ? row.branch : row.leads?.[0] ?? ''), expected)
     assert.equal((await request(moderator, sort)).status, 403)
   }
+  for (const [sort, expected] of [
+    ['manager', [...managers].sort().concat('')],
+    ['-manager', [...managers].sort().reverse().concat('')],
+  ] as const) {
+    assert.deepEqual((await items(admin, sort)).map(row=>row.manager), expected)
+    assert.equal((await request(moderator, sort)).status, 403)
+  }
   for (const row of await items(moderator)) {
     assert.equal('branch' in row, false)
     assert.equal('leads' in row, false)
+    assert.equal('manager' in row, false)
   }
   assert.equal((await request(admin, 'unknown')).status, 400)
   for (let i=0; i<40; i++) addOffer('7701000901')
@@ -557,6 +566,12 @@ void test('TC9. Предложения показывают филиал и ру
   assert.equal(first.length, 40)
   assert.equal(new Set([...first, ...second].map(row=>row.key)).size, 44)
   assert.deepEqual(second.map(row=>row.branch), ['Омская область', 'Омская область', 'Томская область', ''])
+  for (const sort of ['manager', '-manager']) {
+    const page = await items(admin, sort), next = await items(admin, sort, 40)
+    const expected = [...Array<string>(41).fill(managers[0]), managers[2], managers[1]].sort()
+    if (sort === '-manager') expected.reverse()
+    assert.deepEqual([...page, ...next].map(row=>row.manager), [...expected, ''])
+  }
 
   await t.test('TC11. Отбор предложений по сотрудникам продаж', async () => {
     const unassigned = 'catalog-no-branch@beeline.ru'
@@ -571,6 +586,7 @@ void test('TC9. Предложения показывают филиал и ру
       return responseJson<{ items: CatalogListItem[]; total: number }>(response)
     }
     assert.equal((await search(moderator, {})).status, 403)
+    for (const sort of ['manager', '-manager']) assert.equal((await search(moderator, {sort})).status, 403)
     for (const filter of [{branch:'Казань'}, {lead:42}, {manager:[]}, {offset:-1}, {sort:'unknown'}]) {
       assert.equal((await search(admin, filter)).status, 400)
     }
@@ -583,10 +599,21 @@ void test('TC9. Предложения показывают филиал и ру
       assert.equal(next.items.length, 1)
       assert.equal(new Set([...page.items, ...next.items].map(row=>row.key)).size, 41)
     }
-    const noBranch = await list({manager:unassigned, sort:'branch'})
+    const noBranch = await list({manager:unassigned, sort:'manager'})
     assert.equal(noBranch.total, 1)
-    assert.equal(noBranch.items[0]?.key, expired)
+    assert.equal(noBranch.items[0]?.manager, unassigned)
     assert.equal(noBranch.items[0]?.branch, '')
+    const all = [...await items(admin, 'manager'), ...await items(admin, 'manager', 40)]
+    assert.ok(all.some(row=>row.manager === unassigned && row.branch === ''))
+    for (const sort of ['manager', '-manager']) {
+      const page = await list({sort}), next = await list({sort,offset:40})
+      assert.equal(page.total, 45)
+      assert.equal(next.total, 45)
+      assert.equal(next.items.length, 5)
+      const expected = [...Array<string>(41).fill(managers[0]), managers[1], managers[2], unassigned].sort()
+      if (sort === '-manager') expected.reverse()
+      assert.deepEqual([...page.items, ...next.items].map(row=>row.manager), [...expected, ''])
+    }
     assert.equal((await list({manager:unassigned, branch:'Омская область'})).total, 0)
     assert.equal((await list({lead:leads[0], manager:managers[1]})).total, 0)
     const matching = await list({q:'7701000905', status:'expired', manager:unassigned, sort:'-lead'})

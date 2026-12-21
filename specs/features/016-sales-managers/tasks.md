@@ -57,3 +57,9 @@ status: review
 **Выполнено локально.** [Требование R12](requirements.md) и [проверка TC11](test-plan.md). Согласовать отбор с сортировкой R10 и сохранять выбор при возврате из карточки.
 
 Связанные изменения — [предложения](../../../partner-cabinet/prototype-app/src/screens/StaffOffers.tsx), [выборка](../../../partner-cabinet/prototype-app/server/market-catalog.ts), [права](../../../partner-cabinet/prototype-app/server/v4-staff.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml).
+
+## T10. Показать менеджера и добавить сортировку по нему
+
+**Выполнено локально.** [Требования R10, R12](requirements.md) и [проверки TC9, TC11](test-plan.md). Добавить колонку «Менеджер» после руководителя, показать ответственного в мобильной карточке и сортировать по его почте с сохранением фильтров.
+
+Связанные изменения — [список](../../../partner-cabinet/prototype-app/src/screens/StaffOffers.tsx), [стили](../../../partner-cabinet/prototype-app/src/screens/v4-staff.css), [сортировки](../../../partner-cabinet/prototype-app/shared/market-catalog.ts), [выборка](../../../partner-cabinet/prototype-app/server/market-catalog.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml).

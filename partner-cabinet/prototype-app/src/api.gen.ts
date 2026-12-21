@@ -2243,6 +2243,8 @@ export interface components {
         StaffSalesColumns: {
             /** @description Филиал ответственного менеджера или пустая строка. */
             branch?: string;
+            /** @description Почта ответственного менеджера или пустая строка. */
+            manager?: string;
             /** @description Руководители филиала в алфавитном порядке. */
             leads?: string[];
         };
@@ -4470,7 +4472,7 @@ export interface operations {
                 q?: string;
                 status?: "published" | "unpublished" | "expired";
                 /** @description Только для администратора. Минус задаёт обратный порядок. Пустые значения идут в конце. */
-                sort?: "branch" | "-branch" | "lead" | "-lead";
+                sort?: "branch" | "-branch" | "lead" | "-lead" | "manager" | "-manager";
                 offset?: number;
             };
             header?: never;
@@ -4505,7 +4507,7 @@ export interface operations {
                     /** @enum {string} */
                     status?: "" | "published" | "unpublished" | "expired";
                     /** @enum {string} */
-                    sort?: "" | "branch" | "-branch" | "lead" | "-lead";
+                    sort?: "" | "branch" | "-branch" | "lead" | "-lead" | "manager" | "-manager";
                     offset?: number;
                     /** @description Филиал ответственного менеджера */
                     branch?: string;

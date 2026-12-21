@@ -168,7 +168,7 @@ export function staffCatalog(query:string,offset:number,status='',admin?:Catalog
     return {items:rows.map(record),total}
   }
   const {branch='',lead='',manager=''}=admin
-  const field=admin.sort.endsWith('branch') ? "nullif(m.branch,'')" : 'l.leads'
+  const field=admin.sort.endsWith('branch') ? "nullif(m.branch,'')" : admin.sort.endsWith('manager') ? 'm.email' : 'l.leads'
   const direction=admin.sort.startsWith('-') ? 'desc' : 'asc'
   const order=admin.sort ? `${field} is null,market_fold(${field}) ${direction},` : ''
   const members=`with ${salesMembers}, leaders as (
@@ -181,9 +181,9 @@ export function staffCatalog(query:string,offset:number,status='',admin?:Catalog
     ${where} and ${salesMatch}`
   const params={excluded:JSON.stringify(admin.staffEmails),branch,manager,lead}
   const total=Number(db.prepare(`${members} select count(*) n ${scope}`).get(params,...args)?.n ?? 0)
-  const rows=db.prepare(`${members} select c.*,m.branch,l.leads ${scope} order by ${order}${page}`)
-    .all(params,...args,offset) as (RegistryRow & {branch:string|null;leads:string|null})[]
-  return {items:rows.map(row=>({...record(row),branch:row.branch ?? '',leads:row.leads?.split('\n') ?? []})),total}
+  const rows=db.prepare(`${members} select c.*,m.branch,l.leads,m.email as manager ${scope} order by ${order}${page}`)
+    .all(params,...args,offset) as (RegistryRow & {branch:string|null;leads:string|null;manager:string|null})[]
+  return {items:rows.map(row=>({...record(row),branch:row.branch ?? '',leads:row.leads?.split('\n') ?? [],manager:row.manager ?? ''})),total}
 }
 export function staffCatalogRecord(key:string) {
   const row=db.prepare('select * from staff_market_catalogue where entry_key=?').get(key) as RegistryRow|undefined

@@ -151,8 +151,8 @@ export function StaffOffers({offerKey,email,request,admin=false,embedded=false,o
             {salesSortOptions}
           </Select></label>}
       </div>
-      {filtered && <div className="staff-panel-head">
-        <span/>
+      {(filtered || (offset>0 && list.data?.items.length===0)) && <div className="staff-panel-head">
+        <span className="bl-secondary" role="status">{list.data && <>Найдено · {list.data.total}</>}</span>
         <button type="button" className="sf-link" onClick={()=>{update({...emptyFilters,sort})}}>Сбросить фильтры</button>
       </div>}
       {list.isPending && <p className="bl-secondary" role="status">Загружаем предложения…</p>}

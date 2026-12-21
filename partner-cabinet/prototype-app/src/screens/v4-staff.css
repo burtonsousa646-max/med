@@ -104,14 +104,16 @@
 .staff-mobile-label { display: none; }
 .staff-catalog-filters .staff-catalog-order { display: none; }
 .staff-catalog .staff-catalog-table td { vertical-align: top; white-space: normal; }
-.staff-catalog-table td:is(:first-child, :nth-child(5)) { overflow-wrap: anywhere; }
+.staff-catalog-table td:is(:first-child, :nth-child(5), :nth-child(6)) { overflow-wrap: anywhere; }
 .staff-catalog-table th .staff-sort { display: inline-flex; gap: 5px; align-items: center; min-height: 32px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
 .staff-catalog-table th .staff-sort:hover, .staff-catalog-table th[aria-sort]:not([aria-sort=none]) .staff-sort { color: var(--color-text-link); }
 @container offers (width > 790px) {
   .staff-catalog-table th { vertical-align: middle; }
   .staff-catalog-table td:first-child { width: 30%; }
+  .staff-catalog-table td:first-child:nth-last-child(7) { width: 23%; }
   .staff-catalog-table td:nth-child(4):not(:last-child) { width: 13%; }
   .staff-catalog-table td:nth-child(5) { width: 17%; }
+  .staff-catalog-table td:nth-child(6) { width: 19%; }
 }
 .staff-catalog-table .staff-subline { color: var(--crm-muted); font-size: .875rem; font-weight: 400; }
 .staff-catalog-empty { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 190px; text-align: center; }
@@ -142,7 +144,7 @@
   .staff-catalog-table, .staff-catalog-table tbody { display: block; }
   .staff-catalog-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding-block: 12px; gap: 6px 12px; border-bottom: 1px solid var(--crm-edge); }
   .staff-catalog-table td { display: block; min-width: 0; border: 0; padding: 0; overflow-wrap: anywhere; }
-  .staff-catalog-table td:is(:first-child, :nth-child(5), :last-child) { grid-column: 1 / -1; }
+  .staff-catalog-table td:is(:first-child, :nth-child(5), :nth-child(6), :last-child) { grid-column: 1 / -1; }
   .staff-catalog-table .staff-row-link { display: block; min-height: 44px; }
   .staff-catalog-table .staff-mobile-label { display: block; font-size: .75rem; color: var(--crm-muted); margin-block-end: 2px; }
 }

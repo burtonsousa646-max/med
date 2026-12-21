@@ -19,7 +19,7 @@ import type { components } from '../generated/platform.ts'
 import type { Request, Response } from 'express'
 import { AuthPolicy } from '../auth/policy.ts'
 import { RequestContexts } from '../context.ts'
-import { GatewayError } from '../errors.ts'
+import { GatewayError, InvitationRequiredError } from '../errors.ts'
 import { PartnersGrpcClient } from './client.ts'
 
 /** Не раскрывает внутренние сообщения Partners и данные чужих ресурсов. */
@@ -61,6 +61,35 @@ export class PartnersController {
     res.status(200).json({
       role: access.roleCode,
       permissions: access.permissions,
+    })
+  }
+
+  /** Регистрирует организацию без кампании, сохраняя членство при гонке двух запросов. */
+  @Post('/v1/partners/organizations')
+  async registerPartnerOrganization(
+    @Body() { inn }: components['schemas']['RegistrationByInn'],
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const { userId } = this.identity(req)
+    const { organization } = await this.partners
+      .resolveCampaignOrganization({ userId, inn }, this.contexts.get(req))
+      .catch((error: unknown) => {
+        if (
+          error &&
+          typeof error === 'object' &&
+          'code' in error &&
+          error.code === status.ALREADY_EXISTS
+        )
+          throw new InvitationRequiredError()
+        return partnersFailure(error)
+      })
+    if (!organization?.organizationId || !organization.inn) throw new GatewayError(503)
+    if (organization.inn !== inn) throw new GatewayError(409)
+    res.status(200).json({
+      organizationId: organization.organizationId,
+      inn,
+      customerName: organization.customerName,
     })
   }
 

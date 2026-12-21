@@ -22,6 +22,13 @@ export class OperationAccessDeniedError extends GatewayError {
   }
 }
 
+/** Свободная регистрация недоступна, для вступления необходимо приглашение. */
+export class InvitationRequiredError extends GatewayError {
+  constructor() {
+    super(409)
+  }
+}
+
 const errors: Record<number, readonly [string, string]> = {
   400: ['invalid_request', 'Некорректный запрос'],
   401: ['unauthenticated', 'Требуется вход'],
@@ -38,6 +45,14 @@ const errors: Record<number, readonly [string, string]> = {
 
 /** Преобразует ошибку в безопасный HTTP-статус и публичное сообщение. */
 export function normalizeError(error: unknown) {
+  if (error instanceof InvitationRequiredError)
+    return {
+      status: 409,
+      body: {
+        code: 'invitation_required',
+        message: 'Для вступления в организацию требуется приглашение',
+      },
+    }
   if (error instanceof SectionAccessDeniedError)
     return {
       status: 403,

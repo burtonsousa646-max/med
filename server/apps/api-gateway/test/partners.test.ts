@@ -9,7 +9,8 @@ import { join, resolve } from 'node:path'
 import { status } from '@grpc/grpc-js'
 import { FeatureFlagsClient, type InMemoryFeatureFlags } from '@platform/feature-flags'
 import { readGatewayConfig } from '@platform/config'
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { LauncherGrpcClient } from '../src/campaigns/index.ts'
 import { createGateway } from '../src/app.ts'
 import {
   MY_CAMPAIGNS_SECTION,
@@ -32,7 +33,9 @@ const userId = '018f4ca0-f068-7762-8a00-000000000002'
 const invitationId = '018f4ca0-f068-7762-8a00-000000000003'
 const identity = { userId, verifiedEmail: 'verified@example.test' }
 const auth = { validateSession: vi.fn().mockResolvedValue(identity) }
+const launcherCall = vi.fn()
 const partners = {
+  resolveCampaignOrganization: vi.fn(),
   getUserAccess: vi.fn().mockResolvedValue({ roleCode: 'partner-employee', permissions: [] }),
   assignEmployeeBranch: vi.fn(),
   getUserProfile: vi.fn().mockResolvedValue({ profile: { userId, canInvite: false } }),
@@ -181,6 +184,16 @@ beforeAll(async () => {
     validateResponses: true,
     beforeRequest: () => Promise.resolve(),
     providers: [
+      {
+        provide: LauncherGrpcClient,
+        useValue: {
+          createDraft: launcherCall,
+          getDraft: launcherCall,
+          listCampaigns: launcherCall,
+          saveDraft: launcherCall,
+          deleteDraft: launcherCall,
+        },
+      },
       { provide: PartnersGrpcClient, useValue: partners },
       { provide: AuthGrpcClient, useValue: auth },
       { provide: SuggestionGrpcClient, useValue: {} },
@@ -710,4 +723,126 @@ it('010/T15 — в той же сессии после перевода преж
   } finally {
     flags.set(STAFF_CAMPAIGNS_SECTION, true)
   }
+})
+
+describe('006/T10 — добавление организации без кампании', () => {
+  afterEach(() => {
+    expect(launcherCall).not.toHaveBeenCalled()
+  })
+  const path = '/api/v1/partners/organizations'
+  const inn = '0123456789'
+  const organizationId = '018f4ca0-f068-7762-8a00-000000000007'
+  const granted = {
+    roleCode: 'partner-manager',
+    permissions: ['organization.access', 'organization.register'],
+  }
+  const register = (body: unknown = { inn }, requestHeaders: Record<string, string> = headers) =>
+    fetch(base + path, { method: 'POST', headers: requestHeaders, body: JSON.stringify(body) })
+
+  it.each([inn, '012345678901'])(
+    'передаёт только ИНН %s и пользователя из сессии',
+    async (value) => {
+      const organization = { organizationId, inn: value, customerName: 'Магазин' }
+      partners.getUserAccess.mockResolvedValueOnce(granted)
+      partners.resolveCampaignOrganization.mockResolvedValueOnce({
+        organization: { ...organization, firstRepresentativeId: userId },
+      })
+      const response = await register({ inn: value })
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toBe('no-store')
+      expect(await response.json()).toEqual(organization)
+      expect(auth.validateSession).toHaveBeenCalledWith(
+        { accessToken: 'token', userActivity: true },
+        expect.anything(),
+      )
+      expect(partners.resolveCampaignOrganization).toHaveBeenCalledExactlyOnceWith(
+        { userId, inn: value },
+        expect.anything(),
+      )
+    },
+  )
+
+  it('при параллельном допуске возвращает одну организацию, после потери права отклоняет новый POST', async () => {
+    const organization = { organizationId, inn }
+    for (let i = 0; i < 2; i++) {
+      partners.getUserAccess.mockResolvedValueOnce(granted)
+      partners.resolveCampaignOrganization.mockResolvedValueOnce({ organization })
+    }
+    const responses = await Promise.all([register(), register()])
+    for (const response of responses) {
+      expect(response.status).toBe(200)
+      expect(await response.json()).toEqual(organization)
+    }
+    partners.getUserAccess.mockResolvedValueOnce({
+      ...granted,
+      permissions: ['organization.access'],
+    })
+    expect((await register()).status).toBe(403)
+    expect(partners.resolveCampaignOrganization).toHaveBeenCalledTimes(2)
+  })
+
+  it('отклоняет некорректный ИНН и подмену идентификаторов до регистрации', async () => {
+    for (const body of [
+      {},
+      { inn: 1234567890 },
+      { inn: '12345678901' },
+      { inn: '123456789x' },
+      { inn, userId },
+      { inn, organizationId },
+    ]) {
+      expect((await register(body)).status).toBe(400)
+    }
+    expect(partners.resolveCampaignOrganization).not.toHaveBeenCalled()
+  })
+
+  it('требует сессию, доверенный Origin, право раздела и включённый флаг', async () => {
+    expect((await register({ inn }, { ...headers, cookie: '' })).status).toBe(401)
+    expect((await register({ inn }, { ...headers, origin: 'https://other.test' })).status).toBe(403)
+    partners.getUserAccess.mockResolvedValueOnce({
+      ...granted,
+      permissions: ['organization.register'],
+    })
+    expect((await register()).status).toBe(403)
+    const flags = gateway!.app.get<InMemoryFeatureFlags>(FeatureFlagsClient)
+    flags.set(ORGANIZATION_SECTION, false)
+    try {
+      partners.getUserAccess.mockResolvedValueOnce(granted)
+      expect((await register()).status).toBe(403)
+    } finally {
+      flags.set(ORGANIZATION_SECTION, true)
+    }
+    expect(partners.resolveCampaignOrganization).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    [status.ALREADY_EXISTS, 409, 'invitation_required'],
+    [status.ABORTED, 409, 'conflict'],
+    [status.UNAVAILABLE, 503, 'service_unavailable'],
+  ] as const)('скрывает сведения Partners при ошибке %i', async (code, http, machineCode) => {
+    partners.getUserAccess.mockResolvedValueOnce(granted)
+    partners.resolveCampaignOrganization.mockRejectedValueOnce({ code, details: organizationId })
+    const response = await register()
+    expect(response.status).toBe(http)
+    const body: unknown = await response.json()
+    expect(body).toMatchObject({ code: machineCode })
+    expect(JSON.stringify(body)).not.toContain(organizationId)
+  })
+
+  it('не подменяет организацию при регистрации другого ИНН в соседней вкладке', async () => {
+    partners.getUserAccess.mockResolvedValueOnce(granted)
+    partners.resolveCampaignOrganization.mockResolvedValueOnce({
+      organization: { organizationId, inn: '9999999999' },
+    })
+    const response = await register()
+    expect(response.status).toBe(409)
+    const body: unknown = await response.json()
+    expect(body).toMatchObject({ code: 'conflict' })
+    expect(JSON.stringify(body)).not.toContain(organizationId)
+  })
+
+  it('не подтверждает регистрацию при пустом ответе Partners', async () => {
+    partners.getUserAccess.mockResolvedValueOnce(granted)
+    partners.resolveCampaignOrganization.mockResolvedValueOnce({})
+    expect((await register()).status).toBe(503)
+  })
 })

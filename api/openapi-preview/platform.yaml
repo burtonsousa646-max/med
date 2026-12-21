@@ -8,8 +8,6 @@ servers:
 tags:
   - name: campaign-launcher
 paths:
-  /v1/campaign/drafts/{draftId}/bind-organization:
-    $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/bindOrganization
   /v1/campaign/drafts/{draftId}/submit:
     $ref: ../openapi-shared/campaign-launcher.yaml#/pathItems/submit
   /v1/campaign/drafts/{draftId}/approve:

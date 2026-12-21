@@ -24,6 +24,7 @@ import { db } from './db.ts'
 import { campaignCardCopy, readPartnerCampaign, readReview } from './market.ts'
 import { promoOffer } from '../shared/campaign-market.ts'
 import type { PreviewInbox } from './preview-inbox.ts'
+import { registerManager, sales, salesRole } from './sales.ts'
 import { staffRole } from './staff-role.ts'
 import { partnerContracts, contractForSubmission, findReusableContract, type ContractSender } from './campaign-contracts.ts'
 import { sendContractDocument } from './campaign-mail.ts'
@@ -132,7 +133,10 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
       const error = consumeCampaignCode(prefix + body.challenge, email, body.code, hash(token), now)
       if (error) { db.exec('commit'); return c.json({ message: error }, 401) }
       const account = db.prepare('insert or ignore into mvp_accounts(email) values (?)').run(email)
-      if (account.changes && !roleFor(email)) db.prepare('insert into partner_authorizations values (?,?)').run(email, now)
+      if (!roleFor(email)) {
+        if (salesRole(email)) registerManager(email)
+        else if (account.changes) db.prepare('insert into partner_authorizations values (?,?)').run(email, now)
+      }
       db.prepare('delete from mvp_sessions where expires_at<=? or token_hash=?').run(now, hash(getCookie(c, cookie) ?? ''))
       db.prepare('insert into mvp_sessions values (?,?,?)').run(hash(token), email, now + 8 * 3600_000)
       db.exec('commit')
@@ -147,7 +151,7 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
     const row = accountSession(getCookie(c, cookie) ?? getCookie(c, 'mvp_partner'))
     if (!row) return c.json({ message: 'Войдите по рабочей почте' }, 401)
     if (c.req.header('X-Mvp-Account') && c.req.header('X-Mvp-Account') !== row.email) return c.json({ message: 'Аккаунт изменился. Обновите страницу' }, 409)
-    const role = roleFor(row.email)
+    const role = roleFor(row.email) ?? salesRole(row.email)
     if (role && !getCookie(c,cookie)) return c.json({message:'Подтвердите почту для входа сотрудника'},401)
     c.set('session', { ...(role && {role}), email: row.email, profile: accountProfile(row.profile) })
     await next()
@@ -164,7 +168,8 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
     deleteCookie(c, 'v4_staff', { path:'/api/v4/staff' })
     return c.json({ status: 'signed-out' })
   })
-  app.use('*', async (c,next) => c.var.session.role ? c.json({message:'Для сотрудников доступен кабинет проверки заявок'},403) : next())
+  app.route('/sales',sales)
+  app.use('*', async (c,next) => c.var.session.role ? c.json({message:'Это действие доступно только партнёру.'},403) : next())
   app.route('/contracts',partnerContracts(sendDocument,submittedCampaign))
   app.route('/',siteSearch)
   app.route('/',campaignSite)

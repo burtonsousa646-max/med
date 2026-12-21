@@ -27,6 +27,7 @@ export async function mvpRequest<T>(path: string, body?: object, owner?: string,
     const message = await responseError(response, 'Сервер недоступен. Попробуйте ещё раз')
     throw Object.assign(new Error(message),{status:response.status})
   }
+  if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
 }
 export const useMvpSession = () => useOutletContext<MvpSession>()
@@ -109,7 +110,8 @@ export function MvpLogin() {
   const localPreview = location.origin === previewOrigin || location.origin === 'http://localhost:5184'
   const params = new URLSearchParams(location.search)
   const previewRole = localPreview || partnerDemo ? params.get('preview') : null
-  const staffEntry = previewRole === 'staff' || /^\/app\/staff(?:[/?]|$)/.test(params.get('return') ?? '')
+  const salesEntry = params.get('return')?.startsWith('/app/sales')
+  const staffEntry = salesEntry || previewRole === 'staff' || /^\/app\/staff(?:[/?]|$)/.test(params.get('return') ?? '')
   const campaignEntry = params.get('start') === 'campaign' && !staffEntry
   const staffDemo = partnerDemo && previewRole === 'staff'
   const previewEmail = previewRole === 'partner' || previewRole === 'staff' ? previewAccounts[previewRole] : ''
@@ -182,10 +184,10 @@ export function MvpLogin() {
       <ol className="mvp-dots" aria-label={'шаг ' + String(['email','code'].indexOf(step)+1) + ' из 2'}>
         {['email','code'].map((s,i) => <li key={s} className={i <= ['email','code'].indexOf(step) ? 'is-on' : ''}/>)}</ol>
       <h1 className="bl-h1">{{
-        email: staffEntry ? 'вход в кабинет' : 'вход в кабинет партнера',
+        email: salesEntry ? 'вход в кабинет продаж' : staffEntry ? 'вход в кабинет' : 'вход в кабинет партнера',
         code: partnerDemo ? 'тестовый код' : 'проверьте почту',
       }[step]}</h1>
-      <p id={hintId} className="bl-body bl-secondary">{{ email: campaignEntry ? emailHint + ' ' + campaignHint : emailHint, code: partnerDemo ? 'Введите тестовый код '+demoCode : localPreview ? 'Код для ' + email + ' доступен в тестовой почте и действует 10 минут.' : 'Отправили код на ' + email + '. Он действует 10 минут.' }[step]}</p>
+      <p id={hintId} className="bl-body bl-secondary">{{ email: salesEntry ? 'Введите рабочую почту на домене @beeline.ru. Пришлём код для входа.' : campaignEntry ? emailHint + ' ' + campaignHint : emailHint, code: partnerDemo ? 'Введите тестовый код '+demoCode : localPreview ? 'Код для ' + email + ' доступен в тестовой почте и действует 10 минут.' : 'Отправили код на ' + email + '. Он действует 10 минут.' }[step]}</p>
       <form className="bl-stack" onSubmit={e => { e.preventDefault(); if (allowed) void submit() }}>
         {step === 'email' && <label className="bl-field"><span className="bl-field__label">рабочая почта</span><input className="bl-input" type="email" autoComplete="email" readOnly={partnerDemo} required maxLength={254} autoFocus disabled={busy} value={email}
           aria-invalid={invalidEmail||undefined} aria-describedby={invalidEmail?errorId:hintId} onBlur={()=> { setEmailTouched(true); }}

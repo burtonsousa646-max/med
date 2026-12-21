@@ -7,7 +7,7 @@ import type { SiteCompany } from './site-company.ts'
 import { matchingOfferLocationPoints, normalizeOfferAddress, validOfferLocationPoints, type OfferLocationPoint } from './offer-location.ts'
 
 export type Profile = { inn: string; company: string; addr: string; suggestedBrand?:string; category?:string; website?: string }
-export type MvpSession = { hasDrafts?:boolean; role?: 'staff' | 'admin'; email: string; profile: Profile | null }
+export type MvpSession = { hasDrafts?:boolean; role?: 'staff' | 'admin' | import('./sales.ts').SalesRole; email: string; profile: Profile | null }
 export type PromoPhoto = { name: string; src: string; variant?: number }
 export type PromoLogo = PromoPhoto & {website?:string}
 export const maxOfferTermsLength = 6000

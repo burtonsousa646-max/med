@@ -63,3 +63,9 @@ status: review
 **Выполнено локально.** [Требования R10, R12](requirements.md) и [проверки TC9, TC11](test-plan.md). Добавить колонку «Менеджер» после руководителя, показать ответственного в мобильной карточке и сортировать по его почте с сохранением фильтров.
 
 Связанные изменения — [список](../../../partner-cabinet/prototype-app/src/screens/StaffOffers.tsx), [стили](../../../partner-cabinet/prototype-app/src/screens/v4-staff.css), [сортировки](../../../partner-cabinet/prototype-app/shared/market-catalog.ts), [выборка](../../../partner-cabinet/prototype-app/server/market-catalog.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml).
+
+## T11. Добавить фильтры по сотрудникам продаж в «Кампании»
+
+**Выполнено локально.** [Требование R13](requirements.md) и [проверка TC12](test-plan.md). В канбане, списке и аналитике действуют те же фильтры, что и во «Всех предложениях».
+
+Связанные изменения — [фильтры](../../../partner-cabinet/prototype-app/src/screens/SalesFilters.tsx), [канбан](../../../partner-cabinet/prototype-app/src/screens/CampaignBoard.tsx), [список и обзор](../../../partner-cabinet/prototype-app/src/screens/CabinetDashboard.tsx), [общие условия отбора](../../../partner-cabinet/prototype-app/server/sales-scope.ts), [выборка](../../../partner-cabinet/prototype-app/server/cabinet-dashboard.ts), [права](../../../partner-cabinet/prototype-app/server/v4-staff.ts), [контракт](../../../partner-cabinet/prototype-app/api/openapi.yaml).

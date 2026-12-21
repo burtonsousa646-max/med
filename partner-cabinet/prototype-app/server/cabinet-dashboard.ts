@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto'
 import { db } from './db.ts'
+import { campaignScope } from './sales-scope.ts'
+import type { SalesSelection } from '../shared/sales.ts'
 import { attentionProgress, campaignProgress, dashboardFilter, periodStart, dashboardPageSize, dayMs, moscowDay, type BoardCard, type DashboardGroup, type DashboardEvent, type DashboardRow, type DashboardList, type DashboardOverview } from '../shared/cabinet-dashboard.ts'
 
 // Both intake paths use the verified submission owner.
@@ -25,21 +27,23 @@ const partnerAccounts = `from mvp_accounts a left join partner_authorizations lo
     and not exists (select 1 from v4_staff_members m where m.email=a.email)
     and a.email not in (select value from json_each(:excluded))`
 
-export function cabinetOverview(owner?: string, excluded:readonly string[]=[]): DashboardOverview {
+export function cabinetOverview(owner?: string, excluded:readonly string[]=[], filters?:SalesSelection): DashboardOverview {
   const now = Date.now(), today = moscowDay(now)
-  const args = {...ownerArgs(owner), start:(today-365)*dayMs-10800000}
-  const groups = db.prepare(`select cast((s.submitted_at+10800000)/86400000 as integer) as day,
+  const sales=campaignScope(filters,excluded)
+  const access={...ownerArgs(owner),...sales.args}
+  const args = {...access, start:(today-365)*dayMs-10800000}
+  const groups = db.prepare(`${sales.start} select cast((s.submitted_at+10800000)/86400000 as integer) as day,
     st.status as status, ${channel} as channel, sum(case when p.reviewed=1 and p.erid<>'' then 1 else 0 end) as verified, count(*) as count
-    ${scope(owner)} ${statusJoins} where s.submitted_at >= :start ${ownerWhere(owner)} group by 1,2,3`)
+    ${scope(owner)} ${statusJoins} where s.submitted_at >= :start ${ownerWhere(owner)}${sales.campaign} group by 1,2,3`)
     .all(args) as DashboardGroup[]
-  const recent = db.prepare(`select ${common} ${scope(owner)} where 1=1 ${ownerWhere(owner)}
-    order by s.submitted_at desc, s.id desc limit 5`).all(ownerArgs(owner)) as DashboardEvent[]
+  const recent = db.prepare(`${sales.start} select ${common} ${scope(owner)} where 1=1 ${ownerWhere(owner)}${sales.campaign}
+    order by s.submitted_at desc, s.id desc limit 5`).all(access) as DashboardEvent[]
   if (owner !== undefined) return {today,groups,recent}
   // UNION counts one visit per campaign and stage, including returns after a pause.
-  const funnel = db.prepare(`with cohort as (
+  const funnel = db.prepare(`with ${sales.beforeRows}cohort as (
       select s.id, cast((s.submitted_at+10800000)/86400000 as integer) day, st.status, json_extract(s.data,'$.offerAccepted') accepted
       from v4_submissions s join campaign_stage_state st on st.id=s.id
-      where s.submitted_at >= :start
+      where s.submitted_at >= :start${sales.campaign}
     ), visits(id,status) as (
       select id,status from cohort
       union select id,'contract' from cohort where accepted=1
@@ -50,9 +54,9 @@ export function cabinetOverview(owner?: string, excluded:readonly string[]=[]): 
       union select c.id,'published' from cohort c join market_withdrawals w on w.submission_id=c.id
     ) select c.day,v.status,count(*) count from cohort c join visits v using(id) where v.status<>'authorization' group by c.day,v.status
     union all select cast((k.created_at+10800000)/86400000 as integer) day,'contract',count(*)
-      from campaign_contracts k where k.submission_id is null and k.created_at>=:start group by day
+      from campaign_contracts k where k.submission_id is null and k.created_at>=:start${sales.contract} group by day
     union all select cast((log.authorized_at+10800000)/86400000 as integer) day,'authorization',count(*)
-      ${partnerAccounts} and log.authorized_at>=:start group by day`)
+      ${partnerAccounts} and log.authorized_at>=:start${sales.login} group by day`)
     .all({...args,excluded:JSON.stringify(excluded)}) as DashboardOverview['funnel']
   return {today, groups, funnel, recent}
 }
@@ -107,7 +111,8 @@ function cabinetRows(owner?:string, includeMilestone=false) {
     ${partnerAccounts} and not exists (select 1 from campaign_contracts k where k.email=a.email) and a.email not in (select email from campaign_owners where email is not null)`
 }
 
-export function campaignBoard(excluded:readonly string[]):BoardCard[] {
+export function campaignBoard(excluded:readonly string[],filters?:SalesSelection):BoardCard[] {
+  const sales=campaignScope(filters,excluded)
   type Row = Omit<BoardCard, 'channel' | 'milestone' | 'intake' | 'unpaid'> & {
     channel: NonNullable<BoardCard['channel']>
     milestone: NonNullable<BoardCard['milestone']> | null
@@ -117,25 +122,26 @@ export function campaignBoard(excluded:readonly string[]):BoardCard[] {
     firstUploadAt: number | null
     confirmedAt: number | null
   }
-  const rows = db.prepare(`select id,kind,name,title,code,inn,email,status,version,submittedAt,progress,channel,milestone,
+  const rows = db.prepare(`${sales.start} select id,kind,name,title,code,inn,email,status,version,submittedAt,progress,channel,milestone,
     hasSignedCopy,reachedReview,firstUploadAt,confirmedAt,
     (select paid from market_publications where submission_id=cards.id) payment
-    from (${cabinetRows(undefined, true)}) cards order by submittedAt desc,id desc`)
-    .all({excluded:JSON.stringify(excluded)}) as Row[]
+    from (${cabinetRows(undefined, true)}) cards where 1=1${sales.card} order by submittedAt desc,id desc`)
+    .all({excluded:JSON.stringify(excluded),...sales.args}) as Row[]
   return rows.map(({channel,milestone,hasSignedCopy,reachedReview,firstUploadAt,confirmedAt,payment,...card})=>milestone===null ? card : {
     ...card,channel,milestone,unpaid:milestone==='published' && !payment,
     intake:{hasSignedCopy:!!hasSignedCopy,reachedReview:!!reachedReview,firstUploadAt,confirmedAt},
   })
 }
 
-export function cabinetList(params: URLSearchParams, owner?: string, excluded:readonly string[]=[]): DashboardList {
+export function cabinetList(params: URLSearchParams, owner?: string, excluded:readonly string[]=[], filters?:SalesSelection): DashboardList {
   const filter = dashboardFilter(params)
-  const source = `with rows as (${cabinetRows(owner)})`
+  const sales=campaignScope(filters,excluded)
+  const source = `with ${sales.beforeRows}rows as (${cabinetRows(owner)})`
   const attention = filter.status === 'attention'
   const byStatus = attention ? "kind='campaign' and progress in (select value from json_each(:attention))"
     : owner === undefined ? "(:status='' or status=:status or progress=:status)" : "(:status='' or progress=:status)"
-  const where = `where (:start=0 or (kind='campaign' and submittedAt between :start and :now)) and (${byStatus}) and (:q='' or instr(cabinet_lower(name||' '||code||' '||title||' '||inn||' '||email||' '||contactName||' '||phone),:q)>0)`
-  const args = {...ownerArgs(owner), ...(owner===undefined && {excluded:JSON.stringify(excluded)}), start:filter.days?periodStart(filter.days):0, now:Date.now(), q:filter.q,
+  const where = `where (:start=0 or (kind='campaign' and submittedAt between :start and :now)) and (${byStatus}) and (:q='' or instr(cabinet_lower(name||' '||code||' '||title||' '||inn||' '||email||' '||contactName||' '||phone),:q)>0)${sales.card}`
+  const args = {...ownerArgs(owner), ...sales.args, ...(owner===undefined && {excluded:JSON.stringify(excluded)}), start:filter.days?periodStart(filter.days):0, now:Date.now(), q:filter.q,
     ...(attention ? {attention:JSON.stringify(attentionProgress(owner === undefined))} : {status:filter.status})}
   const {total} = db.prepare(`${source} select count(*) total from rows ${where}`).get(args) as {total:number}
   const page = Math.min(filter.page, Math.max(1,Math.ceil(total/dashboardPageSize)))

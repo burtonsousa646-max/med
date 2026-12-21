@@ -3,13 +3,16 @@ import { Select } from '../ui'
 import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { ArrowLeftRight, ChartNoAxesCombined, Check, CircleDot, ClipboardList, Columns3, GripVertical, List, RefreshCw, Search } from 'lucide-react'
-import { campaignLabels, campaignStages, progressLabel, type BoardCard } from '../../shared/cabinet-dashboard'
+import { campaignLabels, campaignStages, progressLabel, type BoardCard, type DashboardList } from '../../shared/cabinet-dashboard'
+import type { SalesSelection } from '../../shared/sales'
+import { SalesFilters } from './SalesFilters'
+import { useCabinetData } from './cabinet-data'
 import { StaffError, staffRequest } from './staff-request'
 import { CabinetDashboard } from './CabinetDashboard'
 import { CabinetDialog } from './AccountCabinet'
 import type { PartnerCampaignStatus } from '../../shared/mvp-promo'
 import type { V4Submission } from '../../shared/v4-staff'
-import { isStaffTask, staffReadiness, staffReturnState, tasksPath } from './staff-flow'
+import { campaignSelection, salesFields, staffReadiness, staffReturnState, tasksPath } from './staff-flow'
 import { useStaffPosition } from './StaffTasks'
 import './campaign-board.css'
 
@@ -34,7 +37,7 @@ function stageBlock(card:BoardCard, current:V4Submission, target:PartnerCampaign
   return target==='published' && !readiness.ready ? readiness.blocker : knownStageBlock(card,target)
 }
 
-export function CampaignBoard({email,onExpired}:{email:string;onExpired:()=>void}) {
+export function CampaignBoard({email,admin,onExpired}:{email:string;admin:boolean;onExpired:()=>void}) {
   const client=useQueryClient()
   const refreshing=useIsFetching({queryKey:['v4-staff',email]})>0
   const storageKey='cabinet-ui/offer-view/'+email
@@ -42,6 +45,7 @@ export function CampaignBoard({email,onExpired}:{email:string;onExpired:()=>void
   const location=useLocation(), [params,setParams]=useSearchParams()
   const locationState: unknown = location.state
   const state = locationState && typeof locationState === 'object' ? locationState : null
+  const sales=admin ? campaignSelection(state) : undefined
   const search = state && 'cabinetSearch' in state && typeof state.cabinetSearch === 'string' ? state.cabinetSearch : ''
   const view=params.get('view')==='list' || (!params.has('view') && params.has('status')) ? 'list' : params.get('view')==='board' ? 'board' : preferred
   const [clientCard,setClientCard]=useState<BoardCard|null>(null)
@@ -52,7 +56,7 @@ export function CampaignBoard({email,onExpired}:{email:string;onExpired:()=>void
   const revealSearch=useRef(false)
   const touch=useRef<{card:BoardCard;x:number;y:number;moved:boolean}|null>(null)
   const lock=useRef(false), lanes=useRef<HTMLDivElement>(null)
-  const board=useQuery({queryKey:['v4-staff',email,'board'],queryFn:({signal})=>staffRequest<BoardCard[]>('/board',{signal}),retry:false,refetchInterval:15_000})
+  const board=useQuery({queryKey:['v4-staff',email,'board',...(sales?[sales]:[])],queryFn:({signal})=>staffRequest<BoardCard[]>('/board',{signal,body:sales}),retry:false,refetchInterval:15_000,gcTime:0})
   useStaffPosition(view==='board' && board.isSuccess)
   function submissionQuery(id:string) {
     return {
@@ -72,17 +76,33 @@ export function CampaignBoard({email,onExpired}:{email:string;onExpired:()=>void
   useEffect(()=>{if(expired)onExpired()},[expired,onExpired])
   const normalizedSearch=search.trim().toLocaleLowerCase('ru')
   const cards=(board.data??[]).filter(card=>[card.name,card.title,card.code,card.inn,card.email].join(' ').toLocaleLowerCase('ru').includes(normalizedSearch))
-  const taskCount=view==='board' ? (board.data??[]).filter(isStaffTask).length : 0
+  const tasks=useCabinetData<DashboardList>('/dashboard/rows?status=attention',view==='board')
+  const taskCount=view==='board' ? tasks.data?.total ?? 0 : 0
   useEffect(()=>{
     if (view!=='board' || !board.data || !revealSearch.current) return
     revealSearch.current=false
-    if (normalizedSearch) lanes.current?.querySelector('.cb-card')?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})
-  },[view,board.data,search,normalizedSearch])
+    const container=lanes.current
+    const first=container?.querySelector<HTMLElement>('.cb-card')?.closest<HTMLElement>('[data-lane]')
+    if (container && first && (normalizedSearch || sales)) {
+      const bounds=container.getBoundingClientRect(), column=first.getBoundingClientRect()
+      if(column.left<bounds.left || column.right>bounds.right)container.scrollLeft+=column.left-bounds.left
+    }
+  },[view,board.data,search,normalizedSearch,sales])
+  function updateSales(next?:Partial<SalesSelection>) {
+    const updated=new URLSearchParams(params)
+    updated.delete('page')
+    if(!next){updated.delete('status');updated.delete('days')}
+    revealSearch.current=view==='board'
+    setParams(updated,{replace:true,preventScrollReset:true,state:{
+      cabinetSearch:next?search:'',campaignSales:next?{...salesFields(),...sales,...next}:undefined,
+    }})
+  }
   function updateSearch(value:string) {
     revealSearch.current=true
     setParams(params,{replace:true,preventScrollReset:true,state:{...state,cabinetSearch:value}})
   }
   function switchView(next:typeof view) {
+    revealSearch.current=next==='board'
     const updated=new URLSearchParams(params)
     updated.set('view',next)
     if (next==='board') {updated.delete('status');updated.delete('page')}
@@ -181,7 +201,12 @@ export function CampaignBoard({email,onExpired}:{email:string;onExpired:()=>void
     <div className="cb-toolbar"><div className="cb-views" role="group" aria-label="Вид кампаний">
       <button aria-pressed={view==='board'} onClick={()=> { switchView('board'); }}><Columns3 size={16}/>канбан</button>
       <button aria-pressed={view==='list'} onClick={()=> { switchView('list'); }}><List size={17}/>список</button></div>
-      {view==='board'&&<label className="crm-searchfield"><Search size={17}/><input type="search" aria-label="Поиск кампаний" placeholder="Организация, предложение, ИНН, промокод или почта" value={search} maxLength={120} onChange={e=> { updateSearch(e.target.value); }}/></label>}</div>
+      {view==='board'&&<label className="crm-searchfield"><Search size={17}/><input type="search" aria-label="Поиск кампаний" placeholder="Организация, предложение, ИНН, промокод или почта" value={search} maxLength={120} onChange={e=> { updateSearch(e.target.value); }}/></label>}
+      {admin && <div className="cb-sales" role="group" aria-label="Фильтры продаж">
+        <SalesFilters email={email} filters={sales ?? salesFields()} update={updateSales} selectClassName="cb-stage-select"/>
+        {sales && <button className="sf-link" type="button" onClick={()=>{updateSales()}}>Сбросить фильтры</button>}
+      </div>}
+    </div>
     {result && <p className={result.error?'bl-notice bl-notice--error staff-retry':'bl-notice bl-notice--success cb-feedback'} role={result.error?'alert':'status'}>{result.text} {result.id&&<Link to={detail(result.id)} state={staffReturnState(location)}>Открыть кампанию</Link>}</p>}
     {board.isError && !expired && <div className="bl-notice staff-retry" role="alert">Не удалось загрузить кампании. <button type="button" className="bl-btn bl-btn--s" disabled={board.isFetching} onClick={()=>void board.refetch()}>Повторить</button></div>}
     {view==='board' && board.isPending && <p role="status">Загружаем кампании…</p>}
@@ -191,8 +216,8 @@ export function CampaignBoard({email,onExpired}:{email:string;onExpired:()=>void
         const column=container?.querySelector<HTMLElement>('[data-lane="'+e.target.value+'"]')
         if(column&&container)container.scrollLeft+=column.getBoundingClientRect().left-container.getBoundingClientRect().left
       }}><option value="" disabled>Выберите этап</option>{campaignStages.map(stage=><option key={stage} value={stage}>{campaignLabels[stage]} · {cards.filter(c=>c.status===stage).length}</option>)}</Select></label>
-      {search.trim() && <div className="cb-search-feedback"><span role="status">Найдено · {cards.length}</span>
-        <button className="bl-btn bl-btn--s" type="button" onClick={()=> { updateSearch(''); }}>Очистить поиск</button></div>}
+      {(search.trim() || sales) && <div className="cb-search-feedback"><span role="status">Найдено · {cards.length}</span>
+        {search.trim() && <button className="bl-btn bl-btn--s" type="button" onClick={()=> { updateSearch(''); }}>Очистить поиск</button>}</div>}
     </div>}
     {view==='board' && board.data && <div ref={lanes} className="cb-lanes" data-dragging={!!drag} aria-label="Доска кампаний" tabIndex={0}>
       {campaignStages.map(stage=>{
@@ -226,7 +251,7 @@ export function CampaignBoard({email,onExpired}:{email:string;onExpired:()=>void
                 {card.kind==='campaign' && changeControl(card)}</footer>
             </article>
           })}
-          {!group.length && <p className="cb-empty">{search?'Нет совпадений':stage==='authorization'?'Нет клиентов':'Нет кампаний'}</p>}</div>
+          {!group.length && <p className="cb-empty">{search||sales?'Нет совпадений':stage==='authorization'?'Нет клиентов':'Нет кампаний'}</p>}</div>
         </section>
       })}</div>}
     {clientCard && <CabinetDialog title={clientCard.name} close={()=> { setClientCard(null); }} variant="command">
@@ -267,6 +292,6 @@ export function CampaignBoard({email,onExpired}:{email:string;onExpired:()=>void
       </div>
     </CabinetDialog>}
   </section>
-    <CabinetDashboard staffBoard={board.data} showTable={view==='list'} rowAction={changeControl} openClient={setClientCard}/>
+    <CabinetDashboard staffBoard={board.data} sales={sales} showTable={view==='list'} rowAction={changeControl} openClient={setClientCard}/>
   </>
 }

@@ -1,7 +1,7 @@
 import type { components } from '../src/api.gen.ts'
 
 export type SalesMember = components['schemas']['SalesMember']
-export type SalesSelection = {branch:string;lead:string;manager:string}
+export type SalesSelection = Required<components['schemas']['StaffSalesFilters']>
 export type SalesColumns = components['schemas']['StaffSalesColumns']
 export const salesSorts = ['branch','-branch','lead','-lead','manager','-manager'] as const
 export type SalesSort = typeof salesSorts[number]

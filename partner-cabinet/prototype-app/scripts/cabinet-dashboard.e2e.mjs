@@ -426,6 +426,7 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   assert.equal(await page.getByLabel('Фильтр по статусу').count(),0)
   role='admin'
   await page.goto(origin+'/app/staff/')
+  await page.getByRole('group',{name:'Фильтры продаж'}).waitFor()
   await page.getByRole('button',{name:'Открыть меню'}).click()
   await mobileMenu.waitFor()
   assert.equal(await mobileMenu.getByRole('button',{name:'Настройки интерфейса'}).count(),0)
@@ -596,6 +597,7 @@ test('cabinet dashboard controls, recovery, keyboard and mobile navigation',asyn
   await page.setViewportSize({width:1761,height:1000})
   await board.waitFor()
   const settings=page.getByRole('dialog',{name:'Настройки интерфейса'})
+  assert.equal(await page.getByRole('group',{name:'Фильтры продаж'}).count(),0)
   await page.getByRole('button',{name:'Настройки интерфейса'}).click()
   assert.deepEqual(await panelStyle(settings),overlay)
   await settings.getByRole('radio',{name:'Ограниченная'}).check()

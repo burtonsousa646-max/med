@@ -203,7 +203,26 @@ export function createV4Staff(
   const searchBody=bodyLimit({maxSize:4096})
   const invalidSearch={message:'Проверьте параметры поиска'}
   const salesDenied={message:'Фильтры продаж доступны только администратору.'}
-  protectedRoutes.post('/dashboard/rows', smallBody, async c => c.json(cabinetList(dashboardSearchParams(await jsonBody(c.req.raw)),undefined,staffEmails)))
+  protectedRoutes.post('/board',searchBody,async c=>{
+    if(c.var.staff.role!=='admin')return c.json(salesDenied,403)
+    const body=await jsonBody(c.req.raw)
+    const filters=body && salesSelection(body)
+    return filters ? c.json(campaignBoard(staffEmails,filters)) : c.json(invalidSearch,400)
+  })
+  protectedRoutes.post('/dashboard',searchBody,async c=>{
+    if(c.var.staff.role!=='admin')return c.json(salesDenied,403)
+    const body=await jsonBody(c.req.raw)
+    const filters=body && salesSelection(body)
+    return filters ? c.json(cabinetOverview(undefined,staffEmails,filters)) : c.json(invalidSearch,400)
+  })
+  protectedRoutes.post('/dashboard/rows',searchBody,async c=>{
+    const body=await jsonBody(c.req.raw)
+    if(!body)return c.json(invalidSearch,400)
+    const admin=c.var.staff.role==='admin'
+    if(!admin && ('branch' in body || 'lead' in body || 'manager' in body))return c.json(salesDenied,403)
+    const selection=admin ? salesSelection(body) : undefined
+    return selection===null ? c.json(invalidSearch,400) : c.json(cabinetList(dashboardSearchParams(body),undefined,staffEmails,selection))
+  })
   protectedRoutes.get('/offers', c=>{
     const query=(c.req.query('q') ?? '').trim(), offset=Number(c.req.query('offset') ?? 0)
     const sort=c.req.query('sort') ?? '', admin=c.var.staff.role==='admin'

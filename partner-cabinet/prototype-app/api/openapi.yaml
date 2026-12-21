@@ -423,6 +423,19 @@ paths:
           content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardList' } } }
         default: { $ref: '#/components/responses/Error' }
   /v4/staff/dashboard:
+    post:
+      operationId: filterStaffDashboard
+      summary: Получить аналитику кампаний по сотрудникам продаж
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/StaffSalesFilters' } } }
+      responses:
+        '200':
+          description: Отобранные показатели и последние события
+          content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardOverview' } } }
+        '403': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
     get:
       operationId: getStaffDashboardOverview
       security: [{ mvpSession: [] }]
@@ -437,11 +450,17 @@ paths:
       security: [{ mvpSession: [] }]
       requestBody:
         required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardSearch' } } }
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/CabinetDashboardSearch' }
+                - { $ref: '#/components/schemas/StaffSalesFilters' }
       responses:
         '200':
-          description: Страница реестра с учётом поиска и статуса в пределах доступа
+          description: Страница кампаний с учётом поиска, статуса и доступных фильтров
           content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardList' } } }
+        '403': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /mvp/contracts/read-file:
     post:
@@ -1010,6 +1029,19 @@ paths:
       responses:
         '200': { description: Уведомления отмечены прочитанными }
   /v4/staff/board:
+    post:
+      operationId: filterStaffCampaignBoard
+      summary: Отобрать карточки канбана по сотрудникам продаж
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/StaffSalesFilters' } } }
+      responses:
+        '200':
+          description: Отобранные карточки всех этапов
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CampaignBoardCard' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
     get:
       security: [{ mvpSession: [] }]
       operationId: staffCampaignBoard
@@ -2130,6 +2162,13 @@ components:
               reveals: { type: integer }
               sites: { type: integer }
               routes: { type: integer }
+    StaffSalesFilters:
+      type: object
+      description: Только для администратора. Условия применяются вместе до подсчёта и разбивки на страницы.
+      properties:
+        branch: { type: string, description: Филиал ответственного менеджера }
+        lead: { type: string, maxLength: 254, description: Рабочая почта руководителя филиала }
+        manager: { type: string, maxLength: 254, description: Рабочая почта ответственного менеджера }
     CabinetDashboardSearch:
       type: object
       properties:

@@ -8,6 +8,7 @@ import { staffPreviewPath } from '../../shared/market'
 import type { SalesSelection } from '../../shared/sales'
 import { queryClient } from '../api'
 import { SalesCells, SalesFilters, SalesHeaders, salesSortOptions } from './SalesFilters'
+import { salesFields } from './staff-flow'
 import { StaffError } from './staff-request'
 import { useUnsavedChanges } from './staff-guard'
 
@@ -20,12 +21,9 @@ function catalogFilters(value:unknown):CatalogFilters|null {
   if(!value || typeof value!=='object' || !('q' in value) || !('status' in value) || !('offset' in value))return null
   const {q,status,offset}=value
   const sort='sort' in value && isCatalogSort(value.sort) ? value.sort : ''
-  const branch='branch' in value && typeof value.branch==='string' ? value.branch : ''
-  const lead='lead' in value && typeof value.lead==='string' ? value.lead : ''
-  const manager='manager' in value && typeof value.manager==='string' ? value.manager : ''
-  return typeof q==='string' && typeof status==='string' && typeof offset==='number' && Number.isSafeInteger(offset) && offset>=0 ? {q,status,offset,sort,branch,lead,manager} : null
+  return typeof q==='string' && typeof status==='string' && typeof offset==='number' && Number.isSafeInteger(offset) && offset>=0 ? {q,status,offset,sort,...salesFields(value)} : null
 }
-const emptyFilters:CatalogFilters={q:'',status:'',offset:0,sort:'',branch:'',lead:'',manager:''}
+const emptyFilters:CatalogFilters={q:'',status:'',offset:0,sort:'',...salesFields()}
 const statuses={published:'На витрине',unpublished:'Не опубликовано',expired:'Срок истёк'}
 const labels={brand:'Бренд',benefit:'Выгода или заголовок',condition:'Краткое условие',description:'Описание'}
 const hints={brand:'Название, по которому клиенты узнают компанию.',benefit:'Что получит клиент. Например, скидку 20% на первый заказ.',condition:'Главное ограничение, которое видно сразу.',description:'Подробные условия получения и использования предложения.'}
@@ -109,7 +107,7 @@ export function StaffOffers({offerKey,email,request,admin=false,embedded=false,o
   const filters=state && typeof state==='object' && 'staffCatalogFilters' in state ? catalogFilters(state.staffCatalogFilters) ?? emptyFilters : emptyFilters
   const {q:query,status,offset}=filters
   const sort=admin ? filters.sort : ''
-  const filtered=Boolean(query || status || (admin && (filters.branch || filters.lead || filters.manager)))
+  const filtered=!!(query || status || (admin && (filters.branch || filters.lead || filters.manager)))
   function update(next:Partial<CatalogFilters>) {
     void navigate(catalog,{replace:true,preventScrollReset:true,state:{staffCatalogFilters:{...filters,offset:0,...next}}})
   }

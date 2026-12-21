@@ -1,7 +1,7 @@
 import { jsonObject, stringArray } from './json-data.ts'
 import { isMarketSource, isStoredOffer, storedCatalogCopy, storedMarketCard } from './stored-offer.ts'
 import { db } from './db.ts'
-import { salesMembers, salesMatch } from './sales-scope.ts'
+import { salesDirectory, salesMatch } from './sales-scope.ts'
 import { beelineOffers } from '../shared/beeline-benefits.ts'
 import { catalogFields, catalogPatch, validCatalogFields, type CatalogRecord, type CatalogOffer, type CatalogSort } from '../shared/market-catalog.ts'
 import { keyboardWords, marketQuestion, offerBudgetValue, relatedSearchWords, searchColumns, searchReply, searchWords, spellingWord } from '../shared/market-search.ts'
@@ -171,9 +171,7 @@ export function staffCatalog(query:string,offset:number,status='',admin?:Catalog
   const field=admin.sort.endsWith('branch') ? "nullif(m.branch,'')" : admin.sort.endsWith('manager') ? 'm.email' : 'l.leads'
   const direction=admin.sort.startsWith('-') ? 'desc' : 'asc'
   const order=admin.sort ? `${field} is null,market_fold(${field}) ${direction},` : ''
-  const members=`with ${salesMembers}, leaders as (
-      select branch,group_concat(email,char(10) order by email) leads from members where role='lead' and branch<>'' group by branch
-    )`
+  const members=`with ${salesDirectory}`
   const scope=`from staff_market_catalogue c
     left join sales_owners o on o.inn=c.inn
     left join members m on m.email=o.manager

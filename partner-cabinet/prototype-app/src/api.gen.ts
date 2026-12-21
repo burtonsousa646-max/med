@@ -421,7 +421,8 @@ export interface paths {
         };
         get: operations["getStaffDashboardOverview"];
         put?: never;
-        post?: never;
+        /** Получить аналитику кампаний по сотрудникам продаж */
+        post: operations["filterStaffDashboard"];
         delete?: never;
         options?: never;
         head?: never;
@@ -953,7 +954,8 @@ export interface paths {
         };
         get: operations["staffCampaignBoard"];
         put?: never;
-        post?: never;
+        /** Отобрать карточки канбана по сотрудникам продаж */
+        post: operations["filterStaffCampaignBoard"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2104,6 +2106,15 @@ export interface components {
                 sites: number;
                 routes: number;
             }[];
+        };
+        /** @description Только для администратора. Условия применяются вместе до подсчёта и разбивки на страницы. */
+        StaffSalesFilters: {
+            /** @description Филиал ответственного менеджера */
+            branch?: string;
+            /** @description Рабочая почта руководителя филиала */
+            lead?: string;
+            /** @description Рабочая почта ответственного менеджера */
+            manager?: string;
         };
         CabinetDashboardSearch: {
             q?: string;
@@ -3673,6 +3684,32 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    filterStaffDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffSalesFilters"];
+            };
+        };
+        responses: {
+            /** @description Отобранные показатели и последние события */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CabinetDashboardOverview"];
+                };
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     getStaffDashboardRows: {
         parameters: {
             query?: never;
@@ -3682,11 +3719,11 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CabinetDashboardSearch"];
+                "application/json": components["schemas"]["CabinetDashboardSearch"] & components["schemas"]["StaffSalesFilters"];
             };
         };
         responses: {
-            /** @description Страница реестра с учётом поиска и статуса в пределах доступа */
+            /** @description Страница кампаний с учётом поиска, статуса и доступных фильтров */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3695,6 +3732,7 @@ export interface operations {
                     "application/json": components["schemas"]["CabinetDashboardList"];
                 };
             };
+            403: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -4649,6 +4687,32 @@ export interface operations {
                     "application/json": components["schemas"]["CampaignBoardCard"][];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    filterStaffCampaignBoard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffSalesFilters"];
+            };
+        };
+        responses: {
+            /** @description Отобранные карточки всех этапов */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignBoardCard"][];
+                };
+            };
+            403: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

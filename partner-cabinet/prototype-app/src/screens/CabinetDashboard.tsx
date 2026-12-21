@@ -5,11 +5,12 @@ import { useQuery } from '@tanstack/react-query'
 import { promoOffer } from '../../shared/campaign-market'
 import { partnerPreviewPath } from '../../shared/market'
 import type { Receipt } from '../../shared/mvp-promo'
+import type { SalesSelection } from '../../shared/sales'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ArrowDownUp, ChevronLeft, ChevronRight, Columns3, Download, FileSearch, FolderOpen, ListFilter, MoreHorizontal, Plus, Search, X } from 'lucide-react'
 import { campaignProgress, progressLabel, progressLabels, channelLabels, dashboardFilter, dashboardPageSize, type BoardCard, type DashboardOverview, type DashboardList, type DashboardRow } from '../../shared/cabinet-dashboard'
 import { CabinetDialog, CampaignStatus } from './AccountCabinet'
-import { CabinetOverview, OverviewLoading, RecentEvents } from './CabinetOverview'
+import { CabinetOverview, RecentEvents } from './CabinetOverview'
 import { campaignRowPath, partnerRowTitle, useCabinetData } from './cabinet-data'
 import { mvpRequest,useMvpSession } from './MvpSession'
 import { staffReturnState } from './staff-flow'
@@ -48,8 +49,9 @@ function exportRows(items:DashboardRow[],staff:boolean) {
   a.href=url;a.download='Кампании.csv';a.click();setTimeout(()=> { URL.revokeObjectURL(url); },1000)
 }
 
-export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard}:{
+export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard,sales}:{
   staffBoard?:BoardCard[]
+  sales?:SalesSelection
   showTable?:boolean; rowAction?:(row:DashboardRow)=>ReactNode; openClient?:(row:DashboardRow)=>void
 }={}) {
   const session=useMvpSession(), staff=!!session.role, home=staff?'/app/staff':'/app/campaigns'
@@ -72,15 +74,15 @@ export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard
   const [settings,setSettings]=useState(false), [visible,setVisible]=useState<Record<Column,boolean>>({date:true,channel:false,contact:staff})
   const [exported,setExported]=useState('')
   const master=useRef<HTMLInputElement>(null), nav=useNavigate()
-  const overview=useCabinetData<DashboardOverview>('/dashboard',staff)
+  const overview=useCabinetData<DashboardOverview>('/dashboard',staff,sales)
   const request=new URLSearchParams({q:filter.q,status:filter.status,page:String(filter.page),sort:filter.sort,days:String(filter.days)})
-  const list=useCabinetData<DashboardList>(`/dashboard/rows?${request.toString()}`,showTable)
+  const list=useCabinetData<DashboardList>(`/dashboard/rows?${request.toString()}`,showTable,sales)
   useStaffPosition(staff && showTable && list.isSuccess)
   const source=staff?staffReturnState(location):undefined
-  const emptyStage=staff && !filter.q && !filter.days && (filter.status==='review' || filter.status==='attention' || filter.status==='contract')
+  const emptyStage=staff && !sales && !filter.q && !filter.days && (filter.status==='review' || filter.status==='attention' || filter.status==='contract')
   const rows=list.data?.items??[], total=list.data?.total??0, page=list.data?.page??filter.page
   const selectedIds=new Set(selected.map(r=>r.id)), all=rows.length>0&&rows.every(r=>selectedIds.has(r.id))
-  const some=rows.some(r=>selectedIds.has(r.id)), filtered=!!(filter.q||filter.status||filter.days)
+  const some=rows.some(r=>selectedIds.has(r.id)), filtered=!!(filter.q||filter.status||filter.days||sales)
   const drafts=usePartnerDrafts(!staff)
   const emptyWorkspace=!staff && list.isSuccess && !total && !filtered
   const attention=useCabinetData<DashboardList>('/dashboard/rows?status=attention',!staff && !filtered && total>0)
@@ -89,19 +91,19 @@ export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard
   const firstCampaign=emptyWorkspace && drafts.drafts.isSuccess && !drafts.rows.length
   const detail=(r:DashboardRow)=>campaignRowPath(r,staff)
   useEffect(()=>{setSearch(incoming)},[incoming])
-  useEffect(()=>{setSelected([]);setExported('')},[filter.q,filter.status,filter.days])
+  useEffect(()=>{setSelected([]);setExported('')},[filter.q,filter.status,filter.days,sales?.branch,sales?.lead,sales?.manager])
   useEffect(()=>{if(master.current)master.current.indeterminate=some&&!all},[some,all])
   function change(values:Partial<Record<'q' | 'page' | 'status' | 'view' | 'sort' | 'days',string>>) {
     const next=new URLSearchParams(params)
     for(const [key,value] of Object.entries(values)){if(key==='q')continue;if(value)next.set(key,value);else next.delete(key)}
     if(!Object.hasOwn(values,'page'))next.delete('page')
-    setParams(next,{replace:true,preventScrollReset:true,state:{cabinetSearch:values.q??incoming}})
+    setParams(next,{replace:true,preventScrollReset:true,state:{cabinetSearch:values.q??incoming,campaignSales:sales}})
   }
   function download(items:DashboardRow[]){
     exportRows(items,staff);setExported(`Файл CSV подготовлен · записей ${items.length}`);setAction(null)
   }
-  const summary=overview.isPending?<OverviewLoading/>:overview.isError?<div className="crm-feedback" role="alert">Не удалось загрузить сводку. <button className="bl-btn" onClick={()=>void overview.refetch()}>Повторить</button></div>
-      :staffBoard ? <CabinetOverview data={overview.data} board={staffBoard}/> : null
+  const summary=overview.isError?<div className="crm-feedback" role="alert">Не удалось загрузить сводку. <button className="bl-btn" onClick={()=>void overview.refetch()}>Повторить</button></div>
+      :<CabinetOverview data={overview.data} board={staffBoard}/>
   return <>
     {!staff && <><div className="crm-page-heading"><div><h1>рекламные кампании</h1><p>Предложения ваших организаций и их публикация на витрине.</p></div>
       <div className="crm-heading-actions">
@@ -131,7 +133,7 @@ export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard
         list.isError?<div className="crm-feedback" role="alert">{list.error.message} <button className="bl-btn" onClick={()=>void list.refetch()}>Повторить</button></div>:
         rows.length===0?<div className="crm-empty"><FileSearch/><h3>{emptyStage?(filter.status==='attention'?'Все задачи обработаны':filter.status==='review'?'Сейчас на модерации нет кампаний':'На этапе договора нет кампаний'):filtered?'Ничего не найдено':staff?'Пока нет кампаний':'Пока нет запущенных кампаний'}</h3>
           <p>{emptyStage?'Здесь появятся новые кампании, когда они перейдут на этот этап.':filtered?'Попробуйте другое название или сбросьте фильтры.':staff?'Здесь появятся кампании, которые запустят партнёры.':'Создайте первую кампанию.'}</p>
-          {filtered?<button className="bl-btn" onClick={()=> { change({q:'',status:'',days:''}); }}>Сбросить фильтры</button>:null}</div>:
+          {filtered && !sales?<button className="bl-btn" onClick={()=> { change({q:'',status:'',days:''}); }}>Сбросить фильтры</button>:null}</div>:
         <div className="crm-table-scroll" tabIndex={0} aria-label="Таблица с горизонтальной прокруткой"><table className="crm-table"><thead><tr>
           <th><label className="crm-master"><input type="checkbox" ref={master} aria-label="Выбрать всю страницу" checked={all} onChange={()=> { setSelected(current=>[...current.filter(r=>!rows.some(item=>item.id===r.id)),...(all?[]:rows)]); }}/><span>Выбрать страницу</span></label></th>
           <th scope="col">{staff?'Компания и предложение':'Предложение'}</th>{visible.contact&&staff&&<th scope="col">Контакт партнёра</th>}{visible.date&&<th scope="col">{staff?'Дата, МСК':'Дата, МСК'}</th>}{visible.channel&&<th scope="col">Место покупки</th>}<th scope="col">Статус</th><th aria-label="Действия"/></tr></thead>
@@ -146,7 +148,7 @@ export function CabinetDashboard({showTable=true,rowAction,openClient,staffBoard
           <span>{page} / {Math.ceil(total/dashboardPageSize)}</span><button className="crm-icon" aria-label="Следующая страница" disabled={page*dashboardPageSize>=total} onClick={()=> { change({page:String(page+1)}); }}><ChevronRight/></button></div></footer>}
     </section>}
     {staff&&<div className="ca-anchor" id="analytics" tabIndex={-1}>{summary}</div>}
-    {staff&&overview.data&&<RecentEvents data={overview.data} staff={staff}/>}
+    {staff&&overview.data&&<RecentEvents data={overview.data} staff={staff} onOpen={id=>void nav('/app/staff/'+encodeURIComponent(id),{state:source})}/>}
     {!staff&&partnerDemo&&<div><a className="bl-btn" href="/app/?preview=staff" target="_blank" rel="noopener noreferrer">Открыть демо сотрудника</a></div>}
     {settings&&<CabinetDialog title="Столбцы таблицы" close={()=> { setSettings(false); }} variant="command"><div className="crm-options">{(Object.keys(columns) as Column[]).filter(c=>c!=='contact'||staff).map(c=><label key={c}><input type="checkbox" checked={visible[c]} onChange={()=> { setVisible(v=>({...v,[c]:!v[c]})); }}/>{columns[c]}</label>)}</div></CabinetDialog>}
     {action&&<CabinetDialog title={staff?action.name:partnerRowTitle(action)} close={()=> { setAction(null); }} variant="command"><div className="crm-actions">

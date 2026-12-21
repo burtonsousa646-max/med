@@ -2,14 +2,18 @@ import { useQuery } from '@tanstack/react-query'
 import { mvpRequest, useMvpSession } from './MvpSession'
 import { staffRequest } from './staff-request'
 import type { DashboardOverview, DashboardList, DashboardRow } from '../../shared/cabinet-dashboard'
+import type { SalesSelection } from '../../shared/sales'
 
-export function useCabinetData<T extends DashboardOverview | DashboardList>(path: string, enabled = true) {
+export function useCabinetData<T extends DashboardOverview | DashboardList>(path: string, enabled = true, sales?:SalesSelection) {
   const session = useMvpSession()
   // Search terms may contain partner contact details. Keep them in the request body.
   const [endpoint, search] = path.split('?')
-  const body = search ? Object.fromEntries(new URLSearchParams(search)) : undefined
-  return useQuery({
-    queryKey:[session.role ? 'v4-staff' : 'mvp-campaigns', session.email, 'dashboard', path],
+  const filters=session.role==='admin' ? sales : undefined
+  const {sort,...criteria}=Object.fromEntries(new URLSearchParams(search))
+  const body = search ? {...criteria,sort,...filters} : filters
+  const key=[session.role ? 'v4-staff' : 'mvp-campaigns', session.email, 'dashboard', session.role, endpoint, criteria, filters]
+  return useQuery<T>({
+    queryKey:[...key,sort],
     queryFn:({signal}) => session.role ? staffRequest<T>(endpoint,{signal,body}) : mvpRequest<T>(endpoint,body,session.email,signal),
     enabled, retry:false, gcTime:0, staleTime:15_000, refetchInterval:30_000,
   })

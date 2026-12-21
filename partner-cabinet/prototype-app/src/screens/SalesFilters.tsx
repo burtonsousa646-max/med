@@ -34,8 +34,8 @@ export function SalesCells({row}:{row:SalesColumns}) {
   })
 }
 
-export function SalesFilters({email,filters,update}:{
-  email:string;filters:SalesSelection;update:(next:Partial<SalesSelection>)=>void
+export function SalesFilters({email,filters,update,selectClassName}:{
+  email:string;filters:SalesSelection;update:(next:Partial<SalesSelection>)=>void;selectClassName?:string
 }) {
   const team=useQuery({queryKey:['sales',email,'staff-filters'],
     queryFn:({signal})=>mvpRequest<SalesMember[]>('/sales/team',undefined,email,signal),
@@ -49,7 +49,7 @@ export function SalesFilters({email,filters,update}:{
   const managers=members.filter(m=>m.role==='manager' && (!region || m.branch===region))
   function field(label:string,all:string,value:string,values:string[],choose:(next:string)=>void) {
     return <label className="bl-field"><span>{label}</span>
-      <Select aria-label={label} value={value} disabled={team.isPending} onChange={e=>{choose(e.target.value)}}>
+      <Select className={selectClassName} aria-label={label} value={value} disabled={team.isPending} onChange={e=>{choose(e.target.value)}}>
         <option value="">{all}</option>
         {value && !values.includes(value) && <option disabled value={value}>{value}</option>}
         {values.map(item=><option key={item} value={item}>{item}</option>)}

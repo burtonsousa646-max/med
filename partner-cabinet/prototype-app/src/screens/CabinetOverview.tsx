@@ -46,7 +46,7 @@ export function OverviewLoading() {
   return <div className="crm-load" role="status" aria-busy="true"><span>Загружаем сводку…</span><div className="crm-metrics">{[1,2,3,4].map(i=><i key={i}/>)}</div><i/></div>
 }
 
-export function CabinetOverview({data,board}:{data:DashboardOverview;board:BoardCard[]}) {
+export function CabinetOverview({data,board}:{data?:DashboardOverview;board?:BoardCard[]}) {
   const location=useLocation()
   const state:unknown=location.state
   const returning=state&&typeof state==='object'&&'staffReport' in state&&typeof state.staffReport==='string'?state.staffReport:''
@@ -57,6 +57,15 @@ export function CabinetOverview({data,board}:{data:DashboardOverview;board:Board
   const [channel,setChannel]=useState(()=>channelOf(saved.get('channel')))
   const [bucket,setBucket]=useState('week')
   const [source,setSource]=useState<Channel|null>(null), [hoverSource,setHoverSource]=useState<Channel|null>(null)
+  const ready=!!data && !!board
+  useEffect(()=>{
+    if(!ready || location.hash!=='#analytics')return
+    const frame=requestAnimationFrame(()=>document.getElementById('analytics')?.scrollIntoView({block:'start'}))
+    return ()=>{cancelAnimationFrame(frame)}
+  },[location.hash,ready])
+  // Сохраняем выбранный период и канал при загрузке другого филиала.
+  if(!data)return <OverviewLoading/>
+  if(!board)return null
   const highlighted=hoverSource??source
   const query=new URLSearchParams(period)
   query.set('compare',compare?'1':'0')
@@ -75,11 +84,6 @@ export function CabinetOverview({data,board}:{data:DashboardOverview;board:Board
   const total=active.length
   const logins=data.funnel?.filter(row=>row.status==='authorization'&&row.day>=range[0]&&row.day<=range[1]).reduce((sum,row)=>sum+row.count,0)??0
   const contracts=board.filter(row=>row.kind==='contract'&&moscowDay(row.submittedAt)>=range[0]&&moscowDay(row.submittedAt)<=range[1]).length
-  useEffect(()=>{
-    if(location.hash!=='#analytics')return
-    const frame=requestAnimationFrame(()=>document.getElementById('analytics')?.scrollIntoView({block:'start'}))
-    return ()=>{cancelAnimationFrame(frame)}
-  },[location.hash])
   const buckets=bucket==='week'?7:bucket==='month'?6:12
   const bars=Array.from({length:buckets},(_,i)=>{
     const now=dayDate(data.today), step=bucket==='month'?5:1

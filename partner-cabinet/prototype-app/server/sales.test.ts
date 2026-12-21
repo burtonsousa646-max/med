@@ -5,6 +5,7 @@ import { Hono } from 'hono'
 import type { MvpSession, Promo } from '../shared/mvp-promo.ts'
 import { emptyCampaignDraft } from '../shared/campaign-draft.ts'
 import type { CatalogListItem } from '../shared/market-catalog.ts'
+import type { BoardCard, DashboardList, DashboardOverview } from '../shared/cabinet-dashboard.ts'
 import type { SalesBranchOverview, SalesCampaignDetails, SalesMember, SalesReport, SalesView } from '../shared/sales.ts'
 import { responseJson } from './test-response.ts'
 
@@ -625,4 +626,68 @@ void test('TC9. Предложения показывают филиал и ру
     assert.equal((await list({branch:'Омская область',lead:leads[0],manager:managers[1]})).total, 1)
     assert.equal((await list({lead:leads[2]})).total, 0)
   })
+})
+
+void test('TC12. Кампании и сводка учитывают отбор по продажам', async t => {
+  const now = Date.now() + 4 * 86_400_000
+  t.mock.method(Date, 'now', () => now)
+  const admin = await login(adminEmail), moderator = await login(moderatorEmail)
+  const managers = ['board-z@beeline.ru', 'board-a@beeline.ru']
+  const leads = ['board-lead-amur@beeline.ru', 'board-lead-kurgan@beeline.ru']
+  const branches = ['Амурская область', 'Курганская область']
+  for (const email of [...managers, ...leads]) await login(email)
+  for (let i=0; i<2; i++) {
+    for (const email of [managers[i], leads[i]]) {
+      assert.equal((await api.request('/sales/team', post({email,branch:branches[i]}, admin))).status, 204)
+    }
+    assert.equal((await api.request('/sales/team', post({email:leads[i],role:'lead'}, admin))).status, 204)
+  }
+  const insert = db.prepare('insert into v4_submissions(id,draft_id,digest,data,submitted_at,mail_next_at) values(?,?,?,?,?,0)')
+  const owner = db.prepare('insert into sales_owners(inn,manager) values(?,?)')
+  const ids: string[] = []
+  for (let i=0; i<13; i++) {
+    const id=randomUUID(), inn='7702000'+String(i).padStart(3,'0')
+    const draft=emptyCampaignDraft()
+    const data={...draft,business:{...draft.business,inn,name:`Кампания TC12 ${i}`},email:'board-partner@example.test'}
+    insert.run(id,id,'fixture',JSON.stringify(data),now+i)
+    owner.run(inn,managers[i<12?0:1])
+    ids.push(id)
+  }
+  const client='board-client@example.test', contractEmail='board-contract@example.test', contract=randomUUID()
+  const account=db.prepare('insert into mvp_accounts(email) values(?)')
+  account.run(client); account.run(contractEmail)
+  db.prepare('insert into partner_authorizations(email,authorized_at) values(?,?)').run(client,now)
+  db.prepare('insert into sales_referrals(email,manager) values(?,?)').run(client,managers[0])
+  db.prepare('insert into campaign_contracts(id,email,inn,company,created_at) values(?,?,?,?,?)')
+    .run(contract,contractEmail,'7702000999','Договор TC12',now)
+  owner.run('7702000999',managers[0])
+  const request = (path:string, filter:object, cookie=admin) => staff.request('/api/v4/staff/'+path,post(filter,cookie))
+  const read = async <T>(path:string, filter:object) => {
+    const response=await request(path,filter)
+    assert.equal(response.status,200,await response.clone().text())
+    return responseJson<T>(response)
+  }
+  for (let i=0; i<2; i++) {
+    const filter={branch:branches[i],lead:leads[i],manager:managers[i]}
+    const board=await read<BoardCard[]>('board',filter)
+    assert.equal(board.length,i===0?14:1)
+    if (i===0) {
+      assert.ok(board.some(row=>row.kind==='client' && row.email===client && !row.inn))
+      assert.ok(board.some(row=>row.kind==='contract' && row.id===contract))
+    }
+    const page=await read<DashboardList>('dashboard/rows',{...filter,sort:'name'})
+    assert.equal(page.total,board.length)
+    const next=await read<DashboardList>('dashboard/rows',{...filter,sort:'name',page:2})
+    assert.equal(new Set([...page.items,...(page.total>10?next.items:[])].map(row=>row.id)).size,board.length)
+    const overview=await read<DashboardOverview>('dashboard',filter)
+    assert.equal(overview.groups.reduce((sum,g)=>sum+g.count,0),i===0?12:1)
+    assert.deepEqual(overview.recent.map(row=>row.id),i===0?ids.slice(7,12).reverse():[ids[12]])
+    assert.equal(overview.funnel?.filter(row=>row.status==='authorization').reduce((n,row)=>n+row.count,0),i===0?1:0)
+    for (const path of ['board','dashboard','dashboard/rows']) {
+      assert.equal((await request(path,filter,moderator)).status,403)
+      assert.equal((await request(path,{branch:'Казань'})).status,400)
+    }
+  }
+  assert.equal((await read<DashboardList>('dashboard/rows',{branch:branches[0],manager:managers[1]})).total,0)
+  assert.equal((await read<DashboardList>('dashboard/rows',{branch:branches[0],q:'Договор TC12',status:'contract'})).total,1)
 })

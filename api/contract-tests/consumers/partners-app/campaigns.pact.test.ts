@@ -23,7 +23,7 @@ const saved = {
 }
 const update = { revision: 1, business: {}, proposal: body.proposal }
 
-it('004/T5 — первое изменение, отсутствие входа, прав, карточки и конфликт версии', async () => {
+it('004/T5, T13 — первое изменение, отсутствие входа, прав, карточки и конфликт версии', async () => {
   const pact = new PactV3({ consumer: 'partners-app', provider: 'api-gateway', dir })
   await pact
     .given('партнёр впервые меняет предложение')
@@ -46,6 +46,46 @@ it('004/T5 — первое изменение, отсутствие входа,
     .uponReceiving('сохранение старой версии')
     .withRequest({ method: 'PUT', path: path + '/' + id, headers, body: update })
     .willRespondWith({ status: 409, headers: json, body: { code: 'conflict' } })
+    .given('отправка комплекта')
+    .uponReceiving('отправка комплекта')
+    .withRequest({
+      method: 'POST',
+      path: path + '/' + id + '/submit',
+      headers,
+      body: { revision: 1 },
+    })
+    .willRespondWith({ status: 200, headers: json, body: { id, revision: 2, status: 'pending' } })
+    .given('согласование менеджером')
+    .uponReceiving('согласование менеджером')
+    .withRequest({
+      method: 'POST',
+      path: path + '/' + id + '/approve',
+      headers,
+      body: { revision: 2 },
+    })
+    .willRespondWith({ status: 200, headers: json, body: { id, revision: 3, status: 'approved' } })
+    .given('возврат на доработку')
+    .uponReceiving('возврат на доработку')
+    .withRequest({
+      method: 'POST',
+      path: path + '/' + id + '/reject',
+      headers,
+      body: { revision: 2, reason: 'Измените условия' },
+    })
+    .willRespondWith({
+      status: 200,
+      headers: json,
+      body: { id, revision: 3, status: 'changes_required' },
+    })
+    .given('право согласования отозвано')
+    .uponReceiving('право согласования отозвано')
+    .withRequest({
+      method: 'POST',
+      path: path + '/' + id + '/approve',
+      headers,
+      body: { revision: 5 },
+    })
+    .willRespondWith({ status: 403, headers: json, body: { code: 'operation_access_denied' } })
     .executeTest(async ({ url }) => {
       const api = createApi<paths>({ baseUrl: url + '/api' })
       const create = (input = body) =>
@@ -67,5 +107,26 @@ it('004/T5 — первое изменение, отсутствие входа,
       })
       expect(result.response.status).toBe(409)
       expect(result.error?.code).toBe('conflict')
+      const params = { path: target, header: { 'Idempotency-Key': key } }
+      expect(
+        (await api.POST('/v1/campaign/drafts/{draftId}/submit', { params, body: { revision: 1 } }))
+          .response.status,
+      ).toBe(200)
+      expect(
+        (await api.POST('/v1/campaign/drafts/{draftId}/approve', { params, body: { revision: 2 } }))
+          .response.status,
+      ).toBe(200)
+      expect(
+        (
+          await api.POST('/v1/campaign/drafts/{draftId}/reject', {
+            params,
+            body: { revision: 2, reason: 'Измените условия' },
+          })
+        ).response.status,
+      ).toBe(200)
+      expect(
+        (await api.POST('/v1/campaign/drafts/{draftId}/approve', { params, body: { revision: 5 } }))
+          .response.status,
+      ).toBe(403)
     })
 })

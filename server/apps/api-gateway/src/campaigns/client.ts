@@ -2,6 +2,8 @@ import { credentials, makeGenericClientConstructor, type ServiceDefinition } fro
 import { loadSync } from '@grpc/proto-loader'
 import { PROTO_LOADER_OPTIONS, protoPath } from '@platform/contracts'
 import type {
+  DecideCampaignRequest,
+  DecideCampaignResponse,
   BindOrganizationRequest,
   BindOrganizationResponse,
   CreateDraftRequest,
@@ -87,6 +89,15 @@ export class LauncherGrpcClient {
     return this.executor.execute<BindOrganizationResponse>(
       (metadata, deadline, callback) =>
         this.client.bindOrganization(request, metadata, { deadline }, callback),
+      scope,
+    )
+  }
+
+  /** Передаёт решение без автоматического повтора команды. */
+  decideCampaign(request: DecideCampaignRequest, scope: RequestScope) {
+    return this.executor.execute<DecideCampaignResponse>(
+      (metadata, deadline, callback) =>
+        this.client.decideCampaign(request, metadata, { deadline }, callback),
       scope,
     )
   }

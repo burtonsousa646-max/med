@@ -13,6 +13,8 @@ import {
   Query,
   Req,
 } from '@nestjs/common'
+import { CampaignDecision } from '@platform/contracts/campaign-launcher/v1/campaign_launcher'
+import { decisionFailure } from './decision-failure.ts'
 import { status } from '@grpc/grpc-js'
 import type { Request } from 'express'
 import type { components } from '../generated/platform.ts'
@@ -139,6 +141,71 @@ export class CampaignController {
     )
       throw new GatewayError(503)
     return snapshot(draft)
+  }
+
+  /** Выбор действия определяется маршрутом, а полномочия — подтверждённой сессией. */
+  private async decide(
+    req: Request,
+    id: string,
+    idempotencyKey: string,
+    revision: number,
+    decision: CampaignDecision,
+    reason?: string,
+  ) {
+    const result = await this.client
+      .decideCampaign(
+        {
+          target: this.target(req, id),
+          idempotencyKey,
+          revision,
+          decision,
+          ...(reason !== undefined && { reason }),
+        },
+        this.contexts.get(req),
+      )
+      .catch(decisionFailure)
+    if (result.draft?.id !== id.toLowerCase()) throw new GatewayError(503)
+    return snapshot(result.draft)
+  }
+
+  @Post(':draftId/submit')
+  @HttpCode(200)
+  submitCampaign(
+    @Req() req: Request,
+    @Param('draftId') id: string,
+    @Headers('idempotency-key') key: string,
+    @Body() body: components['schemas']['CampaignDecision'],
+  ) {
+    return this.decide(req, id, key, body.revision, CampaignDecision.CAMPAIGN_DECISION_SUBMIT)
+  }
+
+  @Post(':draftId/approve')
+  @HttpCode(200)
+  approveCampaign(
+    @Req() req: Request,
+    @Param('draftId') id: string,
+    @Headers('idempotency-key') key: string,
+    @Body() body: components['schemas']['CampaignDecision'],
+  ) {
+    return this.decide(req, id, key, body.revision, CampaignDecision.CAMPAIGN_DECISION_APPROVE)
+  }
+
+  @Post(':draftId/reject')
+  @HttpCode(200)
+  rejectCampaign(
+    @Req() req: Request,
+    @Param('draftId') id: string,
+    @Headers('idempotency-key') key: string,
+    @Body() body: components['schemas']['CampaignRejection'],
+  ) {
+    return this.decide(
+      req,
+      id,
+      key,
+      body.revision,
+      CampaignDecision.CAMPAIGN_DECISION_REJECT,
+      body.reason,
+    )
   }
 
   /** Удаляет только указанную версию. */

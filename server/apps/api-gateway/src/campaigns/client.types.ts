@@ -1,5 +1,7 @@
 import type { CallOptions, Client, ClientUnaryCall, Metadata, ServiceError } from '@grpc/grpc-js'
 import type {
+  DecideCampaignRequest,
+  DecideCampaignResponse,
   BindOrganizationRequest,
   BindOrganizationResponse,
   CreateDraftRequest,
@@ -22,6 +24,7 @@ type Unary<I, O> = (
 
 /** Типизированные unary-методы внутреннего контракта Launcher. */
 export interface NativeLauncher extends Client {
+  decideCampaign: Unary<DecideCampaignRequest, DecideCampaignResponse>
   bindOrganization: Unary<BindOrganizationRequest, BindOrganizationResponse>
   createDraft: Unary<CreateDraftRequest, CreateDraftResponse>
   getDraft: Unary<GetDraftRequest, GetDraftResponse>

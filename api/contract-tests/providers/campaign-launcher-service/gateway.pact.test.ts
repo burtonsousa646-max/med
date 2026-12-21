@@ -33,7 +33,7 @@ async function reset(db: LauncherDatabase) {
   await db.campaign.deleteMany({ where: { authorId: userId } })
 }
 
-it('004/T5, T10 — Launcher выполняет операции Gateway', async () => {
+it('004/T5, T10, T13 — Launcher выполняет операции Gateway', async () => {
   const databaseUrl = process.env['TEST_CAMPAIGN_LAUNCHER_DATABASE_URL']
   if (!databaseUrl || new URL(databaseUrl).pathname !== '/campaign_launcher_service_test')
     throw new Error('Нужна тестовая БД Launcher')
@@ -54,6 +54,8 @@ it('004/T5, T10 — Launcher выполняет операции Gateway', async
     permissions: [
       'my-campaigns.access',
       'campaigns.create',
+      'campaigns.submit',
+      'campaigns.approve',
       'campaigns.read',
       'campaigns.edit',
       'campaigns.delete',
@@ -83,6 +85,33 @@ it('004/T5, T10 — Launcher выполняет операции Gateway', async
       },
     })
   }
+  async function complete(pending = false) {
+    await prepare(true)
+    await db.campaign.create({
+      data: {
+        id,
+        authorId: userId,
+        editorId: userId,
+        organizationId: '018f4ca0-f068-7762-8a00-000000004007',
+        revision: pending ? 2 : 1,
+        status: pending ? 'pending' : 'draft',
+        proposal: {
+          create: { title: 'Скидка', channel: 'online', activationUrl: 'https://example.test' },
+        },
+        snapshot: {
+          create: {
+            inn: '012345678901',
+            phone: '+7 (999) 123-45-67',
+            email: 'a@example.test',
+            customerName: 'Организация',
+            city: 'Москва',
+            industry: 'Услуги',
+            offerAccepted: true,
+          },
+        },
+      },
+    })
+  }
   try {
     await service.listen()
     await new Verifier({
@@ -98,6 +127,17 @@ it('004/T5, T10 — Launcher выполняет операции Gateway', async
         ),
       ],
       stateHandlers: {
+        'у менеджера отозвано право решения': async () => {
+          await complete(true)
+          current.mockResolvedValue({
+            ...author,
+            organizationId: '018f4ca0-f068-7762-8a00-000000004007',
+            permissions: ['my-campaigns.access'],
+          })
+        },
+        'возврат на доработку': () => complete(true),
+        'согласование менеджером': () => complete(true),
+        'отправка комплекта': () => complete(false),
         'первое изменение предложения': () => prepare(),
         'доступен личный черновик': () => personalDraft(),
         'автор личного черновика вступил в организацию': () => personalDraft(true),

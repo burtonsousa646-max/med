@@ -29,6 +29,12 @@ export class InvitationRequiredError extends GatewayError {
   }
 }
 
+export class CampaignFieldsError extends GatewayError {
+  constructor(readonly fields: Record<string, string>) {
+    super(422)
+  }
+}
+
 const errors: Record<number, readonly [string, string]> = {
   400: ['invalid_request', 'Некорректный запрос'],
   401: ['unauthenticated', 'Требуется вход'],
@@ -45,6 +51,15 @@ const errors: Record<number, readonly [string, string]> = {
 
 /** Преобразует ошибку в безопасный HTTP-статус и публичное сообщение. */
 export function normalizeError(error: unknown) {
+  if (error instanceof CampaignFieldsError)
+    return {
+      status: 422,
+      body: {
+        code: 'business_rule_violation',
+        message: 'Проверьте заполнение кампании',
+        details: { fields: error.fields },
+      },
+    }
   if (error instanceof InvitationRequiredError)
     return {
       status: 409,

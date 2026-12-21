@@ -48,6 +48,14 @@ export function createAppRegistry(
               '/v1/campaign/drafts/{draftId}/bind-organization',
               'campaigns.edit',
             ],
+            ['submitCampaign', 'POST', '/v1/campaign/drafts/{draftId}/submit', 'campaigns.submit'],
+            [
+              'approveCampaign',
+              'POST',
+              '/v1/campaign/drafts/{draftId}/approve',
+              'campaigns.approve',
+            ],
+            ['rejectCampaign', 'POST', '/v1/campaign/drafts/{draftId}/reject', 'campaigns.approve'],
             ['saveCampaignDraft', 'PUT', '/v1/campaign/drafts/{draftId}', 'campaigns.edit'],
             ['deleteCampaignDraft', 'DELETE', '/v1/campaign/drafts/{draftId}', 'campaigns.delete'],
           ] as const

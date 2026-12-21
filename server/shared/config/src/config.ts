@@ -743,3 +743,53 @@ export function readCampaignLauncherConfig(env: Env) {
     partnersTimeoutMs,
   })
 }
+
+// Отпечаток SHA-256 сертификата задаётся 64 шестнадцатеричными цифрами без разделителей.
+const launcherFingerprintPattern = /^[0-9a-f]{64}$/i
+
+// UUID внутреннего источника сравнивается с source_id в PostgreSQL, независимо от регистра.
+const offerSourcePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Любая настройка кабинета требует полного комплекта mTLS и одного доверенного источника. */
+function readOffersCabinet(r: Reader) {
+  const enabled = Object.keys(r.env).some((name) => name.startsWith('OFFERS_CABINET_'))
+  if (!enabled) return undefined
+  const sourceId = r.text('OFFERS_CABINET_SOURCE_ID').toLowerCase()
+  const validSource = offerSourcePattern.test(sourceId)
+  if (!validSource || sourceId === '00000000-0000-0000-0000-000000000000')
+    r.issues.push('OFFERS_CABINET_SOURCE_ID')
+
+  const fingerprints = r
+    .text('OFFERS_CABINET_LAUNCHER_FINGERPRINTS')
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+  const validFingerprints = fingerprints.every((value) => launcherFingerprintPattern.test(value))
+  if (!validFingerprints) r.issues.push('OFFERS_CABINET_LAUNCHER_FINGERPRINTS')
+  return {
+    sourceId,
+    fingerprints: new Set(fingerprints),
+    port: r.int('OFFERS_CABINET_GRPC_PORT', 50059, 65535),
+    ca: r.text('OFFERS_CABINET_TLS_CA_FILE'),
+    cert: r.text('OFFERS_CABINET_TLS_CERT_FILE'),
+    key: r.text('OFFERS_CABINET_TLS_KEY_FILE'),
+  }
+}
+
+/** Проверяет доступность конфигурации БД и разделение портов до запуска Offers. */
+export function readOffersConfig(env: Env) {
+  const r = new Reader(env)
+  const base = common(r)
+  const databaseUrl = r.url('OFFERS_DATABASE_URL', ['postgresql:', 'postgres:'])
+  const databaseTimeoutMs = r.int('OFFERS_DATABASE_TIMEOUT_MS', 3000)
+  const http = { host: r.ip('HTTP_HOST', '0.0.0.0'), port: r.int('HTTP_PORT', 3008, 65535) }
+  const grpc = {
+    host: r.ip('OFFERS_GRPC_HOST', '127.0.0.1'),
+    port: r.int('OFFERS_GRPC_PORT', 50058, 65535),
+  }
+  const cabinet = readOffersCabinet(r)
+  if (http.port === grpc.port) r.issues.push('OFFERS_GRPC_PORT')
+  if (cabinet && [http.port, grpc.port].includes(cabinet.port))
+    r.issues.push('OFFERS_CABINET_GRPC_PORT')
+  r.check()
+  return Object.freeze({ ...base, databaseUrl, databaseTimeoutMs, http, grpc, cabinet })
+}

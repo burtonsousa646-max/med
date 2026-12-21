@@ -1,3 +1,4 @@
+import { bundle } from './offer-fixture.ts'
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { OfferBundle } from '../src/application/offer-repository.ts'
@@ -8,26 +9,6 @@ const url = process.env['TEST_OFFERS_DATABASE_URL']
 if (!url) throw new Error('Не задан TEST_OFFERS_DATABASE_URL')
 const db = createDatabase(url, 5000)
 const repository = new PrismaOfferRepository(db)
-
-function bundle(): OfferBundle {
-  return {
-    campaign: { id: randomUUID(), organizationId: randomUUID(), salesPointIds: [randomUUID()] },
-    offer: {
-      id: randomUUID(),
-      sourceId: randomUUID(),
-      type: 'purchase_promo_code',
-      createdAt: new Date('2026-12-01T12:00:00Z'),
-      startsAt: new Date('2026-12-02T00:00:00Z'),
-      end: { date: '2027-01-01' },
-      status: 'active',
-      title: 'Оффер',
-      promoCode: 'BEE600',
-      discountPercent: 10,
-      terms: 'Условия',
-    },
-    visual: { id: randomUUID(), layout: 'card', background: 'blue', colorScheme: 'default' },
-  }
-}
 
 beforeAll(async () => {
   await db.$connect()
@@ -80,9 +61,7 @@ describe('Хранение комплекта', () => {
     expect(await db.campaign.findUnique({ where: { id: missing.campaign.id } })).toBeNull()
     for (const field of ['campaign', 'offer'] as const) {
       const incomplete = bundle()
-      await expect(
-        repository.save({ ...incomplete, [field]: undefined }),
-      ).rejects.toThrow()
+      await expect(repository.save({ ...incomplete, [field]: undefined })).rejects.toThrow()
       expect(await db.campaign.findUnique({ where: { id: incomplete.campaign.id } })).toBeNull()
     }
   })

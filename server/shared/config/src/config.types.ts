@@ -20,3 +20,6 @@ export type PartnersConfig = ReturnType<typeof import('./config.ts').readPartner
 export type CampaignLauncherConfig = ReturnType<
   typeof import('./config.ts').readCampaignLauncherConfig
 >
+
+/** Настройки Offers и необязательного порта чтения кабинета. */
+export type OffersConfig = ReturnType<typeof import('./config.ts').readOffersConfig>

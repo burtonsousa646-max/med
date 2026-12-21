@@ -92,6 +92,145 @@ paths:
       responses:
         '200': { description: Установлена HttpOnly cookie platform_session }
         default: { $ref: '#/components/responses/Error' }
+  /mvp/referral:
+    post:
+      operationId: registerSalesReferral
+      summary: Зарегистрировать переход по ссылке менеджера
+      description: Для активного кода сохраняет источник в cookie и регистрирует переход. Неактивный код не меняет источник.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, minLength: 24, maxLength: 24, pattern: '^[A-Za-z0-9_-]{24}$' }
+      responses:
+        '204': { description: Переход обработан }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/sales:
+    post:
+      operationId: getSalesReport
+      security: [{ mvpSession: [] }]
+      summary: Получить воронку и список клиентов или кампаний в пределах доступа
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                view: { type: string, enum: [clients, campaigns, unpaid] }
+                client: { type: string, maxLength: 254, description: Точный ИНН или почта клиента до указания ИНН }
+                stage: { type: string, enum: [signed, sales, paid], description: 'Фильтр списка кампаний, не меняет счётчики воронки.' }
+                manager: { type: string, description: Почта менеджера или unassigned }
+                branch: { type: string }
+                q: { type: string, maxLength: 100 }
+                page: { type: integer, minimum: 1, maximum: 1000000 }
+      responses:
+        '200':
+          description: Отчёт по продажам в пределах доступа
+          content: { application/json: { schema: { $ref: '#/components/schemas/SalesReport' } } }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/sales/campaigns/{id}:
+    get:
+      operationId: getSalesCampaign
+      security: [{ mvpSession: [] }]
+      summary: Посмотреть кампанию доступного клиента без документов и действий модератора
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          description: Карточка кампании в продажах
+          content: { application/json: { schema: { $ref: '#/components/schemas/SalesCampaignDetails' } } }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/sales/campaigns/{id}/{asset}:
+    get:
+      operationId: getSalesCampaignAsset
+      security: [{ mvpSession: [] }]
+      summary: Получить изображение предложения доступного клиента
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: asset, in: path, required: true, schema: { type: string, enum: [offer-image, logo] } }
+      responses:
+        '200':
+          description: Иллюстрация или логотип кампании
+          content: { 'image/*': { schema: { type: string, format: binary } } }
+        '404': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/sales/overview:
+    get:
+      operationId: getSalesBranchOverview
+      summary: Получить показатели филиала текущего руководителя
+      tags: [Sales]
+      security: [{ mvpSession: [] }]
+      parameters:
+        - { name: days, in: query, schema: { type: integer, enum: [1, 7, 30, 90] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: compare, in: query, schema: { type: string, enum: ['0', '1'] } }
+      responses:
+        '200':
+          description: Компании, кампании и последние заявки своего филиала
+          content: { application/json: { schema: { $ref: '#/components/schemas/SalesBranchOverview' } } }
+        '403': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/sales/team:
+    get:
+      operationId: getSalesTeam
+      summary: Получить сотрудников продаж для администратора или руководителя
+      tags: [Sales]
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Сотрудники продаж с ролями и филиалами
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SalesMember' }
+        '403': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: updateSalesTeam
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              oneOf: [{ required: [role] }, { required: [branch] }]
+              properties:
+                email: { type: string, format: email }
+                role: { type: string, enum: [manager, lead] }
+                branch: { type: string }
+      responses:
+        '204': { description: Данные сотрудника сохранены }
+        default: { $ref: '#/components/responses/Error' }
+  /mvp/sales/assign:
+    post:
+      operationId: assignSalesManager
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [manager]
+              oneOf: [{ required: [inn] }, { required: [email] }]
+              properties:
+                manager: { type: string, format: email }
+                inn: { type: string }
+                email: { type: string, format: email }
+      responses:
+        '204': { description: Ответственный назначен }
+        default: { $ref: '#/components/responses/Error' }
   /mvp/session:
     get:
       security: [{ mvpSession: [] }]
@@ -282,8 +421,22 @@ paths:
         '200':
           description: Страница реестра с учётом поиска и статуса в пределах доступа
           content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardList' } } }
+        '403': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /v4/staff/dashboard:
+    post:
+      operationId: filterStaffDashboard
+      summary: Получить аналитику кампаний по сотрудникам продаж
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/StaffSalesFilters' } } }
+      responses:
+        '200':
+          description: Отобранные показатели и последние события
+          content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardOverview' } } }
+        '403': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
     get:
       operationId: getStaffDashboardOverview
       security: [{ mvpSession: [] }]
@@ -298,11 +451,23 @@ paths:
       security: [{ mvpSession: [] }]
       requestBody:
         required: true
-        content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardSearch' } } }
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/CabinetDashboardFilters' }
+                - { $ref: '#/components/schemas/StaffSalesFilters' }
+                - type: object
+                  properties:
+                    sort:
+                      type: string
+                      description: Сортировка по филиалу, руководителю и менеджеру доступна только администратору. Пустые значения идут в конце в обоих направлениях.
+                      enum: [newest, oldest, name, branch, '-branch', lead, '-lead', manager, '-manager']
       responses:
         '200':
-          description: Страница реестра с учётом поиска и статуса в пределах доступа
+          description: Страница кампаний с учётом поиска, статуса и доступных фильтров
           content: { application/json: { schema: { $ref: '#/components/schemas/CabinetDashboardList' } } }
+        '403': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /mvp/contracts/read-file:
     post:
@@ -784,18 +949,45 @@ paths:
       parameters:
         - { name: q, in: query, schema: { type: string, maxLength: 200 } }
         - { name: status, in: query, schema: { type: string, enum: [published, unpublished, expired] } }
+        - name: sort
+          in: query
+          description: Только для администратора. Минус задаёт обратный порядок. Пустые значения идут в конце.
+          schema: { type: string, enum: [branch, '-branch', lead, '-lead', manager, '-manager'] }
         - { name: offset, in: query, schema: { type: integer, minimum: 0 } }
       responses:
         '200':
-          description: Реестр предложений
+          description: Все предложения партнёров и акции билайна
           content:
             application/json:
-              schema:
-                type: object
-                required: [total, items]
-                properties:
-                  total: { type: integer }
-                  items: { type: array, items: { $ref: '#/components/schemas/CatalogRecord' } }
+              schema: { $ref: '#/components/schemas/CatalogPage' }
+        default: { $ref: '#/components/responses/Error' }
+  /v4/staff/offers/search:
+    post:
+      operationId: searchStaffOffers
+      summary: Отобрать предложения по филиалу, руководителю и менеджеру
+      description: Доступно администратору. Все заданные условия применяются одновременно до подсчёта и разбивки на страницы.
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                q: { type: string, maxLength: 200 }
+                status: { type: string, enum: ['', published, unpublished, expired] }
+                sort: { type: string, enum: ['', branch, '-branch', lead, '-lead', manager, '-manager'] }
+                offset: { type: integer, minimum: 0 }
+                branch: { type: string, description: Филиал ответственного менеджера }
+                lead: { type: string, maxLength: 254, description: Рабочая почта руководителя филиала }
+                manager: { type: string, maxLength: 254, description: Рабочая почта ответственного менеджера }
+      responses:
+        '200':
+          description: Отобранные предложения и их общее количество
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CatalogPage' }
+        '403': { $ref: '#/components/responses/Error' }
         default: { $ref: '#/components/responses/Error' }
   /v4/staff/offers/{key}:
     parameters: [{ name: key, in: path, required: true, schema: { type: string, format: uuid } }]
@@ -844,6 +1036,19 @@ paths:
       responses:
         '200': { description: Уведомления отмечены прочитанными }
   /v4/staff/board:
+    post:
+      operationId: filterStaffCampaignBoard
+      summary: Отобрать карточки канбана по сотрудникам продаж
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/StaffSalesFilters' } } }
+      responses:
+        '200':
+          description: Отобранные карточки всех этапов
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CampaignBoardCard' } } } }
+        '403': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
     get:
       security: [{ mvpSession: [] }]
       operationId: staffCampaignBoard
@@ -1683,13 +1888,115 @@ components:
                 name: { type: string }
                 type: { type: string, enum: [application/pdf, image/png, image/jpeg] }
                 base64: { type: string, maxLength: 4194304 }
+    SalesBranchWindow:
+      type: object
+      required: [startAt, endAt, step, series]
+      properties:
+        startAt: { type: integer }
+        endAt: { type: integer }
+        step: { type: integer, description: Размер интервала в миллисекундах }
+        series:
+          type: array
+          items:
+            type: object
+            required: [companies, campaigns, sales, paid]
+            properties:
+              companies: { type: integer, description: Уникальные ИНН по дате первого появления }
+              campaigns: { type: integer, description: Полученные заявки }
+              sales: { type: integer, description: Опубликованные из этих заявок }
+              paid: { type: integer, description: Оплаченные из этих публикаций }
+    SalesBranchOverview:
+      type: object
+      required: [branch, today, current, recent]
+      properties:
+        branch: { type: string, description: Пустая строка означает отсутствие назначенного филиала }
+        today: { type: integer }
+        current: { $ref: '#/components/schemas/SalesBranchWindow' }
+        previous: { $ref: '#/components/schemas/SalesBranchWindow' }
+        recent: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/CabinetEvent' } }
+    SalesMember:
+      type: object
+      required: [email, branch, role]
+      properties:
+        email: { type: string, format: email }
+        branch: { type: string }
+        role: { type: string, enum: [manager, lead] }
+    SalesRow:
+      type: object
+      required: [inn, name, email, manager, campaigns, sales, unpaid]
+      properties:
+        inn: { type: string }
+        name: { type: string }
+        email: { type: string }
+        manager: { type: [string, 'null'] }
+        campaigns: { type: integer }
+        sales: { type: integer }
+        unpaid: { type: integer }
+        campaign:
+          type: object
+          required: [id, title, status, submittedAt, publishedAt, signed, paid]
+          properties:
+            id: { type: string }
+            title: { type: string }
+            status: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+            submittedAt: { type: number }
+            publishedAt: { type: [number, 'null'] }
+            signed: { type: boolean }
+            paid: { type: boolean }
+    SalesCampaignDetails:
+      type: object
+      required: [card, inn, email, manager, branch, status, submittedAt, publishedAt, signed, hasContract, reviewed, paid, audience, city, wishes]
+      properties:
+        card: { $ref: '#/components/schemas/MarketOffer' }
+        inn: { type: string }
+        email: { type: string }
+        manager: { type: [string, 'null'] }
+        branch: { type: string }
+        status: { $ref: '#/components/schemas/PartnerCampaignStatus' }
+        submittedAt: { type: number }
+        publishedAt: { type: [number, 'null'] }
+        signed: { type: boolean }
+        hasContract: { type: boolean }
+        reviewed: { type: boolean }
+        paid: { type: boolean }
+        audience: { type: array, items: { type: integer } }
+        city: { type: string }
+        wishes: { type: string }
+        mode: { type: string, enum: [auto, manual] }
+        terms: { type: string }
+        redeemAt: { type: string }
+        check: { type: string }
+        fee: { type: string }
+        via: { type: string }
+    SalesReport:
+      type: object
+      required: [role, referral, team, totals, items, total, pageSize]
+      properties:
+        role: { type: string, enum: [manager, lead, admin] }
+        referral: { type: [string, 'null'] }
+        team: { type: array, items: { $ref: '#/components/schemas/SalesMember' } }
+        totals:
+          type: object
+          required: [visits, registrations, clients, campaigns, signed, sales, paid, unpaid]
+          properties:
+            visits: { type: integer }
+            registrations: { type: integer }
+            clients: { type: integer }
+            campaigns: { type: integer }
+            signed: { type: integer }
+            sales: { type: integer }
+            paid: { type: integer }
+            unpaid: { type: integer }
+        items: { type: array, items: { $ref: '#/components/schemas/SalesRow' } }
+        total: { type: integer }
+        pageSize: { type: integer }
     MvpSession:
       type: object
       required: [email, profile]
       properties:
         email: { type: string, format: email }
         hasDrafts: { type: boolean }
-        role: { type: string, enum: [staff, admin] }
+        role: { type: string, enum: [staff, admin, manager, lead] }
         profile: { anyOf: [{ $ref: '#/components/schemas/MvpProfile' }, { type: 'null' }] }
     MvpPromo:
       type: object
@@ -1862,14 +2169,26 @@ components:
               reveals: { type: integer }
               sites: { type: integer }
               routes: { type: integer }
-    CabinetDashboardSearch:
+    StaffSalesFilters:
+      type: object
+      description: Только для администратора. Условия применяются вместе до подсчёта и разбивки на страницы.
+      properties:
+        branch: { type: string, description: Филиал ответственного менеджера }
+        lead: { type: string, maxLength: 254, description: Рабочая почта руководителя филиала }
+        manager: { type: string, maxLength: 254, description: Рабочая почта ответственного менеджера }
+    CabinetDashboardFilters:
       type: object
       properties:
         q: { type: string, maxLength: 120 }
         days: { type: string, enum: ['0', '7', '30', '90'] }
         status: { type: string, enum: ['', authorization, contract, review, published, stopped, archived, signature, signature_review, awaiting_payment, preparing, attention] }
-        sort: { type: string, enum: [newest, oldest, name] }
         page: { type: string, pattern: '^[1-9][0-9]*$' }
+    CabinetDashboardSearch:
+      allOf:
+        - { $ref: '#/components/schemas/CabinetDashboardFilters' }
+        - type: object
+          properties:
+            sort: { type: string, enum: [newest, oldest, name] }
     CabinetChannel: { type: string, enum: [online, places, unspecified] }
     CabinetEvent:
       type: object
@@ -1920,6 +2239,7 @@ components:
         version: { type: integer }
         submittedAt: { type: integer }
         channel: { $ref: '#/components/schemas/CabinetChannel', description: Канал кампании. Только для карточек кампаний. }
+        unpaid: { type: boolean, description: Кампания выходила на витрину и ожидает оплаты. }
         milestone:
           type: string
           enum: [received, signed, verified, published]
@@ -1971,6 +2291,7 @@ components:
           items:
             allOf:
               - { $ref: '#/components/schemas/CabinetEvent' }
+              - { $ref: '#/components/schemas/StaffSalesColumns' }
               - type: object
                 required: [title, inn, email, city, phone, contactName, status, channel, version, kind]
                 properties:
@@ -1988,6 +2309,7 @@ components:
                   channel: { $ref: '#/components/schemas/CabinetChannel' }
     PartnerCampaignStatus: { type: string, enum: [authorization, contract, review, published, stopped, archived] }
     ReviewInput:
+      description: Для публикации нужны подтверждённый договор, проверка, действующий срок и erid. Оплату можно подтвердить после публикации.
       type: object
       required: [reviewed, paid, erid, version]
       properties:
@@ -2012,6 +2334,26 @@ components:
         condition: { type: string, maxLength: 700 }
         description: { type: string, maxLength: 12000 }
         group: { type: string }
+    CatalogPage:
+      type: object
+      required: [total, items]
+      properties:
+        total: { type: integer }
+        items: { type: array, items: { $ref: '#/components/schemas/CatalogListItem' } }
+    CatalogListItem:
+      allOf:
+        - { $ref: '#/components/schemas/CatalogRecord' }
+        - { $ref: '#/components/schemas/StaffSalesColumns' }
+    StaffSalesColumns:
+      type: object
+      description: Только для администратора. В ответах партнёру и модератору эти поля отсутствуют.
+      properties:
+        branch: { type: string, description: Филиал ответственного менеджера или пустая строка. }
+        manager: { type: string, description: Почта ответственного менеджера или пустая строка. }
+        leads:
+          type: array
+          description: Руководители филиала в алфавитном порядке.
+          items: { type: string, format: email }
     CatalogRecord:
       type: object
       required: [key, origin, status, version, fields, publicId]

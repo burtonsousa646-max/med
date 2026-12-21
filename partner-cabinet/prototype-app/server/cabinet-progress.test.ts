@@ -8,7 +8,7 @@ await import('./market.ts')
 const { cabinetList, campaignBoard } = await import('./cabinet-dashboard.ts')
 after(() => { db.close() })
 
-void test('Подпись, проверка и оплата переходят к нужной роли до постраничной выборки', () => {
+void test('Договор и модерация переходят к нужной роли, оплата не меняет очередь до постраничной выборки', () => {
   const email = 'owner@example.test'
   const list = (owner?:string, status='attention') => cabinetList(new URLSearchParams({status}), owner)
   const partner = () => list(email).items.map(row => row.progress)
@@ -47,9 +47,9 @@ void test('Подпись, проверка и оплата переходят �
     values ('promo-0','offer',1,0,'',1,'staff',12,'')`)
   assert.deepEqual(partner(), [])
   db.exec("update market_publications set erid='erid'")
-  assert.deepEqual(partner(), ['awaiting_payment'])
-  assert.deepEqual(staff(), [])
-  assert.equal(list(email, 'awaiting_payment').total,1)
+  assert.deepEqual(partner(), [])
+  assert.deepEqual(staff(), ['preparing'])
+  assert.equal(list(email, 'preparing').total,1)
   assert.equal(list(email, 'review').total,0)
   db.exec('update market_publications set paid=1')
   assert.deepEqual(partner(), [])

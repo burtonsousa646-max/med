@@ -1,5 +1,6 @@
 import type { components } from '../src/api.gen.ts'
 import type { PartnerCampaignStatus } from './mvp-promo.ts'
+import { isSalesSort } from './sales.ts'
 
 export const campaignLabels = {
   authorization: 'Авторизация', contract: 'Договор', review: 'Модерация',
@@ -21,17 +22,16 @@ type ProgressInput = {
   status: PartnerCampaignStatus
   contract?: {signedAt: number | null; signedCopyName?: string | null} | null
   approved?: boolean
-  paid?: boolean
 }
-export function campaignProgress({status, contract, approved, paid}: ProgressInput): CampaignProgress {
+export function campaignProgress({status, contract, approved}: ProgressInput): CampaignProgress {
   if (status !== 'contract' && status !== 'review') return status
   if (contract && !contract.signedAt) return contract.signedCopyName ? 'signature_review' : 'signature'
-  if (approved) return paid ? 'preparing' : 'awaiting_payment'
+  if (approved) return 'preparing'
   return status
 }
 
 export function attentionProgress(staff: boolean): CampaignProgress[] {
-  return staff ? ['signature_review', 'contract', 'review', 'preparing'] : ['signature', 'awaiting_payment']
+  return staff ? ['signature_review', 'contract', 'review', 'preparing'] : ['signature']
 }
 
 export type BoardCard = components['schemas']['CampaignBoardCard']
@@ -57,14 +57,14 @@ export function dashboardSearchParams(input: unknown) {
   }
   return params
 }
-export function dashboardFilter(params: URLSearchParams) {
+export function dashboardFilter(params: URLSearchParams, admin=false) {
   const requested = Number(params.get('page') || 1)
   const status = params.get('status') ?? '', sort = params.get('sort')
   return {
     q: (params.get('q') ?? '').trim().toLocaleLowerCase('ru').slice(0, 120),
     status: status === 'attention' ? status : Object.hasOwn(progressLabels, status) ? status as CampaignProgress : '',
     days: reportPeriod(params.get('days')),
-    sort: dashboardSorts.find(value => value === sort) ?? 'newest',
+    sort: admin && isSalesSort(sort) ? sort : dashboardSorts.find(value => value === sort) ?? 'newest',
     page: Number.isSafeInteger(requested) && requested > 0 ? requested : 1,
   } as const
 }

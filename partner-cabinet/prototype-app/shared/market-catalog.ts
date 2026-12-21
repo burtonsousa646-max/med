@@ -1,6 +1,7 @@
 import type { components } from '../src/api.gen.ts'
 import { offerCreativeCopy } from './campaign-offer.ts'
 import type { MarketOffer } from './market.ts'
+import { isSalesSort, type SalesSort } from './sales.ts'
 
 export const marketGroups: Record<string,string> = {
   shopping:'Покупки и подарки', grocery:'Магазины у дома', food:'Еда и кофе', beauty:'Красота', health:'Здоровье',
@@ -8,6 +9,12 @@ export const marketGroups: Record<string,string> = {
 }
 export type CatalogFields = components['schemas']['CatalogFields']
 export type CatalogRecord = components['schemas']['CatalogRecord']
+export type CatalogListItem = components['schemas']['CatalogListItem']
+export type CatalogPage = components['schemas']['CatalogPage']
+export type CatalogSort = SalesSort | ''
+export function isCatalogSort(value:unknown):value is CatalogSort {
+  return value==='' || isSalesSort(value)
+}
 export const priceText = (text:string) => text.replace(/(\d) (?=\d{3}(?:\D|$)|₽)/g,'$1\u00a0')
 
 export type CatalogOffer = Pick<MarketOffer, 'offer'|'source'|'catalog'|'name'|'online'|'addresses'|'group'|'description'>

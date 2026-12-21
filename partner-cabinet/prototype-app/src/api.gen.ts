@@ -55,6 +55,127 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/mvp/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Зарегистрировать переход по ссылке менеджера
+         * @description Для активного кода сохраняет источник в cookie и регистрирует переход. Неактивный код не меняет источник.
+         */
+        post: operations["registerSalesReferral"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mvp/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Получить воронку и список клиентов или кампаний в пределах доступа */
+        post: operations["getSalesReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mvp/sales/campaigns/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Посмотреть кампанию доступного клиента без документов и действий модератора */
+        get: operations["getSalesCampaign"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mvp/sales/campaigns/{id}/{asset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить изображение предложения доступного клиента */
+        get: operations["getSalesCampaignAsset"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mvp/sales/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить показатели филиала текущего руководителя */
+        get: operations["getSalesBranchOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mvp/sales/team": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Получить сотрудников продаж для администратора или руководителя */
+        get: operations["getSalesTeam"];
+        put?: never;
+        post: operations["updateSalesTeam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mvp/sales/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["assignSalesManager"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/mvp/session": {
         parameters: {
             query?: never;
@@ -300,7 +421,8 @@ export interface paths {
         };
         get: operations["getStaffDashboardOverview"];
         put?: never;
-        post?: never;
+        /** Получить аналитику кампаний по сотрудникам продаж */
+        post: operations["filterStaffDashboard"];
         delete?: never;
         options?: never;
         head?: never;
@@ -753,6 +875,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v4/staff/offers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Отобрать предложения по филиалу, руководителю и менеджеру
+         * @description Доступно администратору. Все заданные условия применяются одновременно до подсчёта и разбивки на страницы.
+         */
+        post: operations["searchStaffOffers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v4/staff/offers/{key}": {
         parameters: {
             query?: never;
@@ -812,7 +954,8 @@ export interface paths {
         };
         get: operations["staffCampaignBoard"];
         put?: never;
-        post?: never;
+        /** Отобрать карточки канбана по сотрудникам продаж */
+        post: operations["filterStaffCampaignBoard"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1692,12 +1835,104 @@ export interface components {
                 };
             };
         };
+        SalesBranchWindow: {
+            startAt: number;
+            endAt: number;
+            /** @description Размер интервала в миллисекундах */
+            step: number;
+            series: {
+                /** @description Уникальные ИНН по дате первого появления */
+                companies: number;
+                /** @description Полученные заявки */
+                campaigns: number;
+                /** @description Опубликованные из этих заявок */
+                sales: number;
+                /** @description Оплаченные из этих публикаций */
+                paid: number;
+            }[];
+        };
+        SalesBranchOverview: {
+            /** @description Пустая строка означает отсутствие назначенного филиала */
+            branch: string;
+            today: number;
+            current: components["schemas"]["SalesBranchWindow"];
+            previous?: components["schemas"]["SalesBranchWindow"];
+            recent: components["schemas"]["CabinetEvent"][];
+        };
+        SalesMember: {
+            /** Format: email */
+            email: string;
+            branch: string;
+            /** @enum {string} */
+            role: "manager" | "lead";
+        };
+        SalesRow: {
+            inn: string;
+            name: string;
+            email: string;
+            manager: string | null;
+            campaigns: number;
+            sales: number;
+            unpaid: number;
+            campaign?: {
+                id: string;
+                title: string;
+                status: components["schemas"]["PartnerCampaignStatus"];
+                submittedAt: number;
+                publishedAt: number | null;
+                signed: boolean;
+                paid: boolean;
+            };
+        };
+        SalesCampaignDetails: {
+            card: components["schemas"]["MarketOffer"];
+            inn: string;
+            email: string;
+            manager: string | null;
+            branch: string;
+            status: components["schemas"]["PartnerCampaignStatus"];
+            submittedAt: number;
+            publishedAt: number | null;
+            signed: boolean;
+            hasContract: boolean;
+            reviewed: boolean;
+            paid: boolean;
+            audience: number[];
+            city: string;
+            wishes: string;
+            /** @enum {string} */
+            mode?: "auto" | "manual";
+            terms?: string;
+            redeemAt?: string;
+            check?: string;
+            fee?: string;
+            via?: string;
+        };
+        SalesReport: {
+            /** @enum {string} */
+            role: "manager" | "lead" | "admin";
+            referral: string | null;
+            team: components["schemas"]["SalesMember"][];
+            totals: {
+                visits: number;
+                registrations: number;
+                clients: number;
+                campaigns: number;
+                signed: number;
+                sales: number;
+                paid: number;
+                unpaid: number;
+            };
+            items: components["schemas"]["SalesRow"][];
+            total: number;
+            pageSize: number;
+        };
         MvpSession: {
             /** Format: email */
             email: string;
             hasDrafts?: boolean;
             /** @enum {string} */
-            role?: "staff" | "admin";
+            role?: "staff" | "admin" | "manager" | "lead";
             profile: components["schemas"]["MvpProfile"] | null;
         };
         MvpPromo: {
@@ -1872,15 +2107,26 @@ export interface components {
                 routes: number;
             }[];
         };
-        CabinetDashboardSearch: {
+        /** @description Только для администратора. Условия применяются вместе до подсчёта и разбивки на страницы. */
+        StaffSalesFilters: {
+            /** @description Филиал ответственного менеджера */
+            branch?: string;
+            /** @description Рабочая почта руководителя филиала */
+            lead?: string;
+            /** @description Рабочая почта ответственного менеджера */
+            manager?: string;
+        };
+        CabinetDashboardFilters: {
             q?: string;
             /** @enum {string} */
             days?: "0" | "7" | "30" | "90";
             /** @enum {string} */
             status?: "" | "authorization" | "contract" | "review" | "published" | "stopped" | "archived" | "signature" | "signature_review" | "awaiting_payment" | "preparing" | "attention";
+            page?: string;
+        };
+        CabinetDashboardSearch: components["schemas"]["CabinetDashboardFilters"] & {
             /** @enum {string} */
             sort?: "newest" | "oldest" | "name";
-            page?: string;
         };
         /** @enum {string} */
         CabinetChannel: "online" | "places" | "unspecified";
@@ -1923,6 +2169,8 @@ export interface components {
             submittedAt: number;
             /** @description Канал кампании. Только для карточек кампаний. */
             channel?: components["schemas"]["CabinetChannel"];
+            /** @description Кампания выходила на витрину и ожидает оплаты. */
+            unpaid?: boolean;
             /**
              * @description Этап кампании для воронки. У опубликованных ранее кампаний сохраняется published. Только для карточек кампаний.
              * @enum {string}
@@ -1962,7 +2210,7 @@ export interface components {
         CabinetDashboardList: {
             total: number;
             page: number;
-            items: (components["schemas"]["CabinetEvent"] & {
+            items: (components["schemas"]["CabinetEvent"] & components["schemas"]["StaffSalesColumns"] & {
                 /** @enum {string} */
                 kind: "client" | "contract" | "campaign";
                 publicId?: string | null;
@@ -1980,6 +2228,7 @@ export interface components {
         };
         /** @enum {string} */
         PartnerCampaignStatus: "authorization" | "contract" | "review" | "published" | "stopped" | "archived";
+        /** @description Для публикации нужны подтверждённый договор, проверка, действующий срок и erid. Оплату можно подтвердить после публикации. */
         ReviewInput: {
             reviewed: boolean;
             paid: boolean;
@@ -1997,6 +2246,20 @@ export interface components {
             condition: string;
             description: string;
             group: string;
+        };
+        CatalogPage: {
+            total: number;
+            items: components["schemas"]["CatalogListItem"][];
+        };
+        CatalogListItem: components["schemas"]["CatalogRecord"] & components["schemas"]["StaffSalesColumns"];
+        /** @description Только для администратора. В ответах партнёру и модератору эти поля отсутствуют. */
+        StaffSalesColumns: {
+            /** @description Филиал ответственного менеджера или пустая строка. */
+            branch?: string;
+            /** @description Почта ответственного менеджера или пустая строка. */
+            manager?: string;
+            /** @description Руководители филиала в алфавитном порядке. */
+            leads?: string[];
         };
         CatalogRecord: {
             /** Format: uuid */
@@ -2885,6 +3148,227 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    registerSalesReferral: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Переход обработан */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSalesReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    view?: "clients" | "campaigns" | "unpaid";
+                    /** @description Точный ИНН или почта клиента до указания ИНН */
+                    client?: string;
+                    /**
+                     * @description Фильтр списка кампаний, не меняет счётчики воронки.
+                     * @enum {string}
+                     */
+                    stage?: "signed" | "sales" | "paid";
+                    /** @description Почта менеджера или unassigned */
+                    manager?: string;
+                    branch?: string;
+                    q?: string;
+                    page?: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Отчёт по продажам в пределах доступа */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesReport"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSalesCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Карточка кампании в продажах */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesCampaignDetails"];
+                };
+            };
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSalesCampaignAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                asset: "offer-image" | "logo";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Иллюстрация или логотип кампании */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSalesBranchOverview: {
+        parameters: {
+            query?: {
+                days?: 1 | 7 | 30 | 90;
+                from?: string;
+                to?: string;
+                compare?: "0" | "1";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Компании, кампании и последние заявки своего филиала */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesBranchOverview"];
+                };
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    getSalesTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Сотрудники продаж с ролями и филиалами */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesMember"][];
+                };
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateSalesTeam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    email: string;
+                    /** @enum {string} */
+                    role?: "manager" | "lead";
+                    branch?: string;
+                } & (unknown | unknown);
+            };
+        };
+        responses: {
+            /** @description Данные сотрудника сохранены */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    assignSalesManager: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: email */
+                    manager: string;
+                    inn?: string;
+                    /** Format: email */
+                    email?: string;
+                } & (unknown | unknown);
+            };
+        };
+        responses: {
+            /** @description Ответственный назначен */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getMvpSession: {
         parameters: {
             query?: never;
@@ -3178,6 +3662,7 @@ export interface operations {
                     "application/json": components["schemas"]["CabinetDashboardList"];
                 };
             };
+            403: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -3202,6 +3687,32 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    filterStaffDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffSalesFilters"];
+            };
+        };
+        responses: {
+            /** @description Отобранные показатели и последние события */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CabinetDashboardOverview"];
+                };
+            };
+            403: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
     getStaffDashboardRows: {
         parameters: {
             query?: never;
@@ -3211,11 +3722,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CabinetDashboardSearch"];
+                "application/json": components["schemas"]["CabinetDashboardFilters"] & components["schemas"]["StaffSalesFilters"] & {
+                    /**
+                     * @description Сортировка по филиалу, руководителю и менеджеру доступна только администратору. Пустые значения идут в конце в обоих направлениях.
+                     * @enum {string}
+                     */
+                    sort?: "newest" | "oldest" | "name" | "branch" | "-branch" | "lead" | "-lead" | "manager" | "-manager";
+                };
             };
         };
         responses: {
-            /** @description Страница реестра с учётом поиска и статуса в пределах доступа */
+            /** @description Страница кампаний с учётом поиска, статуса и доступных фильтров */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3224,6 +3741,7 @@ export interface operations {
                     "application/json": components["schemas"]["CabinetDashboardList"];
                 };
             };
+            403: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -4000,6 +4518,8 @@ export interface operations {
             query?: {
                 q?: string;
                 status?: "published" | "unpublished" | "expired";
+                /** @description Только для администратора. Минус задаёт обратный порядок. Пустые значения идут в конце. */
+                sort?: "branch" | "-branch" | "lead" | "-lead" | "manager" | "-manager";
                 offset?: number;
             };
             header?: never;
@@ -4008,18 +4528,54 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Реестр предложений */
+            /** @description Все предложения партнёров и акции билайна */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        total: number;
-                        items: components["schemas"]["CatalogRecord"][];
-                    };
+                    "application/json": components["schemas"]["CatalogPage"];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    searchStaffOffers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    q?: string;
+                    /** @enum {string} */
+                    status?: "" | "published" | "unpublished" | "expired";
+                    /** @enum {string} */
+                    sort?: "" | "branch" | "-branch" | "lead" | "-lead" | "manager" | "-manager";
+                    offset?: number;
+                    /** @description Филиал ответственного менеджера */
+                    branch?: string;
+                    /** @description Рабочая почта руководителя филиала */
+                    lead?: string;
+                    /** @description Рабочая почта ответственного менеджера */
+                    manager?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Отобранные предложения и их общее количество */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogPage"];
+                };
+            };
+            403: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
@@ -4140,6 +4696,32 @@ export interface operations {
                     "application/json": components["schemas"]["CampaignBoardCard"][];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    filterStaffCampaignBoard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffSalesFilters"];
+            };
+        };
+        responses: {
+            /** @description Отобранные карточки всех этапов */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignBoardCard"][];
+                };
+            };
+            403: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

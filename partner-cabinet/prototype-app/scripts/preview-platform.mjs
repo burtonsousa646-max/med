@@ -22,6 +22,9 @@ const { savePartnerRegistry } = await import('../server/partner-registry.ts')
 const { db } = await import('../server/db.ts')
 const {PreviewInbox} = await import('../server/preview-inbox.ts')
 const inbox = new PreviewInbox()
+const salesAdmin='admin@example.test'
+inbox.addresses.push('preview-manager@beeline.ru','preview-lead@beeline.ru',salesAdmin)
+const {staffRole}=await import('../server/staff-role.ts')
 db.prepare('insert or ignore into v4_staff_members values (?,?,?)').run('staff@example.test',Date.now(),'local-preview')
 const send = async () => { throw new Error('Use a local preview address') }
 const app = new Hono()
@@ -38,7 +41,7 @@ db.exec('create table if not exists preview_contract_mail(recipient text,id text
 const sendDocument=async(email,pdf,id)=>{
   db.prepare('insert into preview_contract_mail values (?,?,?,?)').run(email,id,pdf,Date.now())
 }
-const mvp=createMvp(send,undefined,inbox,sendDocument)
+const mvp=createMvp(send,email=>email===salesAdmin?'admin':staffRole(email),inbox,sendDocument)
 app.route('/api/mvp',mvp)
 const {campaignSite}=await import('../server/campaign-site.ts')
 app.route('/api/v4',campaignSite)
@@ -79,7 +82,7 @@ const autocomplete = createAutocomplete({saveRegistry:savePartnerRegistry})
 const lookupRegistry = inn => autocomplete.request('/api/autocomplete/inn', {
   method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({inn}),
 })
-app.route('/api/v4/staff',createV4Staff({addresses:[],lookupRegistry,sendDocument},send))
+app.route('/api/v4/staff',createV4Staff({addresses:[],administrators:[salesAdmin],lookupRegistry,sendDocument},send))
 app.route('/api/market',market)
 app.route('/',autocomplete)
 app.all('/api/*',c=>c.notFound())

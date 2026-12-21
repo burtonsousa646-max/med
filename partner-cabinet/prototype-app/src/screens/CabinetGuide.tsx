@@ -5,7 +5,7 @@ export function CabinetGuide({ staff, close }: { staff: boolean; close: () => vo
   const tasks = staff ? [
     { title: 'Проверить кампанию', description: 'Сверьте условия, материалы и erid. После поступления оплаты подтвердите её в карточке.', to: '/app/staff?view=tasks&task=review', Icon: FileSearch },
     { title: 'Проверить договор', description: 'Откройте загруженный экземпляр и проверьте подпись партнёра.', to: '/app/staff?view=tasks&task=contract', Icon: ClipboardList },
-    { title: 'Посмотреть реестр витрины', description: 'Найдите оффер и проверьте, что увидит клиент на витрине.', to: '/app/staff?catalog=1', Icon: Store },
+    { title: 'Посмотреть все предложения', description: 'Найдите предложение и проверьте, что увидит клиент на витрине.', to: '/app/staff?catalog=1', Icon: Store },
   ] : [
     { title: 'Подготовить предложение', description: 'Заполните предложение с сайта или вручную, укажите реквизиты и отправьте кампанию. Черновик сохранится в разделе «Мои кампании».', to: '/app/campaigns/new', Icon: Megaphone },
     { title: 'Проверить статус кампании', description: 'После первой отправки скачайте договор в карточке кампании, подпишите и загрузите его туда же. Когда сотрудник подтвердит подпись, начнётся модерация.', to: '/app/campaigns', Icon: ClipboardList },

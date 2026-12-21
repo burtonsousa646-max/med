@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type SubmitEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Building2, CircleCheck, ChevronDown, Image as ImageIcon, ListChecks, Pencil, X, ArrowLeft, CheckCircle2, Download, FileText, LogOut, Plus } from 'lucide-react'
+import { Building2, CircleCheck, ChevronDown, Image as ImageIcon, ListChecks, Pencil, X, ArrowLeft, CheckCircle2, Download, FileText, LogOut } from 'lucide-react'
 import { Link, Navigate, useLocation, useMatch, useNavigate, useParams, useSearchParams } from 'react-router'
 import { offerTheme, normalizeBusinessWebsite } from '../../shared/campaign-business.ts'
 import { audienceGroups } from '../../shared/campaign-draft.ts'
 import { partnerDetailsRows, providedDetailsRows, type RegistryDetails } from '../../shared/partner-details.ts'
 import { offerLayouts } from '../../shared/campaign-offer.ts'
-import type { V4StaffMember, V4Submission } from '../../shared/v4-staff.ts'
+import type { V4Submission } from '../../shared/v4-staff.ts'
 import { analytics } from '../analytics'
 import { campaignProgress } from '../../shared/cabinet-dashboard'
 import { StaffReview } from './StaffReview'
@@ -15,7 +15,7 @@ import { NextStaffTask, StaffTasks } from './StaffTasks'
 import './staff-flow.css'
 import { mvpRequest, useMvpSession, sessionKey } from './MvpSession'
 import { queryClient } from '../api'
-import { AccountCabinet, CampaignStatus } from './AccountCabinet'
+import { AccountCabinet, CabinetFields as Fields, CampaignStatus } from './AccountCabinet'
 import { partnerDemo } from './mvp-demo'
 import { ContractDocument } from './CampaignContract'
 import type { ContractRecord } from '../../shared/campaign-contract'
@@ -44,10 +44,6 @@ function Retry({ error, retry }: { error: unknown; retry: () => void }) {
   return <div role="alert" className="bl-notice staff-retry">
     {errorText(error)} <button className="bl-btn bl-btn--s" type="button" onClick={retry}>Повторить</button>
   </div>
-}
-
-function Fields({ rows }: { rows: [string, ReactNode][] }) {
-  return <dl className="staff-fields">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
 }
 
 function ContractDetails({ value }: { value: V4Submission }) {
@@ -110,7 +106,7 @@ function SubmissionDetails({ email, id, onExpired }: { email: string; id: string
       focus.focus({preventScroll:true})
     })
   }
-  const back=fromCatalog?'Реестр витрины':origin?.tasks?'К задачам':origin?.report?'К аналитике':origin&&(origin.search||origin.params.has('status')||origin.params.has('page')||origin.params.has('sort'))?'К результатам':'Все кампании'
+  const back=fromCatalog?'Все предложения':origin?.tasks?'К задачам':origin?.report?'К аналитике':origin&&(origin.search||origin.state.campaignSales||origin.params.has('status')||origin.params.has('page')||origin.params.has('sort'))?'К результатам':'Все кампании'
   useEffect(()=>{window.scrollTo(0,0)},[editing,id])
   return <>
     <div className="sf-case-nav">
@@ -123,7 +119,7 @@ function SubmissionDetails({ email, id, onExpired }: { email: string; id: string
       <div className="staff-case-title sf-title">
         <h1 className="bl-display-l">{submission.business.name}</h1>
         <div className="staff-case-status" role="status"><CampaignStatus staff status={submission.status} progress={campaignProgress({
-          status:submission.status, contract:submission.contract, approved:submission.review.reviewed && !!submission.review.erid, paid:submission.review.paid,
+          status:submission.status, contract:submission.contract, approved:submission.review.reviewed && !!submission.review.erid,
         })}/></div>
         <p>{submission.offer.title}{submission.offer.promo && <span className="sf-code">{submission.offer.promo}</span>}</p>
         <small>{submission.business.inn && 'ИНН '+submission.business.inn+' · '}Кампания получена <time dateTime={new Date(submission.submittedAt).toISOString()}>{dateTime.format(submission.submittedAt)}</time> МСК</small>
@@ -241,64 +237,6 @@ function StaffInformation({value}:{value:V4Submission}) {
   </div>
 }
 
-function StaffTeam({ adminEmail, onExpired }: { adminEmail: string; onExpired: () => void }) {
-  const [input, setInput] = useState('')
-  const [adding, setAdding] = useState(false)
-  const [error, setError] = useState('')
-  const [added, setAdded] = useState('')
-  const key = [queryKey, adminEmail, 'team']
-  const result = useQuery({
-    queryKey: key,
-    queryFn: ({ signal }) => staffRequest<{ members: V4StaffMember[] }>('/team', { signal }),
-    retry: false, gcTime: 0,
-  })
-  const expired = result.error instanceof StaffError && result.error.status === 401
-  useEffect(() => { if (expired) onExpired() }, [expired, onExpired])
-
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (adding) return
-    setAdding(true); setError(''); setAdded('')
-    try {
-      const { member } = await staffRequest<{ member: V4StaffMember }>('/team', { body: { email: input.trim() } })
-      setInput(''); setAdded(member.email)
-      void result.refetch()
-    } catch (failure) {
-      if (failure instanceof StaffError && failure.status === 401) onExpired()
-      else setError(errorText(failure))
-    } finally { setAdding(false) }
-  }
-
-  return <>
-    <div className="staff-case-title"><h1 className="bl-display-l">Сотрудники</h1><p className="bl-secondary">Рабочие адреса с доступом к кампаниям</p></div>
-    <section className="bl-section pad staff-panel" aria-labelledby="staff-add-title">
-      <h2 className="bl-h3" id="staff-add-title">Добавить сотрудника</h2>
-      <form className="staff-member-form bl-row" onSubmit={event => void submit(event)}>
-        <label className="bl-field"><span className="bl-field__label">Рабочая почта</span>
-          <input className="bl-input" type="email" name="employeeEmail" autoComplete="off" placeholder="name@company.ru" aria-describedby="staff-member-hint" maxLength={254} required disabled={adding}
-            value={input} onChange={event => { setInput(event.target.value); setError(''); setAdded('') }}/>
-        </label>
-        <button className="bl-btn bl-btn--primary" disabled={adding || !input.trim()}><Plus size={18} aria-hidden="true"/>{adding ? 'Добавляем…' : 'Добавить'}</button>
-      </form>
-      <p className="bl-caption staff-member-feedback" id="staff-member-hint">После добавления сотрудник сможет запросить код для входа на этот адрес.</p>
-      {error && <p className="bl-notice bl-notice--error staff-member-feedback" role="alert">{error}</p>}
-      {added && <p className="bl-notice bl-notice--success staff-member-feedback" role="status">Доступ добавлен для {added}. Сотрудник может войти по коду из письма.</p>}
-    </section>
-    <section className="bl-section pad staff-panel" aria-labelledby="staff-members-title">
-      <h2 className="bl-h3" id="staff-members-title">У кого есть доступ</h2>
-      {result.isPending && <p className="bl-secondary" role="status">Загружаем список…</p>}
-      {result.error && !expired && <Retry error={result.error} retry={() => void result.refetch()}/>}
-      {result.data && !result.error && <div className="bl-table-wrap"><table className="bl-table staff-members-table">
-        <thead><tr><th scope="col">Рабочая почта</th><th scope="col">Роль</th><th scope="col">Добавлен, МСК</th></tr></thead>
-        <tbody>{result.data.members.map(member => <tr key={member.email}>
-          <td>{member.email}</td><td>{member.role === 'admin' ? 'Администратор' : 'Сотрудник'}</td>
-          <td>{member.addedAt === null ? '—' : dateTime.format(member.addedAt)}</td>
-        </tr>)}</tbody>
-      </table></div>}
-    </section>
-  </>
-}
-
 function StaffContractPanel({record,onChange,standalone=false}:{record:ContractRecord;onChange:()=>void;standalone?:boolean}) {
   const Icon=record.signedAt?CheckCircle2:FileText
   const Heading=standalone?'h1':'h2'
@@ -330,12 +268,10 @@ export default function V4Staff() {
   const offersPage=!!useMatch('/app/staff/offers/:offerKey?')
   const session = useMvpSession(), nav = useNavigate()
   const leaveMessage=useRef('')
-  const teamPage = id === 'team'
   const [error, setError] = useState<unknown>(null), [signingOut,setSigningOut] = useState(false)
   useEffect(() => {
     if (!id) analytics.view('/app/staff')
-    else if (teamPage && session.role === 'admin') analytics.view('/app/staff/team')
-  },[teamPage,id,session.role])
+  },[id])
   const expired = useCallback(() => {
     clearStaffDrafts()
     queryClient.removeQueries({queryKey:[queryKey]})
@@ -348,18 +284,16 @@ export default function V4Staff() {
     catch (e) { setError(e) }
     finally { setSigningOut(false) }
   }
-  const { email, role } = session
+  const { email } = session
   return <StaffLeaveMessage.Provider value={leaveMessage}>
     <AccountCabinet confirmLeave={()=>!leaveMessage.current || window.confirm(leaveMessage.current)}
       logout={<button data-cabinet-logout type="button" className="bl-btn bl-btn--s" disabled={signingOut} onClick={() => void logout()}><LogOut size={16} aria-hidden="true"/>выйти</button>}>
         {error !== null && error !== undefined && <Retry error={error} retry={() => void logout()}/>}
         {contractId ? <StaffContract email={email} id={contractId} onExpired={expired}/> : offersPage && !offerKey ? <Navigate replace to={{pathname:home,search:location.search}} state={routeState}/>
-          : offerKey || (!id && params.get('catalog')==='1') ? <StaffOffers offerKey={offerKey} email={email} request={staffRequest} onExpired={expired}/> : teamPage ? role === 'admin'
-          ? <StaffTeam adminEmail={email} onExpired={expired}/>
-          : <p className="bl-notice" role="status">Управлять доступом могут администраторы. <Link to={home}>К кампаниям</Link></p>
+          : offerKey || (!id && params.get('catalog')==='1') ? <StaffOffers admin={session.role==='admin'} offerKey={offerKey} email={email} request={staffRequest} onExpired={expired}/>
           : id ? <SubmissionDetails key={id} email={email} id={id} onExpired={expired}/>
           : params.get('view')==='tasks' ? <StaffTasks email={email} onExpired={expired}/>
-          : <CampaignBoard email={email} onExpired={expired}/>}
+          : <CampaignBoard email={email} admin={session.role==='admin'} onExpired={expired}/>}
     </AccountCabinet>
   </StaffLeaveMessage.Provider>
 }

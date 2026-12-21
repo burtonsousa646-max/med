@@ -11,7 +11,7 @@ import { catalogFields } from '../shared/market-catalog.ts'
 import { matchingOfferLocationPoints, normalizeOfferAddress } from '../shared/offer-location.ts'
 import { campaignLabels } from '../shared/cabinet-dashboard.ts'
 import type { PartnerCampaignStatus } from '../shared/mvp-promo.ts'
-import type { MarketNearbyResponse, MarketOffer, Review } from '../shared/market.ts'
+import { isModerationComplete, type MarketNearbyResponse, type MarketOffer, type Review } from '../shared/market.ts'
 import type { IntakeData } from './campaign-intake.ts'
 
 db.exec(`create table if not exists market_publications (
@@ -32,7 +32,7 @@ db.exec(`create temp view campaign_stage_state as
     when nullif(json_extract(s.data,'$.offer.until'),'') < date('now','+3 hours')
       or (p.published_at is not null and nullif(p.until_day,'') < date('now','+3 hours')) then 'archived'
     when f.stage='authorization' then 'review' when f.stage is not null then f.stage when p.published_at is not null then 'published'
-    when w.submission_id is not null then 'stopped' when p.reviewed=1 and p.paid=0 and p.erid<>'' then 'contract'
+    when w.submission_id is not null then 'stopped'
     else 'review' end status from v4_submissions s left join market_publications p on p.submission_id=s.id
     left join campaign_workflow f on f.id=s.id left join market_withdrawals w on w.submission_id=s.id`)
 initializeMarketCatalog()
@@ -45,7 +45,7 @@ export function readReview(id: string): Review {
   const row = select.get(id) as Row | undefined
   if (!row) return {reviewed:false, paid:false, erid:'', version:0, publicId:null, status:'review'}
   const expired = !!row.until_day && row.until_day < promoDay()
-  const status = row.published_at !== null ? expired ? 'expired' : 'published' : row.reviewed && row.erid && !row.paid ? 'awaiting_payment' : 'review'
+  const status = row.published_at !== null ? expired ? 'expired' : 'published' : 'review'
   return {reviewed:!!row.reviewed, paid:!!row.paid, erid:row.erid, version:row.version, publicId:status === 'published' ? row.public_id : null, status}
 }
 const state = db.prepare('select status,version from campaign_stage_state where id=?')
@@ -93,9 +93,19 @@ function updateCampaign(id:string, employee:string, version:number, input?:Pick<
       return {review:old, changed:false}
     }
     if (version !== old.version) { db.exec(rollback); return {error:'Другой сотрудник изменил кампанию. Обновите её и проверьте отметки',status:409 as const} }
+    const now = Date.now()
+    const prior = select.get(id) as Row | undefined
+    if (prior && input && old.reviewed === reviewed && old.erid === erid) {
+      db.prepare('update market_publications set paid=?,version=?,updated_by=?,updated_at=? where submission_id=?')
+        .run(+paid,old.version+1,employee,now,id)
+      const review = readReview(id)
+      db.exec(commit)
+      return {review, changed:true}
+    }
     const data = JSON.parse(String(row.data)) as IntakeData
-    const ready = reviewed && paid && erid !== ''
-    const next = target ?? (ready && (!old.reviewed || !old.paid || !old.erid) ? 'published' : previous==='published' && !ready ? 'stopped' : previous)
+    const ready = isModerationComplete({reviewed,erid})
+    const newlyReady = ready && !isModerationComplete(old) && (previous === 'review' || previous === 'contract')
+    const next = target ?? (newlyReady ? 'published' : previous === 'published' && !ready ? 'stopped' : previous)
     const contract=db.prepare('select signed_at,company from campaign_submission_contracts where submission_id=?').get(id)
     if (contract && !contract.signed_at && !['contract','archived'].includes(next)) {
       db.exec(rollback)
@@ -104,7 +114,7 @@ function updateCampaign(id:string, employee:string, version:number, input?:Pick<
     const active = next === 'published'
     if (active && !ready) {
       db.exec(rollback)
-      return {error:'Чтобы активировать кампанию, откройте карточку кампании, проверьте оффер, укажите erid и подтвердите оплату.',status:422 as const}
+      return {error:'Для публикации проверьте предложение и укажите erid в карточке кампании.',status:422 as const}
     }
     if (target && target !== 'archived' && data.offer.until && data.offer.until < promoDay()) {
       db.exec(rollback)
@@ -114,14 +124,12 @@ function updateCampaign(id:string, employee:string, version:number, input?:Pick<
       db.exec(rollback)
       return {error:'Для публикации нужны действующее предложение и принятая оферта',status:422 as const}
     }
-    const prior = select.get(id) as Row | undefined
     if (prior && prior.published_at !== null && !active) db.prepare('insert or ignore into market_withdrawals values (?)').run(id)
     const publicId = prior?.public_id ?? randomUUID()
     const card=campaignMarketCard({id:publicId,name:String(contract?.company || data.business.name),offer:data.offer,erid,
       category:data.business.category,website:data.business.website,partner:data.mvp,online:data.online,addresses:data.addresses,
       locationPoints:data.mvp?.locationPoints,
       image:data.offerImage?'/api/market/offers/'+publicId+'/image':'',logo:data.logoImage?'/api/market/offers/'+publicId+'/logo':''})
-    const now = Date.now()
     db.prepare(`insert into market_publications values (?,?,?,?,?,?,?,?,?,?,?)
       on conflict(submission_id) do update set reviewed=excluded.reviewed,paid=excluded.paid,erid=excluded.erid,version=excluded.version,
       updated_by=excluded.updated_by,updated_at=excluded.updated_at,published_at=excluded.published_at,until_day=excluded.until_day,card=excluded.card`)

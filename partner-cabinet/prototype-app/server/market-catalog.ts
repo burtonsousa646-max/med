@@ -1,8 +1,9 @@
 import { jsonObject, stringArray } from './json-data.ts'
 import { isMarketSource, isStoredOffer, storedCatalogCopy, storedMarketCard } from './stored-offer.ts'
 import { db } from './db.ts'
+import { salesColumns, salesDirectory, salesFields, salesJoins, salesMatch, salesOrder, type SalesFields } from './sales-scope.ts'
 import { beelineOffers } from '../shared/beeline-benefits.ts'
-import { catalogFields, catalogPatch, validCatalogFields, type CatalogRecord, type CatalogOffer } from '../shared/market-catalog.ts'
+import { catalogFields, catalogPatch, validCatalogFields, type CatalogRecord, type CatalogOffer, type CatalogSort } from '../shared/market-catalog.ts'
 import { keyboardWords, marketQuestion, offerBudgetValue, relatedSearchWords, searchColumns, searchReply, searchWords, spellingWord } from '../shared/market-search.ts'
 import { promoDay } from '../shared/mvp-promo.ts'
 import { offerTheme } from '../shared/campaign-business.ts'
@@ -46,8 +47,8 @@ export function initializeMarketCatalog() {
     // Unreviewed submissions already belong to the staff register. Only approved snapshots enter the public view.
     db.function('market_group', {deterministic:true}, raw=>{const t=offerTheme(String(raw ?? ''));return t.title ? t.cat : 'other'})
     db.exec(`create temp view staff_market_base as
-      select public_id entry_key, 'beeline' origin, public_id,published_at,until_day,card from market_imports
-      union all select s.id,'partner',p.public_id,p.published_at,coalesce(p.until_day,json_extract(s.data,'$.offer.until'),''),
+      select public_id entry_key, 'beeline' origin, null inn, public_id,published_at,until_day,card from market_imports
+      union all select s.id,'partner',json_extract(s.data,'$.business.inn'),p.public_id,p.published_at,coalesce(p.until_day,json_extract(s.data,'$.offer.until'),''),
         coalesce(p.card,json_object('name',coalesce(nullif(c.company,''),json_extract(s.data,'$.business.name')),'offer',json_extract(s.data,'$.offer'),
           'catalog',json_object('brand',nullif(trim(json_extract(s.data,'$.mvp.brandName')),'')),'description',coalesce(nullif(concat_ws(char(10),nullif(json_extract(s.data,'$.mvp.redeemAt'),''),nullif(json_extract(s.data,'$.mvp.terms'),'')),''),json_extract(s.data,'$.mvp.activity')),
           'group',market_group(json_extract(s.data,'$.business.category')), 'category',json_extract(s.data,'$.business.category'),
@@ -155,14 +156,25 @@ function record(row:RegistryRow):CatalogRecord {
   return {key:row.entry_key, origin:row.origin, status,version:row.version, publicId:status==='published' ? row.public_id : null,
     fields:catalogFields(staffCard(row.effective))}
 }
-export function staffCatalog(query:string,offset:number,status='') {
+type CatalogAccess = {sort:CatalogSort;staffEmails:string[];branch?:string;lead?:string;manager?:string}
+export function staffCatalog(query:string,offset:number,status='',admin?:CatalogAccess) {
   const where=`where (?='' or (case when until_day<>'' and until_day<? then 'expired' when published_at is null then 'unpublished' else 'published' end)=?) and (?='' or instr(market_fold(coalesce(json_extract(effective,'$.catalog.brand'),'')||' '||coalesce(json_extract(effective,'$.name'),'')||' '||
     coalesce(json_extract(effective,'$.catalog.benefit'),'')||' '||coalesce(json_extract(effective,'$.offer.title'),'')||' '||entry_key||' '||coalesce(public_id,'')),market_fold(?))>0)`
   const args=[status,promoDay(),status,query,query]
-  const total=Number(db.prepare('select count(*) n from staff_market_catalogue '+where).get(...args)?.n ?? 0)
-  const items=(db.prepare('select * from staff_market_catalogue '+where+' order by published_at desc,entry_key limit 40 offset ?')
-    .all(...args,offset) as RegistryRow[]).map(record)
-  return {items,total}
+  const page='published_at desc,entry_key limit 40 offset ?'
+  if (!admin) {
+    const total=Number(db.prepare('select count(*) n from staff_market_catalogue '+where).get(...args)?.n ?? 0)
+    const rows=db.prepare('select * from staff_market_catalogue '+where+' order by '+page).all(...args,offset) as RegistryRow[]
+    return {items:rows.map(record),total}
+  }
+  const {branch='',lead='',manager=''}=admin
+  const order=admin.sort ? salesOrder(admin.sort) : ''
+  const scope=`from staff_market_catalogue c ${salesJoins()} ${where} and ${salesMatch}`
+  const params={excluded:JSON.stringify(admin.staffEmails),branch,manager,lead}
+  const total=Number(db.prepare(`with ${salesDirectory} select count(*) n ${scope}`).get(params,...args)?.n ?? 0)
+  const rows=db.prepare(`with ${salesDirectory} select c.*,${salesFields} ${scope} order by ${order}${page}`)
+    .all(params,...args,offset) as (RegistryRow & SalesFields)[]
+  return {items:rows.map(row=>({...record(row),...salesColumns(row)})),total}
 }
 export function staffCatalogRecord(key:string) {
   const row=db.prepare('select * from staff_market_catalogue where entry_key=?').get(key) as RegistryRow|undefined

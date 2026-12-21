@@ -11,14 +11,12 @@ export type Step = typeof steps[number]['id']
 export const states = [
   { id: 'contract', label: 'Договор', color: 'var(--ps-blue)' },
   { id: 'review', label: 'На модерации', color: 'var(--ps-violet)' },
-  { id: 'awaiting_payment', label: 'Ждут оплаты', color: 'var(--ca-sky)' },
   { id: 'published', label: 'На витрине', color: 'var(--ps-teal)' },
   { id: 'stopped', label: 'На паузе', color: 'var(--ca-pause)' },
   { id: 'archived', label: 'В архиве', color: 'var(--crm-muted)' },
 ] as const
 export type CurrentState = typeof states[number]['id']
 export function stateOf(card:BoardCard):CurrentState {
-  if(card.progress==='awaiting_payment')return 'awaiting_payment'
   if(card.progress==='signature'||card.progress==='signature_review')return 'contract'
   return card.status==='authorization'?'review':card.status
 }

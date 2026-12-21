@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { CalendarDays, Globe, MapPin, Monitor, Store } from 'lucide-react'
 import { channelLabels, dayDate, dayMs, moscowDay, type BoardCard, type Channel, type DashboardOverview } from '../../shared/cabinet-dashboard'
@@ -18,11 +18,35 @@ const channels=Object.keys(channelLabels) as Channel[]
 const shortMonth=new Intl.DateTimeFormat('ru-RU',{month:'short',timeZone:'UTC'})
 const periods=[['1','Сегодня','со вчерашним днём'],['7','7 дней','с прошлыми 7 днями'],['30','30 дней','с прошлыми 30 днями']] as const
 
+export function OverviewPeriod({period,apply,compare,setCompare,today,range,children}:{
+  period:string;apply:(value:string)=>void;compare:boolean;setCompare:(value:boolean)=>void
+  today:number;range:Selection;children?:ReactNode
+}) {
+  const [calendar,setCalendar]=useState(false)
+  const quick=periods.find(([days])=>period==='days='+days)
+  return <>
+    <div className="ps-filterbar">
+      <div className="ps-period" role="group" aria-label="Период обзора">
+        {periods.map(([days,label])=><button key={days} aria-pressed={quick?.[0]===days}
+          onClick={()=> { apply('days='+days) }}>{label}</button>)}
+        <button aria-pressed={!quick} aria-label="Свой период" aria-haspopup="dialog" onClick={()=> { setCalendar(true) }}>
+          <CalendarDays size={16}/>{quick?'Свой период':rangeLabel(range)}
+        </button>
+      </div>
+      {children}
+      <button className="ps-compare" role="switch" aria-checked={compare} onClick={()=> { setCompare(!compare) }}>
+        <i/>Сравнить {quick?.[2]??'с прошлым периодом'}
+      </button>
+    </div>
+    {calendar&&<PeriodDialog today={today} initial={range} apply={apply} close={()=> { setCalendar(false) }}/>}
+  </>
+}
+
 export function OverviewLoading() {
   return <div className="crm-load" role="status" aria-busy="true"><span>Загружаем сводку…</span><div className="crm-metrics">{[1,2,3,4].map(i=><i key={i}/>)}</div><i/></div>
 }
 
-export function CabinetOverview({data,board}:{data:DashboardOverview;board:BoardCard[]}) {
+export function CabinetOverview({data,board}:{data?:DashboardOverview;board?:BoardCard[]}) {
   const location=useLocation()
   const state:unknown=location.state
   const returning=state&&typeof state==='object'&&'staffReport' in state&&typeof state.staffReport==='string'?state.staffReport:''
@@ -31,9 +55,17 @@ export function CabinetOverview({data,board}:{data:DashboardOverview;board:Board
   const [compare,setCompare]=useState(saved.get('compare')!=='0')
   const [relative,setRelative]=useState(saved.get('relative')==='1')
   const [channel,setChannel]=useState(()=>channelOf(saved.get('channel')))
-  const [calendar,setCalendar]=useState(false)
   const [bucket,setBucket]=useState('week')
   const [source,setSource]=useState<Channel|null>(null), [hoverSource,setHoverSource]=useState<Channel|null>(null)
+  const ready=!!data && !!board
+  useEffect(()=>{
+    if(!ready || location.hash!=='#analytics')return
+    const frame=requestAnimationFrame(()=>document.getElementById('analytics')?.scrollIntoView({block:'start'}))
+    return ()=>{cancelAnimationFrame(frame)}
+  },[location.hash,ready])
+  // Сохраняем выбранный период и канал при загрузке другого филиала.
+  if(!data)return <OverviewLoading/>
+  if(!board)return null
   const highlighted=hoverSource??source
   const query=new URLSearchParams(period)
   query.set('compare',compare?'1':'0')
@@ -42,7 +74,6 @@ export function CabinetOverview({data,board}:{data:DashboardOverview;board:Board
   const selected=intervals?.current
   const range:Selection=selected?[moscowDay(selected.startAt),moscowDay(selected.endAt)]:[data.today-6,data.today]
   const prior=priorRange(range)
-  const quick=periods.find(([days])=>period==='days='+days)
   const report=new URLSearchParams({period,channel,compare:compare?'1':'0',relative:relative?'1':'0'}).toString()
   const current=campaignsIn(board,range,channel)
   const before=intervals?.previous
@@ -53,11 +84,6 @@ export function CabinetOverview({data,board}:{data:DashboardOverview;board:Board
   const total=active.length
   const logins=data.funnel?.filter(row=>row.status==='authorization'&&row.day>=range[0]&&row.day<=range[1]).reduce((sum,row)=>sum+row.count,0)??0
   const contracts=board.filter(row=>row.kind==='contract'&&moscowDay(row.submittedAt)>=range[0]&&moscowDay(row.submittedAt)<=range[1]).length
-  useEffect(()=>{
-    if(location.hash!=='#analytics')return
-    const frame=requestAnimationFrame(()=>document.getElementById('analytics')?.scrollIntoView({block:'start'}))
-    return ()=>{cancelAnimationFrame(frame)}
-  },[location.hash])
   const buckets=bucket==='week'?7:bucket==='month'?6:12
   const bars=Array.from({length:buckets},(_,i)=>{
     const now=dayDate(data.today), step=bucket==='month'?5:1
@@ -76,25 +102,14 @@ export function CabinetOverview({data,board}:{data:DashboardOverview;board:Board
   }))
   return <section className="partner-stats ca-report" aria-label="Аналитика кампаний">
     <h2 className="ca-title">Аналитика кампаний</h2>
-    <div className="ps-filterbar">
-      <div className="ps-period" role="group" aria-label="Период обзора">
-        {periods.map(([days,label])=><button key={days} aria-pressed={quick?.[0]===days}
-          onClick={()=> { apply('days='+days) }}>{label}</button>)}
-        <button aria-pressed={!quick} aria-label="Свой период" aria-haspopup="dialog" onClick={()=> { setCalendar(true) }}>
-          <CalendarDays size={16}/>{quick?'Свой период':rangeLabel(range)}
-        </button>
-      </div>
+    <OverviewPeriod period={period} apply={apply} compare={compare} setCompare={setCompare} today={data.today} range={range}>
       <div className="ps-filters">
         <Select leadingIcon={<Store size={17}/>} aria-label="Канал кампаний" value={channel}
           onChange={event=> { setChannel(channelOf(event.target.value)) }}>
           <option value="">Все каналы</option>{channels.map(c=><option key={c} value={c}>{channelLabels[c]}</option>)}
         </Select>
       </div>
-      <button className="ps-compare" role="switch" aria-checked={compare} onClick={()=> { setCompare(!compare) }}>
-        <i/>Сравнить {quick?.[2]??'с прошлым периодом'}
-      </button>
-    </div>
-    {calendar&&<PeriodDialog today={data.today} initial={range} apply={apply} close={()=> { setCalendar(false) }}/>}
+    </OverviewPeriod>
     <StaffFunnel relative={relative} setRelative={setRelative} current={current} previous={previous} dates={rangeLabel(range)} priorDates={rangeLabel(prior)+cutoff} report={report}/>
     {(current.length>0 || !!previous?.length)&&<StaffDynamics current={current} previous={previous} range={range} endAt={selected?.endAt??clock}/>}
     <details className="crm-more"><summary>Подробная аналитика</summary><div className="ca-other">
@@ -124,6 +139,6 @@ export function CabinetOverview({data,board}:{data:DashboardOverview;board:Board
   </section>
 }
 
-export function RecentEvents({data,staff}:{data:DashboardOverview;staff:boolean}){
-  return <section className="crm-card"><div className="crm-card-head"><div><h2>Последние события</h2><p>Недавно полученные кампании</p></div><Monitor className="crm-corner"/></div><CabinetEvents items={data.recent} staff={staff}/></section>
+export function RecentEvents({data,staff,onOpen}:{data:Pick<DashboardOverview,'recent'>;staff:boolean;onOpen?:(id:string)=>void}){
+  return <section className="crm-card" aria-label="Последние события"><div className="crm-card-head"><div><h2>Последние события</h2><p>Недавно полученные кампании</p></div><Monitor className="crm-corner"/></div><CabinetEvents items={data.recent} staff={staff} onOpen={onOpen}/></section>
 }

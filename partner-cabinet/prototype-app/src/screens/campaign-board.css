@@ -1,7 +1,7 @@
 .cb-page{min-width:0;container:campaign-board / inline-size}.cb-page .crm-page-heading{margin-bottom:20px}
 .cb-toolbar,.cb-views,.cb-lane>header,.cb-card-top,.cb-card footer{display:flex;align-items:center}
 .cb-toolbar{gap:16px;flex-wrap:wrap;justify-content:space-between;margin-bottom:20px}
-.cb-toolbar .crm-searchfield{flex:1 1 300px;min-height:44px;padding-inline:14px;border-radius:var(--radius-circle)}.cb-toolbar input{min-width:0;width:100%}
+.cb-toolbar .crm-searchfield{flex:1 1 300px;min-height:44px;padding-inline:14px;border-radius:var(--radius-circle)}.cb-toolbar input{min-width:0;width:100%;text-overflow:ellipsis}
 .cb-views{padding:4px;border-radius:var(--radius-circle);gap:2px}
 .cb-views button,.cb-move{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:24px;background:transparent;color:inherit;cursor:pointer}
 .cb-views button{font:inherit;padding:9px 16px}
@@ -44,7 +44,26 @@
 
 .cb-stage-jump {display:flex;align-items:center;gap:8px;font-size:.875rem;color:var(--crm-muted)}
 .cb-stage-jump > .bl-select-root{width:auto;min-width:0;max-width:100%}
-.cb-stage-jump .cb-stage-select{min-height:44px;padding-block:8px;border-radius:var(--radius-circle)}
+.cb-stage-jump .cb-stage-select,.cb-sales .cb-stage-select{min-height:44px;padding-block:8px;border-radius:var(--radius-circle)}
+.cb-sales {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end;flex:1 1 740px;min-width:0}
+.cb-toolbar:has(.cb-sales):not(:has(.crm-searchfield)) {align-items:end;margin-bottom:0}
+.cb-toolbar:has(.crm-searchfield) .cb-sales {flex-basis:100%}
+.cb-sales .bl-field {min-width:0;gap:5px;font-size:.875rem}
+.cb-sales .bl-field > span:first-child {padding-inline-start:14px;color:var(--crm-muted)}
+.cb-sales .staff-retry {grid-column:1 / -1}
+.cb-sales .sf-link {justify-self:start}
+@container campaign-board (width > 860px) {
+  .cb-sales:has(.sf-link) {grid-template-columns:repeat(3,minmax(0,1fr)) auto}
+}
+@container campaign-board (max-width: 860px) {
+  .cb-sales {gap:8px}
+  .cb-sales .sf-link {grid-column:1 / -1}
+}
+@container campaign-board (max-width: 650px) {
+  .cb-sales {grid-template-columns:minmax(0,1fr)}
+  .cb-sales .bl-field {gap:3px}
+  .cb-sales .cb-stage-select {font-size:1rem}
+}
 /* В списке видны только доступные для перехода этапы. */
 .cb-stage-jump .bl-select-listbox > [role=option][aria-disabled=true]{display:none}
 

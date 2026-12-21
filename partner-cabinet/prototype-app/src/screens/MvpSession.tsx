@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate, Outlet, useLocation, useOutletContext } from 'react-router'
 import { useEffect, useId, useRef, useState } from 'react'
-import { ArrowLeft, Building2 } from 'lucide-react'
+import { ArrowLeft, Building2, LogOut } from 'lucide-react'
 import { Brand, toast } from '../ui'
 import { jsonObject } from '../../shared/json-data'
 import { autocompleteInn, queryClient, responseError } from '../api'
@@ -27,6 +27,7 @@ export async function mvpRequest<T>(path: string, body?: object, owner?: string,
     const message = await responseError(response, 'Сервер недоступен. Попробуйте ещё раз')
     throw Object.assign(new Error(message),{status:response.status})
   }
+  if (response.status === 204) return undefined as T
   return response.json() as Promise<T>
 }
 export const useMvpSession = () => useOutletContext<MvpSession>()
@@ -51,6 +52,23 @@ export function MvpShell() {
     if(partnerDemo && staff)next.set('preview','staff')
     return <Navigate to={'/app/?'+next.toString()} replace/>
   }
+  const sales = pathname === '/app/sales' || pathname === '/app/sales/'
+  const employees = '/app/staff/team'
+  if (session.data?.role === 'staff' && (pathname===employees || pathname===employees+'/')) return <Navigate to="/app/staff" replace/>
+  if (session.data?.role === 'lead' || session.data?.role === 'admin') {
+    if ((sales && params.get('view')==='team') || (entry && (back===employees || back==='/app/sales?view=team'))) {
+      return <Navigate to={employees} replace/>
+    }
+    if (pathname===employees || pathname===employees+'/') return <Outlet key={session.data.email} context={session.data}/>
+  }
+  if (session.data?.role === 'manager' || session.data?.role === 'lead') {
+    return sales ? <Outlet key={session.data.email} context={session.data}/> : <Navigate to="/app/sales" replace/>
+  }
+  if (session.data && sales) {
+    if (session.data.role === 'admin') return <Outlet key={session.data.email} context={session.data}/>
+    return <Navigate to={session.data.role ? '/app/staff' : '/app/campaigns'} replace/>
+  }
+  if (session.data?.role === 'admin' && entry && back === '/app/sales') return <Navigate to={back} replace/>
   if (session.data && entry && cabinetPath && !!session.data.role===/^\/app\/staff(?:[/?]|$)/.test(back)) return <Navigate to={back} replace/>
   if (session.data?.role && !staff) return <Navigate to="/app/staff" replace/>
   if (session.data && !session.data.role && staff) return <Navigate to="/app/campaigns" replace/>
@@ -79,7 +97,7 @@ export function LogoutButton() {
       location.assign('/')
     } catch (e) { toast(errorMessage(e)); setBusy(false) }
   }
-  return <button data-cabinet-logout className="bl-btn bl-btn--s" disabled={busy} onClick={() => void logout()}>{busy ? 'выходим…' : 'выйти'}</button>
+  return <button data-cabinet-logout className="bl-btn bl-btn--s" disabled={busy} onClick={() => void logout()}>{session.role && <LogOut size={16} aria-hidden="true"/>}{busy ? 'выходим…' : 'выйти'}</button>
 }
 
 const pendingLoginKey = partnerDemo ? 'mvp-demo-email-challenge' : 'mvp-email-challenge'
@@ -109,7 +127,8 @@ export function MvpLogin() {
   const localPreview = location.origin === previewOrigin || location.origin === 'http://localhost:5184'
   const params = new URLSearchParams(location.search)
   const previewRole = localPreview || partnerDemo ? params.get('preview') : null
-  const staffEntry = previewRole === 'staff' || /^\/app\/staff(?:[/?]|$)/.test(params.get('return') ?? '')
+  const salesEntry = params.get('return')?.startsWith('/app/sales')
+  const staffEntry = salesEntry || previewRole === 'staff' || /^\/app\/staff(?:[/?]|$)/.test(params.get('return') ?? '')
   const campaignEntry = params.get('start') === 'campaign' && !staffEntry
   const staffDemo = partnerDemo && previewRole === 'staff'
   const previewEmail = previewRole === 'partner' || previewRole === 'staff' ? previewAccounts[previewRole] : ''
@@ -182,10 +201,10 @@ export function MvpLogin() {
       <ol className="mvp-dots" aria-label={'шаг ' + String(['email','code'].indexOf(step)+1) + ' из 2'}>
         {['email','code'].map((s,i) => <li key={s} className={i <= ['email','code'].indexOf(step) ? 'is-on' : ''}/>)}</ol>
       <h1 className="bl-h1">{{
-        email: staffEntry ? 'вход в кабинет' : 'вход в кабинет партнера',
+        email: salesEntry ? 'вход в кабинет продаж' : staffEntry ? 'вход в кабинет' : 'вход в кабинет партнера',
         code: partnerDemo ? 'тестовый код' : 'проверьте почту',
       }[step]}</h1>
-      <p id={hintId} className="bl-body bl-secondary">{{ email: campaignEntry ? emailHint + ' ' + campaignHint : emailHint, code: partnerDemo ? 'Введите тестовый код '+demoCode : localPreview ? 'Код для ' + email + ' доступен в тестовой почте и действует 10 минут.' : 'Отправили код на ' + email + '. Он действует 10 минут.' }[step]}</p>
+      <p id={hintId} className="bl-body bl-secondary">{{ email: salesEntry ? 'Введите рабочую почту на домене @beeline.ru. Пришлём код для входа.' : campaignEntry ? emailHint + ' ' + campaignHint : emailHint, code: partnerDemo ? 'Введите тестовый код '+demoCode : localPreview ? 'Код для ' + email + ' доступен в тестовой почте и действует 10 минут.' : 'Отправили код на ' + email + '. Он действует 10 минут.' }[step]}</p>
       <form className="bl-stack" onSubmit={e => { e.preventDefault(); if (allowed) void submit() }}>
         {step === 'email' && <label className="bl-field"><span className="bl-field__label">рабочая почта</span><input className="bl-input" type="email" autoComplete="email" readOnly={partnerDemo} required maxLength={254} autoFocus disabled={busy} value={email}
           aria-invalid={invalidEmail||undefined} aria-describedby={invalidEmail?errorId:hintId} onBlur={()=> { setEmailTouched(true); }}

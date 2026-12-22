@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fillMissingContractFields, contractPageText } from './contract-fixture.mjs'
+import { assertContractOperator, fillMissingContractFields, contractPageText } from './contract-fixture.mjs'
 import { join } from 'node:path'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -162,6 +162,7 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
       return Array.from(new Uint8Array(await response.arrayBuffer()))
     }))
     const pages=await contractPageText(previewBytes)
+    assertContractOperator(pages)
     assert.ok(pages[0].includes(demoInn),'Built demo shows the partner on its first page')
     const letter=pages.slice(pages.findIndex(text=>text.includes('Тема сообщения:'))).join(' ')
     assert.ok(letter.split('От:')[1].split('Исх.')[0].includes(demoInn))

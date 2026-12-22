@@ -1,9 +1,10 @@
 """Rebuild the unpersonalized layout for contracts from the approved public offer (requires pypdf)."""
 from hashlib import sha256
 from pathlib import Path
+import re
 
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import ArrayObject, ContentStream, DecodedStreamObject, DictionaryObject, FloatObject, NameObject
+from pypdf.generic import ArrayObject, ByteStringObject, ContentStream, DecodedStreamObject, DictionaryObject, FloatObject, NameObject
 
 docs = Path(__file__).resolve().parents[1] / "public" / "docs"
 original = docs / "oferta_0.1.pdf"
@@ -13,10 +14,9 @@ writer = PdfWriter(clone_from=PdfReader(original))
 instructions, first, second = writer.pages[15:18]
 
 
-def text_runs(page):
+def text_ranges(ops):
     # Each independently positioned text run is isolated by q ... Q. Keep glyphs,
     # kerning and font references verbatim and reposition only its transformation.
-    ops = page.get_contents().operations
     end = 0
     for index, (args, operator) in enumerate(ops):
         if operator != b"cm":
@@ -28,7 +28,13 @@ def text_runs(page):
         assert ops[end + 1][1] == b"Q"
         tm, = [values for values, op in ops[index:end] if op == b"Tm"]
         y = float(args[5]) + float(args[3]) * float(tm[5])
-        yield y, ops[index - 1:end + 2]
+        yield round(y, 2), index - 1, end + 2
+
+
+def text_runs(page):
+    ops = page.get_contents().operations
+    for y, start, end in text_ranges(ops):
+        yield y, ops[start:end]
 
 
 def shifted(run, dy):
@@ -42,6 +48,63 @@ def stream_for(runs):
     encoded = DecodedStreamObject()
     encoded.set_data(stream.get_data())
     return encoded.flate_encode()
+
+
+# В проверенной версии оферты все эти строки набраны одним шрифтом.
+# Берём коды глифов из его однобайтовой таблицы ToUnicode.
+font = first["/Resources"]["/Font"]["/TT2"]
+codes = {chr(int(char, 16) + code - int(low, 16)): code
+         for low, high, char in re.findall(rb"<(..)><(..)><(....)>", font["/ToUnicode"].get_data())
+         for code in range(int(low, 16), int(high, 16) + 1)}
+
+
+def line(y, text):
+    encoded = bytes(codes[char] for char in text)
+    width = sum(font["/Widths"][code - font["/FirstChar"]] for code in encoded) / 1000
+    size = min(11.04, 479 / width)
+    return [([], b"q"), ([FloatObject(v) for v in (1, 0, 0, 1, 65.28, y)], b"cm"),
+            ([], b"BT"), ([NameObject("/TT2"), FloatObject(1)], b"Tf"),
+            ([FloatObject(v) for v in (size, 0, 0, 11.04, 0, 0)], b"Tm"),
+            ([ByteStringObject(encoded)], b"Tj"), ([], b"ET"), ([], b"Q")]
+
+
+def replace_lines(page, replacements):
+    # Удаляем все фрагменты исходной строки, включая отдельно набранные тире.
+    assert page["/Resources"]["/Font"]["/TT2"] == font
+    ops = page.get_contents().operations
+    remaining = replacements.copy()
+    result = []
+    offset = 0
+    for y, start, end in text_ranges(ops):
+        if y in replacements:
+            result.append(ops[offset:start])
+            result.extend(line(at, text) for at, text in remaining.pop(y, ()))
+            offset = end
+    assert not remaining, remaining
+    page.replace_contents(stream_for([*result, ops[offset:]]))
+
+
+operator = "Публичное акционерное общество «Вымпел-Коммуникации»"
+short_name = "ПАО «ВымпелКом»"
+inn, kpp, ogrn = "7713076301", "997750001", "1027700166636"
+replace_lines(writer.pages[0], {
+    625.68: [(625.68, f"1.1. Оператор — {operator}, оказывающий услуги посредством")],
+})
+# Две нижние строки раздела 11 оставляем для платёжных реквизитов из генератора.
+replace_lines(writer.pages[13], {
+    137.76: [(138, f"Полное наименование: {operator}.")],
+    119.04: [(123, f"ИНН {inn}, КПП {kpp}, ОГРН {ogrn}.")],
+    105.36: [(108, "Адрес (юридический и фактический): 127083, Россия, г. Москва, ул. 8 Марта, д. 10, строение 14.")],
+    86.88: [(93, "Электронная почта для взаимодействия по Договору: beepartners@beeline.ru.")],
+    68.16: [],
+})
+replace_lines(instructions, {
+    239.76: [(239.76, f"Кому: {operator} ({short_name}),")],
+    226.08: [(226.08, f"ОГРН {ogrn}, ИНН {inn}.")],
+})
+replace_lines(first, {
+    629.04: [(629.04, f"3. Правообладатель уведомлен о сотрудничестве Партнера с {short_name} по Оферте")],
+})
 
 
 # Each block is movable as a whole PDF Form XObject. The contract generator reads

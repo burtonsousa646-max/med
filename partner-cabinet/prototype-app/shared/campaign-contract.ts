@@ -1,6 +1,15 @@
 import { partnerFields, partnerFieldKeys, type PartnerDetails } from './partner-details.ts'
 
 export type ContractAttachment = { name:string; type:'application/pdf'|'image/png'|'image/jpeg'; base64:string }
+export type ContractOperator = Required<Pick<PartnerDetails,
+  'signer'|'signerRole'|'bank'|'bik'|'account'|'correspondentAccount'>>
+
+export const demoContractOperator:ContractOperator={
+  signer:'Образцов Алексей Иванович',signerRole:'Представитель оператора (демоверсия)',
+  bank:'Тестовый банк оператора',bik:'000000000',
+  account:'40702810000000000002',correspondentAccount:'30101810000000000002',
+}
+
 export type ContractRecord = {
   id:string; inn:string; email:string; company:string; details:PartnerDetails; createdAt:number; signedAt:number|null;
   signedBy:string|null; sentAt:number|null; version:number; attachmentName:string|null; submissionId:string|null
@@ -15,7 +24,7 @@ export function requiredContractFields(inn:string):(keyof PartnerDetails)[] {
   return partnerFieldKeys.filter(k=>k!=='signerAuthority' && k!=='contactPhone' && !(inn.length===12 && (k==='kpp'||k==='signerRole')))
 }
 
-export async function buildContractPdf(template:Uint8Array,fontBytes:Uint8Array,record:ContractRecord,attachment?:ContractAttachment) {
+export async function buildContractPdf(template:Uint8Array,fontBytes:Uint8Array,record:ContractRecord,operator:ContractOperator,attachment?:ContractAttachment) {
   const [{PDFDocument,PageSizes,rgb,PDFDict,PDFName,PDFNumber,drawObject,pushGraphicsState,popGraphicsState,translate,scale},fontkit]=await Promise.all([import('pdf-lib'),import('@pdf-lib/fontkit')])
   const doc=await PDFDocument.load(template,{updateMetadata:false})
   doc.registerFontkit(fontkit.default)
@@ -36,6 +45,18 @@ export async function buildContractPdf(template:Uint8Array,fontBytes:Uint8Array,
   }
 
   const ink=rgb(.15,.18,.23)
+
+  // В разделе 11 шаблона отведены две строки над номером страницы.
+  const paymentRows=[
+    'Платёжные реквизиты: '+operator.bank+', БИК '+operator.bik+'.',
+    'Расчётный счёт '+operator.account+', корреспондентский счёт '+operator.correspondentAccount+'.',
+  ]
+  const operatorPage=doc.getPage(13)
+  paymentRows.forEach((text,index)=>{
+    const size=Math.min(11,479/font.widthOfTextAtSize(text,1))
+    operatorPage.drawText(text,{x:65.28,y:78-index*15,font,size})
+  })
+
   function wrapped(text:string,size:number,width:number) {
     const lines:string[]=[]
     let line=''
@@ -56,7 +77,11 @@ export async function buildContractPdf(template:Uint8Array,fontBytes:Uint8Array,
   let page=doc.insertPage(insertAt++,PageSizes.A4)
   let y=785
   function ensureSpace(height:number){
-    if(y-height<54){page=doc.insertPage(insertAt++,PageSizes.A4);y=785}
+    if(y-height>=54)return
+    page=doc.insertPage(insertAt++,PageSizes.A4)
+    const header='Договор № '+record.id+', версия '+String(record.version)+'. ИНН партнёра '+record.inn
+    page.drawText(header,{x:50,y:785,font,size:10,color:ink})
+    y=755
   }
   function paragraph(value:string,size=11,after=5){
     const lines=wrapped(value,size,page.getWidth()-100)
@@ -73,10 +98,19 @@ export async function buildContractPdf(template:Uint8Array,fontBytes:Uint8Array,
   paragraph('Реквизиты и подпись партнёра',15,9)
   for(const [label,value] of rows)paragraph(label+': '+value)
   if(attachment)paragraph('Приложены реквизиты: '+attachment.name)
-  ensureSpace(95)
+  // При длинных реквизитах переносим обе подписи вместе.
+  const signatures:[string,number,number][]=[
+    ['Подпись партнёра ____________________     Дата ______________',11,18],
+    ['Оператор — ПАО «ВымпелКом»',15,9],
+    [operator.signerRole,11,5],
+    [operator.signer,11,12],
+    ['Подпись оператора ____________________     Дата ______________',11,12],
+    ['Далее приведены условия оферты. Письмо по зарегистрированному товарному знаку в приложении № 1 оформляется отдельно при необходимости.',10,5],
+  ]
+  ensureSpace(signatures.reduce((height,[text,size,after])=>
+    height+wrapped(text,size,page.getWidth()-100).length*(size+3)+after,12))
   y-=12
-  paragraph('Подпись партнёра ____________________     Дата ______________',11,12)
-  paragraph('Далее приведены условия оферты. Письмо по зарегистрированному товарному знаку в приложении № 1 оформляется отдельно при необходимости.',10)
+  for(const [text,size,after] of signatures)paragraph(text,size,after)
 
   // Identify the contracting partner inside the offer itself, after the operator's details.
   let bodyRows=rows.map(([label,value])=>label+': '+value)

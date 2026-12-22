@@ -1,4 +1,6 @@
 import {execFileSync} from 'node:child_process'
+import assert from 'node:assert/strict'
+import {demoContractOperator} from '../shared/campaign-contract.ts'
 import {mkdtemp,writeFile,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -20,6 +22,27 @@ export async function fillMissingContractFields(page) {
     const field=page.getByRole('textbox',{name,exact:true})
     if(await field.isVisible() && !await field.inputValue())await field.fill(value)
   }
+}
+
+// TC19 / R7.5. Проверяем текст готового PDF и разделение ролей в приложении.
+export function assertContractOperator(pages, operator=demoContractOperator) {
+  const name='Публичное акционерное общество «Вымпел-Коммуникации»'
+  const sheet=pages.find(text=>text.includes('Подпись партнёра'))
+  assert.ok(sheet?.includes('Оператор — ПАО «ВымпелКом» '+operator.signerRole+' '+operator.signer))
+  assert.match(sheet,/Подпись партнёра _+ Дата _+ .*Подпись оператора _+ Дата _+/u)
+  const terms=pages.join(' ')
+  assert.ok(terms.includes('1.1. Оператор — '+name+', оказывающий услуги посредством'))
+  const section=terms.split('11 Сведения об операторе')[1].split('Сайт Платформы:')[0]
+  for(const field of [name,'ИНН 7713076301','КПП 997750001','ОГРН 1027700166636',
+    '127083, Россия, г. Москва, ул. 8 Марта, д. 10, строение 14','beepartners@beeline.ru',
+    operator.bank,'БИК '+operator.bik,'Расчётный счёт '+operator.account,'корреспондентский счёт '+operator.correspondentAccount]){
+    assert.ok(section.includes(field),'Проверить реквизиты оператора в разделе 11')
+  }
+  const letter=terms.split('2. Форма письма')[1]
+  assert.ok(letter.includes('Кому: '+name+' (ПАО «ВымпелКом»), ОГРН 1027700166636, ИНН 7713076301'))
+  assert.ok(letter.includes('3. Правообладатель уведомлен о сотрудничестве Партнера с ПАО «ВымпелКом» по Оферте'))
+  assert.ok(!letter.includes(operator.signer))
+  assert.doesNotMatch(terms,/\[(?:заполняется|полное наименование юридического лица|(?:полное )?наименование Оператора)/u)
 }
 
 // Read the PDF supplied to the partner using the native PDF engine used by the server on each OS.

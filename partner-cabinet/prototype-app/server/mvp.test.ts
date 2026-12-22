@@ -1,6 +1,6 @@
 import { after, test } from 'node:test'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto'
 import type { MvpSession, Promo, Receipt } from '../shared/mvp-promo.ts'
 import type { components, operations } from '../src/api.gen.ts'
 import type { DraftSummary, SavedPartnerDraft } from '../shared/partner-campaign-draft.ts'
-import type { ContractRecord } from '../shared/campaign-contract.ts'
+import { demoContractOperator, type ContractRecord } from '../shared/campaign-contract.ts'
 import type { CatalogRecord } from '../shared/market-catalog.ts'
 import type { PartnerDetails } from '../shared/partner-details.ts'
 import type { PosterList, PosterSource } from '../shared/partner-poster.ts'
@@ -30,6 +30,9 @@ type StaffOffers = operations['listStaffOffers']['responses'][200]['content']['a
 type ReviewResponse = operations['updateSubmissionReview']['responses'][200]['content']['application/json']
 
 const testDir = mkdtempSync(join(tmpdir(),'partner-platform-'))
+const operatorFile=join(testDir,'contract-operator.json')
+writeFileSync(operatorFile,JSON.stringify(demoContractOperator))
+process.env.CONTRACT_OPERATOR_FILE=operatorFile
 process.env.DB_PATH = join(testDir,'test.sqlite')
 process.env.ANTHROPIC_API_KEY = ''
 process.env.OFFER_IMAGE_PROVIDER = 'demo'
@@ -849,6 +852,27 @@ void test('board moves are versioned, update both cabinets and the market, and n
   assert.equal(later.review,visits.review+1)
   assert.equal((await cards()).filter(c=>c.email==='stage-owner@example.test' && c.kind==='client').length,0)
   assert.equal(db.prepare('select count(*) n from campaign_stage_events where submission_id=? and employee=? and recipient=?').get(id,employee,'stage-owner@example.test')!.n,7)
+})
+
+void test('TC19 / R7.5. Без закрытых реквизитов оператора новая версия не заменяет сохранённый PDF',async t=>{
+  const owner=await login('operator-file@example.test'),path='/contracts/'+randomUUID()
+  await api.request('/company',post(profile,owner))
+  const prepare=(version:number)=>api.request(path,post({inn:profile.inn,details:contractDetails,version,operator:demoContractOperator},owner))
+  const download=()=>api.request(path+'/pdf',{headers:{cookie:owner}})
+  assert.equal((await prepare(0)).status,200)
+  const original=await (await download()).arrayBuffer()
+  const invalidFile=join(testDir,'invalid-operator.json')
+  t.after(()=>{process.env.CONTRACT_OPERATOR_FILE=operatorFile})
+  process.env.CONTRACT_OPERATOR_FILE=invalidFile
+  for(const value of [undefined,'{',JSON.stringify({...demoContractOperator,signer:''}),JSON.stringify({...demoContractOperator,bik:'123'})]){
+    if(value!==undefined)writeFileSync(invalidFile,value)
+    const response=await prepare(1)
+    assert.equal(response.status,503)
+    assert.deepEqual(await response.json(),{message:'Сейчас не удаётся сформировать договор. Попробуйте позже.'})
+    assert.deepEqual(await (await download()).arrayBuffer(),original)
+  }
+  writeFileSync(invalidFile,JSON.stringify(demoContractOperator))
+  assert.equal((await prepare(1)).status,200)
 })
 
 void test('contract versions, PDF, owner email and manual signature govern handoff to moderation',async()=>{

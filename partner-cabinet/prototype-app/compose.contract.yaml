@@ -1,0 +1,10 @@
+services:
+  api:
+    environment:
+      CONTRACT_OPERATOR_FILE: /run/secrets/contract-operator.json
+    secrets:
+      - contract-operator.json
+
+secrets:
+  contract-operator.json:
+    file: ${CONTRACT_OPERATOR_FILE:?Укажите абсолютный путь к закрытому файлу реквизитов вне репозитория}

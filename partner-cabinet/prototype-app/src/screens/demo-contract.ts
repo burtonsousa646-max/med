@@ -64,11 +64,11 @@ export function prepareDemoContract(id:string,email:string,profile:Profile,input
   storeDemoContract(record);return record
 }
 export async function demoContractUrl(record:ContractRecord) {
-  const {buildContractPdf,contractTemplate}=await import('../../shared/campaign-contract')
+  const {buildContractPdf,contractTemplate,demoContractOperator}=await import('../../shared/campaign-contract')
   const [template,font]=await Promise.all([import.meta.env.BASE_URL+'docs/'+contractTemplate+'.pdf',fontUrl].map(async url=>new Uint8Array(await (await fetch(url)).arrayBuffer())))
   const value: unknown = JSON.parse(localStorage.getItem(prefix+record.id+'-annex-data')??'null')
   const attachment = parseAttachment(value)
-  const pdf=await buildContractPdf(template,font,record,attachment)
+  const pdf=await buildContractPdf(template,font,record,demoContractOperator,attachment)
   return URL.createObjectURL(new Blob([new Uint8Array(pdf)],{type:'application/pdf'}))
 }
 export async function downloadDemoContract(record:ContractRecord) {

@@ -1,6 +1,7 @@
 // Из prototype-app: pnpm test:mvp-browser
 import { test } from 'node:test'
-import { fillMissingContractFields, contractPageText } from './contract-fixture.mjs'
+import { assertContractOperator, fillMissingContractFields, contractPageText } from './contract-fixture.mjs'
+import { buildContractPdf, contractTemplate, demoContractOperator } from '../shared/campaign-contract.ts'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { PDFDocument, PDFName, PDFRawStream, PageSizes } from 'pdf-lib'
@@ -15,6 +16,23 @@ import { chromium } from 'playwright'
 import { utils as spreadsheet, write as writeSpreadsheet } from 'xlsx'
 import { assertMvpPromo } from './check-mvp-promo.mjs'
 import { registerPosterDownloads } from './preview-poster-downloads.mjs'
+
+test('TC19 / R7.5. При длинных реквизитах обе подписи остаются на одном листе с номером договора',async()=>{
+  const record={
+    id:'12345678-1234-4321-8123-123456789012',version:2,createdAt:Date.UTC(2026,11,22),
+    inn:'0000000018',email:'long@example.test',company:'ООО «Пример»',
+    details:{legalName:'ООО «'+'Организация '.repeat(39)+'»',legalAddress:'Длинный адрес '.repeat(35),
+      signer:'Тестов Иван',signerRole:'Директор',signerAuthority:'Основание '.repeat(19),
+      kpp:'770101001',ogrn:'1027700132195',bank:'Банк партнёра',bik:'044525225',
+      account:'40702810000000000001',correspondentAccount:'30101810000000000001',taxSystem:'УСН'},
+  }
+  const pdf=await buildContractPdf(await readFile('public/docs/'+contractTemplate+'.pdf'),
+    await readFile('../design-system/fonts/beelinesans-regular.ttf'),record,demoContractOperator)
+  const pages=await contractPageText(pdf)
+  assert.ok(pages[1].includes(record.id+', версия 2. ИНН партнёра '+record.inn))
+  assert.ok(pages[1].includes('Подпись партнёра'))
+  assertContractOperator(pages)
+})
 
 test('MVP: login, manual and automatic campaigns, partner and staff cabinets, funnel', {timeout:210_000}, async t => {
   process.env.DB_PATH = ':memory:'
@@ -44,7 +62,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
       return mail
     },
   }))
-  api.route('/api/mvp',createMvp(send))
+  api.route('/api/mvp',createMvp(send,undefined,undefined,undefined,demoContractOperator))
   api.route('/api/v4/staff',createV4Staff({addresses:[]},send))
   api.route('/',createAutocomplete({saveRegistry:savePartnerRegistry,token:()=>'fixture',request:async url => String(url).endsWith('/suggest/address')
     ? Response.json({suggestions:[{value:'г Самара, ул Садовая, д 18'},{value:'г Самара, ул Садовая, д 19'}]})
@@ -68,7 +86,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const base = 'http://127.0.0.1:'+vite.httpServer.address().port
   const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH})
   t.after(()=>browser.close())
-  await t.test('Ввод реквизитов и повторный выбор организации без нового поиска',async()=>{
+  await t.test('TC19 / R7.5. Реквизиты обеих сторон в договоре и повторный выбор организации без нового поиска',async()=>{
     await checkManualContract(browser,base,inbox)
   })
   const partner = await browser.newContext({viewport:{width:1157,height:900},reducedMotion:'reduce'})
@@ -2330,6 +2348,7 @@ async function checkManualContract(browser,base,inbox) {
       assert.equal(record.details.kpp,organization?'770101001':undefined)
       assert.equal(record.version,1)
       const pages=await contractPageText(await (await page.request.get(new URL(href,base).href)).body())
+      assertContractOperator(pages)
       const first=pages[0]
       for(const value of [inn,email,...Object.values(record.details)]) {
         assert.ok(first.includes(value),'First sheet must contain '+value)

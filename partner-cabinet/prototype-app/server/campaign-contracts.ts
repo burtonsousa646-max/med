@@ -4,10 +4,11 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { db } from './db.ts'
 import { draftKeyPattern } from './campaign-email.ts'
-import { buildContractPdf, contractFileLimit, contractTemplate, requiredContractFields, type ContractAttachment, type ContractRecord } from '../shared/campaign-contract.ts'
+import { buildContractPdf, contractFileLimit, contractTemplate, requiredContractFields, type ContractAttachment, type ContractOperator, type ContractRecord } from '../shared/campaign-contract.ts'
 import { parsePartnerDetails } from '../shared/partner-details.ts'
 import { readPartnerRegistry } from './partner-registry.ts'
 import { readContractFile } from './contract-file.ts'
+import { readContractOperator } from './contract-operator.ts'
 import type { MvpSession } from '../shared/mvp-promo.ts'
 
 const reusePermission=`exists (select 1 from campaign_contract_reuse_permissions p
@@ -66,7 +67,7 @@ export function signedContractDownload(id:string,version?:string) {
     'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"sandbox; default-src 'none'"}})
 }
 export type ContractSender=(email:string,pdf:Uint8Array,id:string)=>Promise<void>
-export function partnerContracts(send:ContractSender,submittedCampaign:(email:string,id:string)=>string|undefined) {
+export function partnerContracts(send:ContractSender,submittedCampaign:(email:string,id:string)=>string|undefined,demoOperator?:ContractOperator) {
   const router=new Hono<{Variables:{session:MvpSession}}>()
   let reading=0
   router.post('/read-file',bodyLimit({maxSize:4_300_000,onError:c=>c.json({message:'Выберите файл до 3 МБ.'},413)}),async c=>{
@@ -121,9 +122,11 @@ export function partnerContracts(send:ContractSender,submittedCampaign:(email:st
     const next:ContractRecord={id,email,inn:profile.inn,company:details.legalName,details,createdAt:Date.now(),signedAt:null,signedBy:null,
       version:(old?.version??0)+1,sentAt:null,submissionId:null,attachmentName:attachment?.name??null,
       partnerIsRightsHolder:body.partnerIsRightsHolder??old?.partnerIsRightsHolder??false}
+    const operator=demoOperator??await readContractOperator()
+    if(!operator)return c.json({message:'Сейчас не удаётся сформировать договор. Попробуйте позже.'},503)
     const [template,font]=await Promise.all([readFile(new URL('../public/docs/'+contractTemplate+'.pdf',import.meta.url)),readFile(new URL('../../design-system/fonts/beelinesans-regular.ttf',import.meta.url))])
     let document
-    try {document=await buildContractPdf(template,font,next,attachment)} catch {return c.json({message:'Не удалось сформировать PDF. Проверьте реквизиты и приложение.'},422)}
+    try {document=await buildContractPdf(template,font,next,operator,attachment)} catch {return c.json({message:'Не удалось сформировать PDF. Проверьте реквизиты и приложение.'},422)}
     // Пока готовился PDF, партнёр мог отправить кампанию из другой вкладки по действующему договору.
     if(submittedCampaign(email,id))return c.json({message:'Кампания уже отправлена. Откройте её в кабинете.'},409)
     if(draft && !db.prepare('select 1 from partner_campaign_drafts where id=? and email=? and inn is ? and version=?').get(id,email,draft.inn,draft.version))

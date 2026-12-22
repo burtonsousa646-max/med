@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { Hono } from 'hono'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
+import { demoContractOperator } from '../shared/campaign-contract.ts'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
 if (existsSync('.env.autocomplete')) process.loadEnvFile('.env.autocomplete')
@@ -41,7 +42,7 @@ db.exec('create table if not exists preview_contract_mail(recipient text,id text
 const sendDocument=async(email,pdf,id)=>{
   db.prepare('insert into preview_contract_mail values (?,?,?,?)').run(email,id,pdf,Date.now())
 }
-const mvp=createMvp(send,email=>email===salesAdmin?'admin':staffRole(email),inbox,sendDocument)
+const mvp=createMvp(send,email=>email===salesAdmin?'admin':staffRole(email),inbox,sendDocument,demoContractOperator)
 app.route('/api/mvp',mvp)
 const {campaignSite}=await import('../server/campaign-site.ts')
 app.route('/api/v4',campaignSite)

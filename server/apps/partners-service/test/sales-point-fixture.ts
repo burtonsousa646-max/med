@@ -2,11 +2,18 @@ import { randomInt, randomUUID } from 'node:crypto'
 import type { PartnersDatabase } from '../src/infrastructure/prisma'
 
 /** Создаёт организацию с двумя точками и контактами, запрещёнными для внешней выдачи. */
-export async function salesPointFixture(db: PartnersDatabase) {
+export async function salesPointFixture(
+  db: PartnersDatabase,
+  fixed?: { organizationId: string; inn: string; salesPointId: string },
+) {
   const userId = randomUUID()
-  const organizationId = randomUUID()
-  const inn = String(randomInt(100_000_000_000, 1_000_000_000_000))
-  const active = { id: randomUUID(), name: 'Центр', address: 'Первая улица, 1' }
+  const organizationId = fixed?.organizationId ?? randomUUID()
+  const inn = fixed?.inn ?? String(randomInt(100_000_000_000, 1_000_000_000_000))
+  const active = {
+    id: fixed?.salesPointId ?? randomUUID(),
+    name: 'Центр',
+    address: 'Первая улица, 1',
+  }
   const inactive = { id: randomUUID(), name: 'Юг', address: 'Вторая улица, 2', isActive: false }
   await db.$transaction([
     db.userProfile.create({

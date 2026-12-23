@@ -23,7 +23,7 @@ export async function createOffersApp(config: OffersConfig) {
     env: config.env,
     level: config.logLevel,
   })
-  const app = await NestFactory.create(OffersModule.forRoot(config), new ExpressAdapter(), {
+  const app = await NestFactory.create(OffersModule.forRoot(config, logger), new ExpressAdapter(), {
     logger,
     abortOnError: false,
   })

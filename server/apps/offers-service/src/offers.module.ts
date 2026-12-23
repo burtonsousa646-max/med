@@ -1,3 +1,6 @@
+import type { PlatformLogger } from '@platform/logger'
+import { PARTNERS_DIRECTORY } from './application/ports'
+import { GrpcDirectory } from './infrastructure/grpc'
 import { Module, type DynamicModule } from '@nestjs/common'
 import type { OffersConfig } from '@platform/config'
 import { HealthModule } from '@platform/health'
@@ -16,13 +19,17 @@ export const SERVICE_NAME = 'offers-service'
 @Module({})
 export class OffersModule {
   /** Без защищённого транспорта не регистрирует контроллер кабинета. */
-  static forRoot(config: OffersConfig): DynamicModule {
+  static forRoot(config: OffersConfig, logger: PlatformLogger): DynamicModule {
     const { cabinet } = config
     return {
       module: OffersModule,
       imports: [HealthModule.register({ serviceName: SERVICE_NAME })],
       controllers: cabinet ? [CampaignsController] : [],
       providers: [
+        {
+          provide: PARTNERS_DIRECTORY,
+          useFactory: () => new GrpcDirectory(config.salesPoints, logger),
+        },
         {
           provide: OFFERS_DATABASE,
           useFactory: () => createDatabase(config.databaseUrl, config.databaseTimeoutMs),

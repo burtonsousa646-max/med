@@ -31,3 +31,36 @@ it.each([
 ])('отклоняет неверную настройку %o', (override) => {
   expect(() => readOffersConfig({ ...cabinet, ...override })).toThrow()
 })
+
+const directory = {
+  ...base,
+  OFFERS_SALES_POINTS_GRPC_TARGET: 'partners:50123',
+  OFFERS_SALES_POINTS_TLS_CA_FILE: 'ca',
+  OFFERS_SALES_POINTS_TLS_KEY_FILE: 'client-key',
+  OFFERS_SALES_POINTS_TLS_CERT_FILE: 'client-cert',
+}
+
+it('008/T6 — настройки справочника независимы от входящего порта кабинета', () => {
+  expect(readOffersConfig(cabinet).salesPoints).toBeUndefined()
+  expect(readOffersConfig(directory).cabinet).toBeUndefined()
+  expect(readOffersConfig({ ...cabinet, ...directory }).salesPoints).toEqual({
+    target: 'partners:50123',
+    ca: 'ca',
+    key: 'client-key',
+    cert: 'client-cert',
+    timeoutMs: 3000,
+  })
+  expect(
+    readOffersConfig({ ...directory, OFFERS_SALES_POINTS_TIMEOUT_MS: '750' }).salesPoints
+      ?.timeoutMs,
+  ).toBe(750)
+})
+
+it.each([
+  { ...base, OFFERS_SALES_POINTS_TIMEOUT_MS: '1' },
+  { ...directory, OFFERS_SALES_POINTS_GRPC_TARGET: 'http://unexpected' },
+  { ...directory, OFFERS_SALES_POINTS_TIMEOUT_MS: '0' },
+  { ...directory, OFFERS_SALES_POINTS_TLS_KEY_FILE: '' },
+])('008/T6 — отклоняет неполную или неверную настройку канала', (settings) => {
+  expect(() => readOffersConfig(settings)).toThrow()
+})

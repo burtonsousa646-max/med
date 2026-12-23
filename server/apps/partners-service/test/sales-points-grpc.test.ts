@@ -1,7 +1,6 @@
-import { execFileSync } from 'node:child_process'
+import { availablePort, certificates } from './sales-point-transport.ts'
 import { createHash, randomUUID, X509Certificate } from 'node:crypto'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { credentials, status, type ChannelCredentials } from '@grpc/grpc-js'
@@ -14,74 +13,6 @@ import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vites
 import { createPartnersApp } from '../src/app.ts'
 import { PARTNERS_DATABASE, type PartnersDatabase } from '../src/infrastructure/prisma'
 import { salesPointFixture } from './sales-point-fixture.ts'
-
-/** Создаёт на время теста отдельный CA и удостоверения клиента и сервера. */
-function certificates(dir: string) {
-  const openssl = (...args: string[]) =>
-    execFileSync('openssl', args, { cwd: dir, stdio: 'ignore' })
-  openssl(
-    'req',
-    '-x509',
-    '-newkey',
-    'rsa:2048',
-    '-nodes',
-    '-subj',
-    '/CN=test-ca',
-    '-days',
-    '1',
-    '-keyout',
-    'ca.key',
-    '-out',
-    'ca.pem',
-  )
-  for (const name of ['localhost', 'offers', 'launcher', 'other']) {
-    openssl(
-      'req',
-      '-newkey',
-      'rsa:2048',
-      '-nodes',
-      '-subj',
-      '/CN=' + name,
-      '-addext',
-      'subjectAltName=DNS:' + name + ',IP:127.0.0.1',
-      '-keyout',
-      name + '.key',
-      '-out',
-      name + '.csr',
-    )
-    openssl(
-      'x509',
-      '-req',
-      '-in',
-      name + '.csr',
-      '-CA',
-      'ca.pem',
-      '-CAkey',
-      'ca.key',
-      '-CAcreateserial',
-      '-copy_extensions',
-      'copy',
-      '-days',
-      '1',
-      '-out',
-      name + '.pem',
-    )
-  }
-}
-
-/** Выбирает свободный локальный порт для тестового сервиса. */
-async function availablePort() {
-  const server = createServer()
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
-  const port = (server.address() as AddressInfo).port
-  await new Promise<void>((resolve, reject) =>
-    server.close((error) => {
-      if (error) reject(error)
-      else resolve()
-    }),
-  )
-  return port
-}
 
 describe('006/T12, T14, T17 — справочники Partners по gRPC', () => {
   const clients: ClientGrpcProxy[] = []

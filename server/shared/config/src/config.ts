@@ -696,7 +696,7 @@ export function readPartnersConfig(env: Env) {
 // Отделяем порт от имени хоста или IP. Скобки вокруг IPv6 отличают двоеточия адреса от разделителя порта.
 const partnersTargetPattern = /^(?:\[[0-9a-f:]+\]|[a-z0-9.-]+):([0-9]+)$/i
 
-/** Оба клиента Launcher должны получить адрес Partners с номером порта от 1 до 65535. */
+/** Клиенты Launcher и Offers должны получить адрес Partners с номером порта от 1 до 65535. */
 function validPartnersTarget(target: string) {
   const match = partnersTargetPattern.exec(target)
   if (!match) return false
@@ -775,6 +775,21 @@ function readOffersCabinet(r: Reader) {
   }
 }
 
+/** Включает исходящий канал справочника только при полном комплекте настроек mTLS. */
+function readOfferSalesPoints(reader: Reader) {
+  const enabled = Object.keys(reader.env).some((name) => name.startsWith('OFFERS_SALES_POINTS_'))
+  if (!enabled) return undefined
+  const target = reader.text('OFFERS_SALES_POINTS_GRPC_TARGET')
+  if (!validPartnersTarget(target)) reader.issues.push('OFFERS_SALES_POINTS_GRPC_TARGET')
+  return {
+    target,
+    timeoutMs: reader.int('OFFERS_SALES_POINTS_TIMEOUT_MS', 3000),
+    ca: reader.text('OFFERS_SALES_POINTS_TLS_CA_FILE'),
+    cert: reader.text('OFFERS_SALES_POINTS_TLS_CERT_FILE'),
+    key: reader.text('OFFERS_SALES_POINTS_TLS_KEY_FILE'),
+  }
+}
+
 /** Проверяет доступность конфигурации БД и разделение портов до запуска Offers. */
 export function readOffersConfig(env: Env) {
   const r = new Reader(env)
@@ -787,9 +802,18 @@ export function readOffersConfig(env: Env) {
     port: r.int('OFFERS_GRPC_PORT', 50058, 65535),
   }
   const cabinet = readOffersCabinet(r)
+  const salesPoints = readOfferSalesPoints(r)
   if (http.port === grpc.port) r.issues.push('OFFERS_GRPC_PORT')
   if (cabinet && [http.port, grpc.port].includes(cabinet.port))
     r.issues.push('OFFERS_CABINET_GRPC_PORT')
   r.check()
-  return Object.freeze({ ...base, databaseUrl, databaseTimeoutMs, http, grpc, cabinet })
+  return Object.freeze({
+    ...base,
+    databaseUrl,
+    databaseTimeoutMs,
+    http,
+    grpc,
+    cabinet,
+    salesPoints,
+  })
 }

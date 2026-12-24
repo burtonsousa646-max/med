@@ -150,7 +150,7 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
   assert.equal(await companyInn.count(),0)
   await page.getByRole('button',{name:'Показать договор'}).waitFor()
   await fillMissingContractFields(page)
-  if(!live)await page.getByRole('checkbox',{name:/является правообладателем/i}).check()
+  assert.equal(await page.getByRole('checkbox',{name:/является правообладателем/i}).count(),0)
   await page.getByRole('button',{name:'Показать договор'}).click()
   const preview=page.getByRole('dialog')
   let previewBytes
@@ -164,10 +164,8 @@ test('built partner demo: email, INN, campaign, reload and re-entry without API 
     const pages=await contractPageText(previewBytes)
     assertContractOperator(pages)
     assert.ok(pages[0].includes(demoInn),'Built demo shows the partner on its first page')
-    const letter=pages.slice(pages.findIndex(text=>text.includes('Тема сообщения:'))).join(' ')
-    assert.ok(letter.split('От:')[1].split('Исх.')[0].includes(demoInn))
-    assert.ok(letter.includes('Партнер является Правообладателем.'))
-    assert.doesNotMatch(letter,/Подтверждение Партн[её]ра\s*[—–-]/u)
+    const offer=pages.find(text=>text.includes('Настоящим Заказчик:'))
+    assert.ok(offer.includes('ИНН / КПП '+demoInn))
   }
   await preview.getByRole('button',{name:'Закрыть'}).click()
   if(!live){

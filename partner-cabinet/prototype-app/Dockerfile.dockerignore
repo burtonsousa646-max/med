@@ -29,6 +29,7 @@
 !prototype-app/deploy/
 !prototype-app/deploy/Caddyfile
 **/.env*
+**/contract-operator.json
 **/*.sqlite*
 **/*.db
 **/*.pem

@@ -4,8 +4,8 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { db } from './db.ts'
 import { draftKeyPattern } from './campaign-email.ts'
-import { buildContractPdf, contractFileLimit, contractTemplate, requiredContractFields, type ContractAttachment, type ContractOperator, type ContractRecord } from '../shared/campaign-contract.ts'
-import { parsePartnerDetails } from '../shared/partner-details.ts'
+import { buildContractPdf, contractFileLimit, contractTemplate, requiredContractFields, type ContractAttachment, type ContractRecord } from '../shared/campaign-contract.ts'
+import { parsePartnerDetails, partnerFieldError, type PartnerDetails } from '../shared/partner-details.ts'
 import { readPartnerRegistry } from './partner-registry.ts'
 import { readContractFile } from './contract-file.ts'
 import { readContractOperator } from './contract-operator.ts'
@@ -67,7 +67,7 @@ export function signedContractDownload(id:string,version?:string) {
     'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"sandbox; default-src 'none'"}})
 }
 export type ContractSender=(email:string,pdf:Uint8Array,id:string)=>Promise<void>
-export function partnerContracts(send:ContractSender,submittedCampaign:(email:string,id:string)=>string|undefined,demoOperator?:ContractOperator) {
+export function partnerContracts(send:ContractSender,submittedCampaign:(email:string,id:string)=>string|undefined) {
   const router=new Hono<{Variables:{session:MvpSession}}>()
   let reading=0
   router.post('/read-file',bodyLimit({maxSize:4_300_000,onError:c=>c.json({message:'Выберите файл до 3 МБ.'},413)}),async c=>{
@@ -85,13 +85,14 @@ export function partnerContracts(send:ContractSender,submittedCampaign:(email:st
     // Только данные этого партнёра и выбранного ИНН. Подпись и разрешение на повторную отправку не переносим.
     const last=db.prepare(`select details from campaign_contracts where email=? and inn=? and details<>'{}'
       order by created_at desc,rowid desc limit 1`).get(c.var.session.email,profile.inn)
-    if(last) {
-      const details: unknown = JSON.parse(String(last.details))
-      return c.json(details)
-    }
     const data=readPartnerRegistry(profile.inn,Date.now())
+    const okved=data?.okved && !partnerFieldError('okved',data.okved,profile.inn)?data.okved:undefined
+    if(last) {
+      const details = JSON.parse(String(last.details)) as PartnerDetails
+      return c.json({...details,okved:details.okved||okved})
+    }
     return c.json({legalName:data?.legalName||profile.company,legalAddress:data?.legalAddress||profile.addr,kpp:data?.kpp,
-      ogrn:data?.ogrn,signer:data?.manager,signerRole:data?.managerRole,taxSystem:data?.taxSystem})
+      ogrn:data?.ogrn,signer:data?.manager,signerRole:data?.managerRole,taxSystem:data?.taxSystem,okved})
   })
   router.get('/reusable',c=>{
     const {email,profile}=c.var.session
@@ -122,8 +123,8 @@ export function partnerContracts(send:ContractSender,submittedCampaign:(email:st
     const next:ContractRecord={id,email,inn:profile.inn,company:details.legalName,details,createdAt:Date.now(),signedAt:null,signedBy:null,
       version:(old?.version??0)+1,sentAt:null,submissionId:null,attachmentName:attachment?.name??null,
       partnerIsRightsHolder:body.partnerIsRightsHolder??old?.partnerIsRightsHolder??false}
-    const operator=demoOperator??await readContractOperator()
-    if(!operator)return c.json({message:'Сейчас не удаётся сформировать договор. Попробуйте позже.'},503)
+    const {operator,status}=await readContractOperator()
+    if(status.source==='invalid')return c.json({message:'Сейчас не удаётся сформировать договор. Попробуйте позже.'},503)
     const [template,font]=await Promise.all([readFile(new URL('../public/docs/'+contractTemplate+'.pdf',import.meta.url)),readFile(new URL('../../design-system/fonts/beelinesans-regular.ttf',import.meta.url))])
     let document
     try {document=await buildContractPdf(template,font,next,operator,attachment)} catch {return c.json({message:'Не удалось сформировать PDF. Проверьте реквизиты и приложение.'},422)}

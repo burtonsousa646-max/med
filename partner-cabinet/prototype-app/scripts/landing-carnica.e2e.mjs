@@ -377,5 +377,24 @@ test('лендинг Carnica в собранном приложении', async 
   assert.match(await priceSummary.innerText(), priceLabel)
   await priceSummary.press('Enter')
   await priceQuestion.getByText(/^Акция завершилась/u).waitFor()
+  const invitationUrl = origin + '/docs/invitation-v4.pdf'
+  const invitationLink = page.getByRole('link', { name: 'Оферта', exact: true })
+  assert.equal(await invitationLink.getAttribute('href'), '/docs/invitation-v4.pdf')
+  const [invitationResponse] = await Promise.all([
+    page.context().waitForEvent('response', response => response.url() === invitationUrl),
+    invitationLink.click(),
+  ])
+  assert.equal(invitationResponse.status(), 200)
+  assert.match(invitationResponse.headers()['content-type'], /^application\/pdf\b/i)
+  for (const route of ['/offer', '/v4/offer']) {
+    const direct = await browser.newPage()
+    const [response] = await Promise.all([
+      direct.waitForResponse(response => response.url() === invitationUrl),
+      direct.goto(origin + route, { waitUntil: 'commit' }),
+    ])
+    await direct.close()
+    assert.equal(response.status(), 200)
+    assert.match(response.headers()['content-type'], /^application\/pdf\b/i)
+  }
   assert.deepEqual(errors, [])
 })

@@ -24,25 +24,32 @@ export async function fillMissingContractFields(page) {
   }
 }
 
-// TC19 / R7.5. Проверяем текст готового PDF и разделение ролей в приложении.
+// TC20 / R7.5–R7.8. Реквизиты, приложения и образец акцепта в готовом PDF.
 export function assertContractOperator(pages, operator=demoContractOperator) {
   const name='Публичное акционерное общество «Вымпел-Коммуникации»'
-  const sheet=pages.find(text=>text.includes('Подпись партнёра'))
-  assert.ok(sheet?.includes('Оператор — ПАО «ВымпелКом» '+operator.signerRole+' '+operator.signer))
-  assert.match(sheet,/Подпись партнёра _+ Дата _+ .*Подпись оператора _+ Дата _+/u)
-  const terms=pages.join(' ')
-  assert.ok(terms.includes('1.1. Оператор — '+name+', оказывающий услуги посредством'))
-  const section=terms.split('11 Сведения об операторе')[1].split('Сайт Платформы:')[0]
+  const sheet=pages.find(text=>text.includes('Подпись заказчика'))
+  assert.match(sheet,/Подпись заказчика _+ Дата _+ .*Подпись исполнителя _+ Дата _+/u)
+  const section=sheet.split('Исполнитель — ПАО «ВымпелКом»')[1]
   for(const field of [name,'ИНН 7713076301','КПП 997750001','ОГРН 1027700166636',
     '127083, Россия, г. Москва, ул. 8 Марта, д. 10, строение 14','beepartners@beeline.ru',
-    operator.bank,'БИК '+operator.bik,'Расчётный счёт '+operator.account,'корреспондентский счёт '+operator.correspondentAccount]){
-    assert.ok(section.includes(field),'Проверить реквизиты оператора в разделе 11')
+    operator.bank,'БИК '+operator.bik,'Расчётный счёт '+operator.account,'Корреспондентский счёт '+operator.correspondentAccount,
+    operator.signerRole,operator.signer]){
+    assert.ok(section.includes(field),'Проверить лист с реквизитами исполнителя')
   }
-  const letter=terms.split('2. Форма письма')[1]
-  assert.ok(letter.includes('Кому: '+name+' (ПАО «ВымпелКом»), ОГРН 1027700166636, ИНН 7713076301'))
-  assert.ok(letter.includes('3. Правообладатель уведомлен о сотрудничестве Партнера с ПАО «ВымпелКом» по Оферте'))
-  assert.ok(!letter.includes(operator.signer))
-  assert.doesNotMatch(terms,/\[(?:заполняется|полное наименование юридического лица|(?:полное )?наименование Оператора)/u)
+  const start=pages.findIndex(text=>text.includes('Приглашение делать Оферты'))
+  assert.ok(start>0)
+  const act=pages[start+9],offer=pages[start+15],acceptance=pages[start+16]
+  assert.ok(pages[start+2].includes('Договор оказания услуг лидогенерации'))
+  assert.ok(act.includes('Отчетная ведомость'))
+  assert.ok(act.includes(operator.signerRole) && act.split(operator.signer).length===3)
+  assert.match(act,/МЧД № _+/u)
+  assert.ok(pages[start+10].includes('Условия размещения Материалов'))
+  assert.ok(pages[start+12].includes('Условия об исполнении требований'))
+  assert.ok(pages[start+13].includes('Условия обработки персональных данных'))
+  assert.ok(offer.includes('Настоящим Заказчик:') && !offer.includes(operator.account))
+  assert.ok(acceptance.includes('ОБРАЗЕЦ АКЦЕПТА') && acceptance.includes('Настоящим ВымпелКом акцептует'))
+  assert.ok(!acceptance.includes(operator.signer))
+  assert.ok(!pages.join(' ').includes('Форма письма'))
 }
 
 // Read the PDF supplied to the partner using the native PDF engine used by the server on each OS.

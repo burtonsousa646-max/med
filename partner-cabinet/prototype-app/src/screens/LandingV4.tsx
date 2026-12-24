@@ -174,7 +174,7 @@ export default function LandingV4({ audience }: { audience?: ReactNode }) {
       <footer className="footer bl-caption">
         <span>© 2026 {platformName}</span>
         <span className="bl-row">
-          <a href={`${import.meta.env.BASE_URL}docs/oferta_0.1.pdf`} target="_blank" rel="noopener noreferrer" onClick={() => { analytics.event('v4_navigation_click', { source: 'footer', target: 'offer_document' }); }}>оферта</a>
+          <a href={`${import.meta.env.BASE_URL}docs/invitation-v4.pdf`} target="_blank" rel="noopener noreferrer" onClick={() => { analytics.event('v4_navigation_click', { source: 'footer', target: 'offer_document' }); }}>оферта</a>
           <Link to="/v4/privacy" onClick={() => { analytics.event('v4_navigation_click', { source: 'footer', target: 'privacy_document' }); }}>обработка данных</Link>
         </span>
       </footer>

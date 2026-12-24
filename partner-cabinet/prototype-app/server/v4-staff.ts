@@ -9,6 +9,8 @@ import { normalizeCampaignEmail } from '../shared/campaign-draft.ts'
 import { v4StaffPageSize, type V4StaffMember, type V4StaffSession, type V4Submission, type V4SubmissionSummary } from '../shared/v4-staff.ts'
 import { imageExtension, type IntakeData } from './campaign-intake.ts'
 import { contractRecord, contractForSubmission, contractDownload, signedContractDownload, emailContract, type ContractSender } from './campaign-contracts.ts'
+import { operatorFileLimit, parseContractOperator } from '../shared/contract-operator.ts'
+import { readContractOperator, saveContractOperator } from './contract-operator.ts'
 import { sendContractDocument } from './campaign-mail.ts'
 import { campaignCardCopy, moveCampaign, readPartnerCampaign, readReview, updateReview } from './market.ts'
 import { accountCookie, accountSession } from './mvp.ts'
@@ -163,6 +165,23 @@ export function createV4Staff(
     c.set('staff', { email: session.email, role })
     c.set('token', token)
     await next()
+  })
+  protectedRoutes.use('/contract-operator', async (c, next) => {
+    if (c.var.staff.role !== 'admin') return c.json({ message: 'Реквизиты договора доступны только администратору.' }, 403)
+    await next()
+  })
+  protectedRoutes.get('/contract-operator', async c => c.json((await readContractOperator()).status))
+  protectedRoutes.post('/contract-operator', bodyLimit({
+    maxSize: operatorFileLimit, onError: c => c.json({ message: 'Выберите JSON-файл до 8 КБ.' }, 413),
+  }), async c => {
+    const body = await jsonBody(c.req.raw)
+    if (!body || Object.keys(body).length !== 2 || typeof body.version !== 'number' || !Number.isSafeInteger(body.version) || body.version < 0) {
+      return c.json({ message: 'Проверьте формат настроек договора.' }, 422)
+    }
+    const parsed = parseContractOperator(body.operator)
+    if ('error' in parsed) return c.json({ message: parsed.error }, 422)
+    const result = saveContractOperator(parsed.operator, body.version, c.var.staff.email, now())
+    return result ? c.json(result) : c.json({ message: 'Реквизиты уже изменились. Проверьте текущую версию и выберите файл заново.' }, 409)
   })
   protectedRoutes.get('/contracts/:id',c=>{
     const record=contractRecord(c.req.param('id'))

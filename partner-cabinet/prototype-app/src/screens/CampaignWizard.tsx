@@ -932,7 +932,7 @@ export default function CampaignWizard({ open, onClose, presentation = 'dialog',
               value={emailInput} disabled={sendingCode || finalizing}
               error={emailInput && !email ? 'Укажите корректный email' : ''}
               onChange={event => { setEmailInput(event.target.value); setEmailCode(''); setFinishError('') }}/>
-            <div className="v3-offer-consent"><label className="bl-check"><input type="checkbox" name="offerAccepted" required disabled={sendingCode || finalizing} checked={offerAccepted} onChange={e => { setOfferAccepted(e.target.checked); }}/><span className="bl-check__box" aria-hidden="true"/><span>Принимаю условия <a href={import.meta.env.BASE_URL + 'docs/oferta_0.1.pdf'} target="_blank" rel="noopener noreferrer">оферты</a></span></label>
+            <div className="v3-offer-consent"><label className="bl-check"><input type="checkbox" name="offerAccepted" required disabled={sendingCode || finalizing} checked={offerAccepted} onChange={e => { setOfferAccepted(e.target.checked); }}/><span className="bl-check__box" aria-hidden="true"/><span>Принимаю условия <a href={import.meta.env.BASE_URL + 'docs/invitation-v4.pdf'} target="_blank" rel="noopener noreferrer">оферты</a></span></label>
               <p className="bl-caption">После принятия оферты черновик сохраняется на сервере. Команда билайна увидит заявку после подтверждения и отправки.</p></div>
             </div>}
             {!codeRequested && <section className="campaign-review-summary">{preview}<h4>{business.name}</h4><p>{offer.title}</p><p>{audienceSummary.place} · {audienceSummary.people} · {audienceSummary.moment}</p>

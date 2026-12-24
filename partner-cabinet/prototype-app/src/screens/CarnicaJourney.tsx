@@ -104,7 +104,7 @@ export function CarnicaJourneyFooter() {
     <footer className="carnica-journey__footer">
       <span>© 2026 {platformName}</span>
       <nav aria-label="Правовые документы">
-        <a href={`${import.meta.env.BASE_URL}docs/oferta_0.1.pdf`} target="_blank" rel="noopener noreferrer">Оферта</a>
+        <a href={`${import.meta.env.BASE_URL}docs/invitation-v4.pdf`} target="_blank" rel="noopener noreferrer">Оферта</a>
         <Link to="/v4/privacy">Обработка данных</Link>
       </nav>
     </footer>

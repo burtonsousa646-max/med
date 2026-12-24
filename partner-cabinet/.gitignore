@@ -4,3 +4,4 @@
 *.sqlite*
 prototype-app/backups/
 prototype-app/output/
+contract-operator.json

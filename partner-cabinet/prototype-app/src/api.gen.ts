@@ -565,6 +565,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v4/staff/contract-operator": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Состояние реквизитов оператора без данных подписанта и банка, только для администратора */
+        get: operations["getContractOperatorStatus"];
+        put?: never;
+        /** Применить реквизиты оператора к новым договорам, только для администратора */
+        post: operations["updateContractOperator"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v4/staff/contracts/{id}": {
         parameters: {
             query?: never;
@@ -1814,7 +1832,7 @@ export interface components {
                     fields?: {
                         [key: string]: string;
                     };
-                    partnerIsRightsHolder: boolean;
+                    partnerIsRightsHolder?: boolean;
                 };
                 fileSource?: {
                     name: string;
@@ -2011,13 +2029,23 @@ export interface components {
             logo: string;
         };
         ContractDetails: {
+            postalAddress?: string;
+            okved?: string;
+            okpo?: string;
+            oktmo?: string;
+            /** @description Статус плательщика НДС и основание освобождения */
+            vat?: string;
+        } & {
             [key: string]: string;
         };
         ContractPreparation: {
             draftVersion?: number;
             inn: string;
             version: number;
-            /** @description Партнёр является правообладателем зарегистрированного товарного знака */
+            /**
+             * @deprecated
+             * @description Для совместимости с версией 0.1. В V.4 не используется.
+             */
             partnerIsRightsHolder?: boolean;
             details: components["schemas"]["ContractDetails"];
             attachment?: {
@@ -2026,6 +2054,13 @@ export interface components {
                 type: "application/pdf" | "image/png" | "image/jpeg";
                 base64: string;
             };
+        };
+        ContractOperatorStatus: {
+            /** @enum {string} */
+            source: "empty" | "file" | "upload" | "invalid";
+            version: number;
+            /** @description Время загрузки в миллисекундах Unix */
+            updatedAt: number | null;
         };
         CampaignContract: {
             /** Format: uuid */
@@ -3940,6 +3975,65 @@ export interface operations {
                     };
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    getContractOperatorStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Источник данных и версия настроек */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractOperatorStatus"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateContractOperator: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    version: number;
+                    operator: {
+                        signer: string;
+                        signerRole: string;
+                        bank: string;
+                        bik: string;
+                        account: string;
+                        correspondentAccount: string;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Настройки применены */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContractOperatorStatus"];
+                };
+            };
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

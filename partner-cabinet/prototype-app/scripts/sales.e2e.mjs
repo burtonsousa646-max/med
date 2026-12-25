@@ -7,9 +7,12 @@ import { Hono } from 'hono'
 import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { chromium } from 'playwright'
+import { checkContractOperator } from './check-contract-operator.mjs'
 
 test('TC4–TC13. Сотрудники, фильтры и сортировка кампаний и предложений, обзор филиала, воронка продаж, реферальный вход, просмотр кампании и оплата после публикации', {timeout:80_000}, async t=>{
   process.env.DB_PATH=':memory:'
+  delete process.env.CONTRACT_OPERATOR_FILE
+  delete process.env.CREDENTIALS_DIRECTORY
   const {createMvp}=await import('../server/mvp.ts')
   const {createV4Staff}=await import('../server/v4-staff.ts')
   const {db}=await import('../server/db.ts')
@@ -31,13 +34,14 @@ test('TC4–TC13. Сотрудники, фильтры и сортировка �
   t.after(()=>browser.close())
   const errors=[]
   async function login(email,url=origin+'/app/sales') {
-    const page=await browser.newPage({viewport:{width:1366,height:900},reducedMotion:'reduce'})
+    const context=await browser.newContext({viewport:{width:1366,height:900},reducedMotion:'reduce'})
+    const page=await context.newPage()
     page.setDefaultTimeout(7500)
     if (email!==admin && email!==buyer) page.on('request',request=>{
       if (request.url().includes('/api/v4/staff')) errors.push('Запрос модерации из продаж')
     })
     page.on('pageerror',error=>errors.push(error.message))
-    await page.route('**/*',route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort())
+    await context.route('**/*',route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort())
     if (email===buyer) {
       const visit=page.waitForResponse(r=>r.url()===origin+'/api/mvp/referral')
       await page.goto(url)
@@ -391,5 +395,8 @@ test('TC4–TC13. Сотрудники, фильтры и сортировка �
   await seller.getByText(/Когда клиент зарегистрируется/).waitFor()
   await other.reload()
   await other.getByText(company,{exact:true}).waitFor()
+  await t.test('TC20 / R7.6. Администратор загружает реквизиты и заменяет их только для новых PDF',async()=>{
+    await checkContractOperator({boss,supervisor,seller,partner,origin,inn,company})
+  })
   assert.deepEqual(errors,[])
 })

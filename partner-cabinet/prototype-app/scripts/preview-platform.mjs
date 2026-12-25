@@ -14,6 +14,9 @@ const directory = process.env.LOCAL_PREVIEW_DIRECTORY || mkdtempSync(join(tmpdir
 const webRoot = join(directory,'web')
 cpSync('dist',webRoot,{recursive:true})
 process.env.DB_PATH = join(directory,'preview.sqlite')
+// Изолированный предпросмотр не читает реквизиты из рабочего окружения.
+process.env.CONTRACT_OPERATOR_FILE = join(directory,'preview-operator.json')
+writeFileSync(process.env.CONTRACT_OPERATOR_FILE, JSON.stringify(demoContractOperator))
 delete process.env.ANTHROPIC_API_KEY
 const { createMvp } = await import('../server/mvp.ts')
 const { createV4Staff } = await import('../server/v4-staff.ts')
@@ -42,7 +45,7 @@ db.exec('create table if not exists preview_contract_mail(recipient text,id text
 const sendDocument=async(email,pdf,id)=>{
   db.prepare('insert into preview_contract_mail values (?,?,?,?)').run(email,id,pdf,Date.now())
 }
-const mvp=createMvp(send,email=>email===salesAdmin?'admin':staffRole(email),inbox,sendDocument,demoContractOperator)
+const mvp=createMvp(send,email=>email===salesAdmin?'admin':staffRole(email),inbox,sendDocument)
 app.route('/api/mvp',mvp)
 const {campaignSite}=await import('../server/campaign-site.ts')
 app.route('/api/v4',campaignSite)

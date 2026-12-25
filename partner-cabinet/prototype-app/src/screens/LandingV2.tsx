@@ -761,7 +761,7 @@ export default function LandingV2({ onStart }: { onStart?: () => void } = {}) {
       </main>
       <footer className="footer bl-caption">
         <span>© 2026 {platformName}</span>
-        <span className="bl-row" style={{ ['--bl-gap' as string]: '24px' }}><Link to="/offer">оферта</Link><Link to="/offer">обработка данных</Link></span>
+        <span className="bl-row" style={{ ['--bl-gap' as string]: '24px' }}><Link to="/offer">оферта</Link><Link to="/v4/privacy">обработка данных</Link></span>
       </footer>
     </div></LaunchContext.Provider>
   )

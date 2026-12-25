@@ -17,7 +17,7 @@ import { utils as spreadsheet, write as writeSpreadsheet } from 'xlsx'
 import { assertMvpPromo } from './check-mvp-promo.mjs'
 import { registerPosterDownloads } from './preview-poster-downloads.mjs'
 
-test('TC19 / R7.5. При длинных реквизитах обе подписи остаются на одном листе с номером договора',async()=>{
+test('TC20 / R7.5. При длинных реквизитах обе подписи остаются на одном листе с номером договора',async()=>{
   const record={
     id:'12345678-1234-4321-8123-123456789012',version:2,createdAt:Date.UTC(2026,11,22),
     inn:'0000000018',email:'long@example.test',company:'ООО «Пример»',
@@ -29,8 +29,8 @@ test('TC19 / R7.5. При длинных реквизитах обе подпи�
   const pdf=await buildContractPdf(await readFile('public/docs/'+contractTemplate+'.pdf'),
     await readFile('../design-system/fonts/beelinesans-regular.ttf'),record,demoContractOperator)
   const pages=await contractPageText(pdf)
-  assert.ok(pages[1].includes(record.id+', версия 2. ИНН партнёра '+record.inn))
-  assert.ok(pages[1].includes('Подпись партнёра'))
+  assert.ok(pages[1].includes(record.id+', версия 2. ИНН заказчика '+record.inn))
+  assert.ok(pages[1].includes('Подпись заказчика'))
   assertContractOperator(pages)
 })
 
@@ -62,7 +62,9 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
       return mail
     },
   }))
-  api.route('/api/mvp',createMvp(send,undefined,undefined,undefined,demoContractOperator))
+  process.env.CONTRACT_OPERATOR_FILE=join(mailDirectory,'operator.json')
+  await writeFile(process.env.CONTRACT_OPERATOR_FILE,JSON.stringify(demoContractOperator))
+  api.route('/api/mvp',createMvp(send))
   api.route('/api/v4/staff',createV4Staff({addresses:[]},send))
   api.route('/',createAutocomplete({saveRegistry:savePartnerRegistry,token:()=>'fixture',request:async url => String(url).endsWith('/suggest/address')
     ? Response.json({suggestions:[{value:'г Самара, ул Садовая, д 18'},{value:'г Самара, ул Садовая, д 19'}]})
@@ -86,7 +88,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   const base = 'http://127.0.0.1:'+vite.httpServer.address().port
   const browser = await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH})
   t.after(()=>browser.close())
-  await t.test('TC19 / R7.5. Реквизиты обеих сторон в договоре и повторный выбор организации без нового поиска',async()=>{
+  await t.test('TC20 / R7.7–R7.8. Реквизиты обеих сторон в договоре и повторный выбор организации без нового поиска',async()=>{
     await checkManualContract(browser,base,inbox)
   })
   const partner = await browser.newContext({viewport:{width:1157,height:900},reducedMotion:'reduce'})
@@ -853,8 +855,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
     await editDetails.click()
     await page.getByText(new RegExp('Реквизиты из сохранённого договора · версия 1 .*ИНН '+inn)).waitFor()
     const rights=page.getByRole('checkbox',{name:/является правообладателем/i})
-    assert.equal(await rights.isChecked(),false)
-    await rights.check()
+    assert.equal(await rights.count(),0)
     await page.getByRole('textbox',{name:'ФИО подписанта'}).fill('Иванова Анна')
     assert.equal(await page.locator('input[type=file]').count(),0)
     await fillMissingContractFields(page)
@@ -864,7 +865,7 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
     await link.waitFor()
     const href=await link.getAttribute('href')
     const pdf=await (await page.request.get(new URL(href,base).href)).body()
-    assert.ok((await PDFDocument.load(pdf)).getPageCount()>=19)
+    assert.equal((await PDFDocument.load(pdf)).getPageCount(),18)
     const inlineUrl=new URL(href,base)
     inlineUrl.searchParams.set('view','inline')
     const inline=await page.request.get(inlineUrl.href)
@@ -880,11 +881,9 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
     assert.deepEqual(await readFile(await download.path()),pdf)
     const record=await (await page.request.get(new URL('.',new URL(href,base)).href.replace(/\/$/,''))).json()
     assert.equal(record.details.signer,'Иванова Анна')
-    assert.equal(record.partnerIsRightsHolder,true)
-    const letterText=(await contractPageText(pdf)).join(' ')
-    assert.ok(letterText.includes('Партнер является Правообладателем.'))
-    assert.ok(!letterText.includes('От: [полное наименование / ФИО правообладателя'))
-    assert.match(letterText,/Правообладатель: [^[]+?Подписант: [^[]*?Иванова Анна/u)
+    const contractPages=await contractPageText(pdf)
+    assertContractOperator(contractPages)
+    assert.ok(contractPages.find(text=>text.includes('Отчетная ведомость')).includes('Иванова Анна'))
     assert.equal(record.attachmentName,null)
     await page.getByText('Договор отправлен на '+email).waitFor()
     const [mail]=deliveredContracts
@@ -1747,6 +1746,12 @@ test('MVP: login, manual and automatic campaigns, partner and staff cabinets, fu
   await staff.getByLabel('Код из письма').fill(inbox.get(employee))
   await staff.getByRole('button',{name:'подтвердить',exact:true}).click()
   await staff.waitForURL(base+'/app/staff')
+  const forbiddenSettings=[]
+  staff.on('request',req=>{if(req.url().endsWith('/api/v4/staff/contract-operator'))forbiddenSettings.push(req.url())})
+  await staff.goto(base+'/app/staff/contract-operator')
+  await staff.waitForURL(base+'/app/staff')
+  assert.equal(await staff.getByRole('link',{name:'реквизиты договора'}).count(),0)
+  assert.deepEqual(forbiddenSettings,[])
   const lane = name=>staff.getByRole('region',{name,exact:true})
   assert.equal(await staff.getByRole('button',{name:'канбан',exact:true}).getAttribute('aria-pressed'),'true')
   await lane('Авторизация').waitFor()
@@ -2303,9 +2308,27 @@ async function checkManualContract(browser,base,inbox) {
       }
       await fillMissingContractFields(panel)
       const rights=panel.getByRole('checkbox',{name:/является правообладателем/i})
-      assert.equal(await rights.isChecked(),false)
+      assert.equal(await rights.count(),0)
+      const optional={'Почтовый адрес':'Самара, а/я 42','ОКВЭД':'56.10','ОКПО':'00123456','ОКТМО':'01701000',
+        'Статус плательщика НДС и основание освобождения':'Да'}
       if(organization){
-        await rights.check()
+        for(const [label,value] of Object.entries(optional))await panel.getByLabel(label,{exact:true}).fill(value)
+        const more=panel.locator('.mvp-requisites-optional')
+        assert.ok(await more.evaluate(el=>el.scrollWidth<=el.clientWidth))
+        if(process.env.CONTRACT_TEST_OUTPUT){
+          for(const theme of ['light','dark']){
+            await page.setViewportSize({width:1366,height:900})
+            if(theme==='dark')await page.getByRole('button',{name:'Включить тёмную тему'}).click()
+            for(const [size,width,height] of [['desktop',1366,900],['phone',375,812]]){
+              await page.setViewportSize({width,height})
+              await more.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}))
+              await page.screenshot({path:process.env.CONTRACT_TEST_OUTPUT+'/partner-'+size+'-'+theme+'.png',animations:'disabled'})
+            }
+          }
+          await page.setViewportSize({width:1366,height:900})
+          await page.getByRole('button',{name:'Включить светлую тему'}).click()
+          await page.setViewportSize({width:320,height:800})
+        }
         const account=panel.getByLabel('Расчётный счёт',{exact:true})
         const number=await account.inputValue()
         const before=requests.filter(path=>path==='/api/mvp/company').length
@@ -2327,7 +2350,9 @@ async function checkManualContract(browser,base,inbox) {
       await page.getByText('Сохранено',{exact:true}).waitFor()
       await page.reload()
       await manualTab.click()
-      assert.equal(await rights.isChecked(),organization)
+      for(const [label,value] of Object.entries(optional)){
+        assert.equal(await panel.getByLabel(label,{exact:true}).inputValue(),organization?value:'')
+      }
       assert.equal(await panel.getByLabel('ИНН компании или ИП').inputValue(),inn)
       assert.equal(await panel.getByLabel('Полное наименование').inputValue(),legalName)
       assert.equal(await panel.getByLabel('Основание полномочий').inputValue(),authority)
@@ -2343,7 +2368,9 @@ async function checkManualContract(browser,base,inbox) {
       assert.equal(record.company,legalName)
       assert.equal(record.details.ogrn,ogrn)
       assert.equal(record.details.signerAuthority,authority||undefined)
-      assert.equal(record.partnerIsRightsHolder,organization)
+      for(const [i,key] of ['postalAddress','okved','okpo','oktmo','vat'].entries()){
+        assert.equal(record.details[key],organization?Object.values(optional)[i]:undefined)
+      }
       if(organization)assert.equal(record.details.contactPhone,'+7 (900) 000-00-01')
       assert.equal(record.details.kpp,organization?'770101001':undefined)
       assert.equal(record.version,1)
@@ -2353,57 +2380,19 @@ async function checkManualContract(browser,base,inbox) {
       for(const value of [inn,email,...Object.values(record.details)]) {
         assert.ok(first.includes(value),'First sheet must contain '+value)
       }
-      const operator=pages.find(text=>text.includes('11 Сведения об операторе'))
-      assert.ok(operator && !operator.includes(inn),'The legal operator must not be assigned the partner INN')
-      const body=pages.find(text=>text.includes('Сайт Платформы:'))
-      assert.ok(body && body!==first,'The terms must identify the partner within the main document as well')
-      const letter=pages.find(text=>text.includes('Партнер по Оферте:') || text.includes('Партнёр по Оферте:'))
-      assert.ok(letter && letter!==body,'Trademark letter must identify the partner in clause 2')
-      const clause=letter.split(/Партн[её]р по Оферте:/u)[1].split('Выбрать применимый вариант')[0]
-      for(const value of [inn,ogrn,record.company,record.details.legalAddress]){
-        assert.ok(body.includes(value),'Main contract: '+value)
-        assert.ok(clause.includes(value),'Partner in clause 2: '+value)
-      }
-      const appendix=pages.slice(pages.findIndex(text=>text.includes('Тема сообщения:'))).join(' ')
-      const exampleSubject=appendix.split('Тема сообщения:')[1]?.split('В сообщении')[0]
-      assert.ok(exampleSubject?.includes(record.company),'The sample email subject contains the partner name')
-      assert.ok(exampleSubject.includes(inn),'The sample email subject contains the partner INN')
-      assert.doesNotMatch(exampleSubject,/\[наименование Партн[её]ра\]|ИНН \[номер\]/iu)
-      assert.ok(exampleSubject.includes('[номер регистрации знака]'))
-
-      const sender=appendix.split('От:')[1].split('Исх.')[0]
-      const opening=appendix.split('Настоящим ')[1].split('подтверждает следующее')[0]
-      const contact=appendix.split('Контакт Правообладателя для проверки письма:')[1].split('9.')[0]
-      const [rightsHolderSignature,confirmation]=appendix.split('Правообладатель:').at(-1)
-        .split(/Подтверждение Партн[её]ра\s*[—–-]/u)
+      const act=pages.find(text=>text.includes('Отчетная ведомость'))
+      for(const value of [legalName,record.details.signer,authority])assert.ok(act.includes(value),value)
+      const offer=pages.find(text=>text.includes('Настоящим Заказчик:'))
+      for(const value of [legalName,inn,ogrn,record.details.legalAddress,record.details.bank,record.details.account,
+        record.details.bik,record.details.correspondentAccount])assert.ok(offer.includes(value),value)
+      assert.ok(!offer.includes('7713076301'))
       if(organization){
-        for(const value of [record.company,ogrn,inn,record.details.legalAddress])assert.ok(sender.includes(value),value)
-        for(const value of [record.company,record.details.signerRole,record.details.signer,authority]){
-          assert.ok(opening.includes(value),'Authorized representative: '+value)
-          assert.ok(rightsHolderSignature.includes(value),'Rights holder signature: '+value)
-        }
-        assert.ok(letter.includes('Партнер является Правообладателем.'))
-        assert.ok(!letter.includes('Партнер использует знак на основании'))
-        assert.ok(contact.includes(record.email))
-        assert.ok(contact.includes(record.details.contactPhone))
-        assert.match(rightsHolderSignature,/Подпись:\s*_+/u)
-        assert.match(rightsHolderSignature,/Дата:\s*_+/u)
-        assert.equal(confirmation,undefined,'One signature when the partner is the rights holder')
+        for(const value of [...Object.values(optional),record.details.kpp,record.details.contactPhone])assert.ok(offer.includes(value),value)
       }else{
-        assert.ok(!sender.includes(inn))
-        assert.ok(sender.includes('[полное наименование / ФИО правообладателя'))
-        assert.ok(!opening.includes(record.company))
-        assert.ok(!contact.includes(record.email))
-        assert.ok(letter.includes('Партнер использует знак на основании'))
-        assert.match(rightsHolderSignature,/Подписант: \[должность, ФИО\]/u)
-        assert.ok(!rightsHolderSignature.includes(record.details.signer))
-        assert.match(confirmation,/если Партн[её]р и Правообладатель являются разными лицами/u)
-        const block=confirmation.split(/Партн[её]р:\s*/u)[1]
-        for(const value of [record.company,inn,ogrn,record.details.signer])assert.ok(block.includes(value),value)
-        assert.ok(!block.includes('Директор'))
-        assert.ok(!block.includes('Устав'))
-        assert.match(block,/Подпись:\s*_+/u)
-        assert.match(block,/Дата:\s*_+/u)
+        assert.ok(offer.includes('ОГРНИП '+ogrn))
+        for(const field of ['Почтовый адрес:','Тел:','ИНН / КПП '+inn+' /','ОКВЭД','ОКПО','ОКТМО','плательщиком НДС:']){
+          assert.ok(offer.includes(field+' —'),field)
+        }
       }
     }
     const importedInn='0000000032'
@@ -2441,7 +2430,7 @@ async function checkManualContract(browser,base,inbox) {
     assert.equal(pdf.ok(),true)
     const importedPdf=await pdf.body()
     assert.deepEqual(await readFile(await download.path()),importedPdf)
-    assert.ok((await PDFDocument.load(importedPdf)).getPageCount()>=19)
+    assert.equal((await PDFDocument.load(importedPdf)).getPageCount(),18)
     assert.ok(!requests.includes('/api/mvp/contracts/read-file'))
     assert.ok(!requests.includes('/api/autocomplete/inn'))
     assert.equal(requests.filter(path=>path==='/api/mvp/contracts/defaults').length,2)

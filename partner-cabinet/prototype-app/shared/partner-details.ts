@@ -31,6 +31,11 @@ export const partnerFields = {
   account: { label: 'Расчётный счёт', length: 20, digits: true },
   correspondentAccount: { label: 'Корреспондентский счёт', length: 20, digits: true },
   taxSystem: { label: 'Система налогообложения', length: 100 },
+  postalAddress: { label: 'Почтовый адрес', length: 500 },
+  okved: { label: 'ОКВЭД', length: 8 },
+  okpo: { label: 'ОКПО', length: 10, digits: true },
+  oktmo: { label: 'ОКТМО', length: 11, digits: true },
+  vat: { label: 'Статус плательщика НДС и основание освобождения', length: 300 },
 } as const
 
 export type PartnerDetails = Partial<Record<keyof typeof partnerFields, string>>
@@ -41,6 +46,9 @@ export function partnerFieldError(key:keyof PartnerDetails, raw:string, inn:stri
   if(key==='kpp' && inn.length===12)return ''
   if(hasControlCharacters(raw))return 'Удалите служебные символы.'
   if(!text)return required?'Заполните поле.':''
+  if(key==='okved' && !/^\d{2}(?:\.\d{1,2})?(?:\.\d{1,2})?$/.test(text))return 'Введите код ОКВЭД, например 62.01.'
+  if(key==='okpo')return /^\d{8}$|^\d{10}$/.test(text)?'':'Введите 8 или 10 цифр.'
+  if(key==='oktmo')return /^\d{8}$|^\d{11}$/.test(text)?'':'Введите 8 или 11 цифр.'
   if('digits' in field){
     const length=key==='ogrn' && inn.length!==12 ? 13 : field.length
     return /^\d+$/.test(text) && text.length===length ? '' : 'Введите '+String(length)+' цифр.'

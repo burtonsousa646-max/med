@@ -1,165 +1,91 @@
-"""Rebuild the unpersonalized layout for contracts from the approved public offer (requires pypdf)."""
+"""Подготовить публичный PDF и шаблон V.4 из согласованного DOCX вне Git."""
+
 from hashlib import sha256
 from pathlib import Path
-import re
+from subprocess import run
+from sys import argv
+from tempfile import TemporaryDirectory
+from zipfile import ZIP_DEFLATED, ZipFile
 
+from lxml import etree as xml
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import ArrayObject, ByteStringObject, ContentStream, DecodedStreamObject, DictionaryObject, FloatObject, NameObject
 
-docs = Path(__file__).resolve().parents[1] / "public" / "docs"
-original = docs / "oferta_0.1.pdf"
-if sha256(original.read_bytes()).hexdigest() != "8a32af0e2a5addc6214fc620cd31b978dfaa88e5ea8427b0d8d62888c0f9f44d":
-    raise ValueError("Review the new offer layout before converting its trademark letter")
-writer = PdfWriter(clone_from=PdfReader(original))
-instructions, first, second = writer.pages[15:18]
+source = Path(argv[1])
+if sha256(source.read_bytes()).hexdigest() != 'b7652bfb8b0a0c691d72e8f49bff214a32d463614de4d68c3bc267859e7843c7':
+    raise ValueError('Изменился исходник. Проверьте поля и границы страниц перед заменой V.4.')
+docs = Path(__file__).resolve().parents[1] / 'public' / 'docs'
+title = 'Приглашение делать Оферты V.4'
 
 
-def text_ranges(ops):
-    # Each independently positioned text run is isolated by q ... Q. Keep glyphs,
-    # kerning and font references verbatim and reposition only its transformation.
-    end = 0
-    for index, (args, operator) in enumerate(ops):
-        if operator != b"cm":
-            continue
-        assert ops[index - 1][1] == b"q" and ops[index + 1][1] == b"BT"
-        end = index + 2
-        while ops[end][1] != b"ET":
-            end += 1
-        assert ops[end + 1][1] == b"Q"
-        tm, = [values for values, op in ops[index:end] if op == b"Tm"]
-        y = float(args[5]) + float(args[3]) * float(tm[5])
-        yield round(y, 2), index - 1, end + 2
+def prepare(path, partner):
+    with ZipFile(source) as src, ZipFile(path, 'w', ZIP_DEFLATED) as out:
+        root = xml.fromstring(src.read('word/document.xml'))
+        w = '{' + root.nsmap['w'] + '}'
+        paragraphs = root.find(w + 'body').findall('.//' + w + 'p')
+        if len(paragraphs) != 310:
+            raise ValueError('Проверьте структуру документа.')
+
+        def clear(i, height=None):
+            p = paragraphs[i]
+            for child in list(p):
+                if child.tag != w + 'pPr':
+                    p.remove(child)
+            if height:
+                xml.SubElement(p.find(w + 'pPr'), w + 'spacing', {
+                    w + 'lineRule': 'exact', w + 'line': str(height * 20), w + 'before': '0', w + 'after': '0',
+                })
+
+        # Образец ответа исполнителя отделён от оферты заказчика.
+        label = xml.SubElement(paragraphs[303], w + 'r')
+        xml.SubElement(xml.SubElement(label, w + 'rPr'), w + 'b')
+        xml.SubElement(label, w + 't').text = 'ОБРАЗЕЦ АКЦЕПТА'
+
+        if partner:
+            # В форме акта оставляем место для представителей и расшифровок подписей.
+            clear(172, 208)
+            paragraphs[173].getparent().remove(paragraphs[173])
+            clear(186, 36)
+            for i in [188, 189, 191]:
+                clear(i)
+            # Убираем подсказку и строки, которые заполнит генератор. Текст оферты продолжается на стр. 17.
+            for i in [268, *range(275, 292)]:
+                paragraphs[i].getparent().remove(paragraphs[i])
+            xml.SubElement(paragraphs[292].find(w + 'pPr'), w + 'pageBreakBefore')
+        for mark in paragraphs[292].findall('.//' + w + 'highlight'):
+            mark.getparent().remove(mark)
+        for name in src.namelist():
+            out.writestr(name, xml.tostring(root, encoding='UTF-8', xml_declaration=True, standalone=True)
+                         if name == 'word/document.xml' else src.read(name))
 
 
-def text_runs(page):
-    ops = page.get_contents().operations
-    for y, start, end in text_ranges(ops):
-        yield y, ops[start:end]
+def convert(folder):
+    files = [folder / 'invitation-v4.docx', folder / 'invitation-v4-partner.docx']
+    for i, path in enumerate(files):
+        prepare(path, bool(i))
+    run(['soffice', '-env:UserInstallation=' + (folder / 'profile').as_uri(),
+         '--headless', '--convert-to', 'pdf', '--outdir', folder, *files], check=True)
+
+    for path in files:
+        reader = PdfReader(path.with_suffix('.pdf'))
+        if len(reader.pages) != 17:
+            raise ValueError('Проверьте шрифты и разбиение V.4 на страницы.')
+        for index, phrase, y in [(9, 'От Заказчика', 215 if path == files[1] else 334),
+                                 (15, 'Настоящим Заказчик:', 422 if path == files[1] else 409)]:
+            positions = []
+            reader.pages[index].extract_text(visitor_text=lambda t, m, tm, font, size:
+                                             positions.append(tm[5]) if phrase in t else None)
+            if len(positions) != 1 or abs(positions[0] - y) > 2:
+                raise ValueError(f'Изменились координаты полей V.4. {path.name} {index+1} {positions}')
+        if 'ОБРАЗЕЦ АКЦЕПТА' not in reader.pages[16].extract_text():
+            raise ValueError('Нет отметки образца акцепта.')
+        # Переносим страницы и ссылки, без авторов, свойств Word и истории редактирования.
+        writer = PdfWriter()
+        writer.append(reader, import_outline=False)
+        writer.add_metadata({'/Title': title})
+        writer.write(folder / (path.stem + '.clean.pdf'))
+    for path in files:
+        (docs / path.with_suffix('.pdf').name).write_bytes((folder / (path.stem + '.clean.pdf')).read_bytes())
 
 
-def shifted(run, dy):
-    (matrix, op) = run[1]
-    return [run[0], ([*matrix[:5], FloatObject(float(matrix[5]) + dy)], op), *run[2:]]
-
-
-def stream_for(runs):
-    stream = ContentStream(DecodedStreamObject(), writer)
-    stream.operations = [item for run in runs for item in run]
-    encoded = DecodedStreamObject()
-    encoded.set_data(stream.get_data())
-    return encoded.flate_encode()
-
-
-# В проверенной версии оферты все эти строки набраны одним шрифтом.
-# Берём коды глифов из его однобайтовой таблицы ToUnicode.
-font = first["/Resources"]["/Font"]["/TT2"]
-codes = {chr(int(char, 16) + code - int(low, 16)): code
-         for low, high, char in re.findall(rb"<(..)><(..)><(....)>", font["/ToUnicode"].get_data())
-         for code in range(int(low, 16), int(high, 16) + 1)}
-
-
-def line(y, text):
-    encoded = bytes(codes[char] for char in text)
-    width = sum(font["/Widths"][code - font["/FirstChar"]] for code in encoded) / 1000
-    size = min(11.04, 479 / width)
-    return [([], b"q"), ([FloatObject(v) for v in (1, 0, 0, 1, 65.28, y)], b"cm"),
-            ([], b"BT"), ([NameObject("/TT2"), FloatObject(1)], b"Tf"),
-            ([FloatObject(v) for v in (size, 0, 0, 11.04, 0, 0)], b"Tm"),
-            ([ByteStringObject(encoded)], b"Tj"), ([], b"ET"), ([], b"Q")]
-
-
-def replace_lines(page, replacements):
-    # Удаляем все фрагменты исходной строки, включая отдельно набранные тире.
-    assert page["/Resources"]["/Font"]["/TT2"] == font
-    ops = page.get_contents().operations
-    remaining = replacements.copy()
-    result = []
-    offset = 0
-    for y, start, end in text_ranges(ops):
-        if y in replacements:
-            result.append(ops[offset:start])
-            result.extend(line(at, text) for at, text in remaining.pop(y, ()))
-            offset = end
-    assert not remaining, remaining
-    page.replace_contents(stream_for([*result, ops[offset:]]))
-
-
-operator = "Публичное акционерное общество «Вымпел-Коммуникации»"
-short_name = "ПАО «ВымпелКом»"
-inn, kpp, ogrn = "7713076301", "997750001", "1027700166636"
-replace_lines(writer.pages[0], {
-    625.68: [(625.68, f"1.1. Оператор — {operator}, оказывающий услуги посредством")],
-})
-# Две нижние строки раздела 11 оставляем для платёжных реквизитов из генератора.
-replace_lines(writer.pages[13], {
-    137.76: [(138, f"Полное наименование: {operator}.")],
-    119.04: [(123, f"ИНН {inn}, КПП {kpp}, ОГРН {ogrn}.")],
-    105.36: [(108, "Адрес (юридический и фактический): 127083, Россия, г. Москва, ул. 8 Марта, д. 10, строение 14.")],
-    86.88: [(93, "Электронная почта для взаимодействия по Договору: beepartners@beeline.ru.")],
-    68.16: [],
-})
-replace_lines(instructions, {
-    239.76: [(239.76, f"Кому: {operator} ({short_name}),")],
-    226.08: [(226.08, f"ОГРН {ogrn}, ИНН {inn}.")],
-})
-replace_lines(first, {
-    629.04: [(629.04, f"3. Правообладатель уведомлен о сотрудничестве Партнера с {short_name} по Оферте")],
-})
-
-
-# Each block is movable as a whole PDF Form XObject. The contract generator reads
-# its original first and last baseline to lay it out immediately after clause 2.
-# Reuse the source fonts/kerning without converting the legal text to new strings.
-resources = second["/Resources"]
-assert first["/Resources"]["/Font"].raw_get("/TT2") == resources["/Font"].raw_get("/TT2")
-font_resources = DictionaryObject({NameObject("/Font"): resources["/Font"]})
-blocks = DictionaryObject()
-
-
-def block(entries, name=None, resources=font_resources):
-    entries = list(entries)
-    stream = stream_for([run for _, run in entries])
-    stream.update({NameObject("/Type"): NameObject("/XObject"),
-                   NameObject("/Subtype"): NameObject("/Form"),
-                   NameObject("/BBox"): ArrayObject([FloatObject(v) for v in first.mediabox]),
-                   NameObject("/Resources"): resources,
-                   NameObject("/FirstBaseline"): FloatObject(max(y for y, _ in entries)),
-                   NameObject("/LastBaseline"): FloatObject(min(y for y, _ in entries))})
-    blocks[NameObject(name or f"/OfferBlock{len(blocks) + 1:02}")] = writer._add_object(stream)
-
-
-runs = list(text_runs(first))
-first.replace_contents(stream_for(run for y, run in runs if y < 45 or y > 700))
-# The four lines of clause 2 (baselines 648–689) will be typeset with real values.
-# Store clauses 3–9 and the attachments paragraph as separate original fragments.
-upper = 640
-for lower in (595, 495, 420, 348, 247, 186, 125, 70):
-    block(((y, run) for y, run in runs if lower < y < upper),
-          "/OfferBlock06HolderContact" if lower == 186 else None)
-    upper = lower
-
-last = list(text_runs(second))
-second.replace_contents(stream_for(run for y, run in last if y < 45))
-# Keep the rights holder's heading and its signature on the same page.
-heading = [(y, shifted(run, 740)) for y, run in runs if 45 < y < 70]
-block([(y + 740, run) for y, run in heading] + [(y, run) for y, run in last if y > 750],
-      "/OfferBlock09HolderSignature")
-# Keep the conditional paragraph. Replace only its partner and signer lines;
-# the original unexecuted signature, date and seal line is printed below them.
-block(((y, run) for y, run in last if 640 < y < 750), "/PartnerConfirmation")
-block(((y, run) for y, run in last if 45 < y < 600), "/PartnerSignature")
-intro = list(text_runs(instructions))
-instructions.replace_contents(stream_for(run for y, run in intro if y > 675 or y < 45))
-# Clause 1.1 contains the subject of the email. Preserve everything after it as
-# an original typeset block which moves to accommodate the personalised subject.
-block(((y, run) for y, run in intro if 45 < y < 600), "/InstructionsAfterSubject",
-      DictionaryObject({NameObject("/Font"): instructions["/Resources"]["/Font"]}))
-# For a confirmed partner/rightsholder, preserve the instructions and letter
-# heading but replace the sender and representation paragraph with known data.
-intro_fonts = DictionaryObject({NameObject("/Font"): instructions["/Resources"]["/Font"]})
-for name, low, high in (("PreparationRules", 290, 600), ("LetterAddressee", 200, 290),
-                        ("LetterHeading", 125, 180)):
-    block(((y, run) for y, run in intro if low < y < high), "/" + name, intro_fonts)
-for page in (instructions, first, second):
-    page["/Resources"][NameObject("/XObject")] = blocks
-writer.write(docs / "oferta_0.1-partner.pdf")
+with TemporaryDirectory() as directory:
+    convert(Path(directory))

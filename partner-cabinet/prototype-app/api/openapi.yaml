@@ -571,6 +571,49 @@ paths:
           description: Письмо с PDF передано почтовому сервису
           content: { application/json: { schema: { type: object, properties: { sent: { type: boolean } } } } }
         default: { $ref: '#/components/responses/Error' }
+  /v4/staff/contract-operator:
+    get:
+      operationId: getContractOperatorStatus
+      summary: Состояние реквизитов оператора без данных подписанта и банка, только для администратора
+      security: [{ mvpSession: [] }]
+      responses:
+        '200':
+          description: Источник данных и версия настроек
+          content: { application/json: { schema: { $ref: '#/components/schemas/ContractOperatorStatus' } } }
+        default: { $ref: '#/components/responses/Error' }
+    post:
+      operationId: updateContractOperator
+      summary: Применить реквизиты оператора к новым договорам, только для администратора
+      security: [{ mvpSession: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version, operator]
+              properties:
+                version: { type: integer, minimum: 0 }
+                operator:
+                  type: object
+                  additionalProperties: false
+                  required: [signer, signerRole, bank, bik, account, correspondentAccount]
+                  properties:
+                    signer: { type: string, minLength: 1, maxLength: 150 }
+                    signerRole: { type: string, minLength: 1, maxLength: 150 }
+                    bank: { type: string, minLength: 1, maxLength: 150 }
+                    bik: { type: string, pattern: '^[0-9]{9}$' }
+                    account: { type: string, pattern: '^[0-9]{20}$' }
+                    correspondentAccount: { type: string, pattern: '^[0-9]{20}$' }
+      responses:
+        '200':
+          description: Настройки применены
+          content: { application/json: { schema: { $ref: '#/components/schemas/ContractOperatorStatus' } } }
+        '409': { $ref: '#/components/responses/Error' }
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        default: { $ref: '#/components/responses/Error' }
   /v4/staff/contracts/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -1866,7 +1909,6 @@ components:
                 fields: { type: object, additionalProperties: { type: string, maxLength: 2000 } }
             beforeEdit:
               type: object
-              required: [partnerIsRightsHolder]
               properties:
                 fields: { type: object, additionalProperties: { type: string, maxLength: 2000 } }
                 partnerIsRightsHolder: { type: boolean }
@@ -2070,6 +2112,12 @@ components:
         logo: { type: string }
     ContractDetails:
       type: object
+      properties:
+        postalAddress: { type: string, maxLength: 500 }
+        okved: { type: string, maxLength: 8 }
+        okpo: { type: string, maxLength: 10 }
+        oktmo: { type: string, maxLength: 11 }
+        vat: { type: string, maxLength: 300, description: Статус плательщика НДС и основание освобождения }
       additionalProperties: { type: string }
     ContractPreparation:
       type: object
@@ -2078,7 +2126,7 @@ components:
         draftVersion: { type: integer, minimum: 1 }
         inn: { type: string }
         version: { type: integer, minimum: 0 }
-        partnerIsRightsHolder: { type: boolean, description: Партнёр является правообладателем зарегистрированного товарного знака }
+        partnerIsRightsHolder: { type: boolean, deprecated: true, description: Для совместимости с версией 0.1. В V.4 не используется. }
         details: { $ref: '#/components/schemas/ContractDetails' }
         attachment:
           type: object
@@ -2087,6 +2135,14 @@ components:
             name: { type: string }
             type: { type: string, enum: [application/pdf, image/png, image/jpeg] }
             base64: { type: string, contentEncoding: base64 }
+    ContractOperatorStatus:
+      type: object
+      additionalProperties: false
+      required: [source, version, updatedAt]
+      properties:
+        source: { type: string, enum: [empty, file, upload, invalid] }
+        version: { type: integer, minimum: 0 }
+        updatedAt: { type: [integer, 'null'], description: Время загрузки в миллисекундах Unix }
     CampaignContract:
       type: object
       required: [id, email, inn, company, details, createdAt, version, signedAt, signedBy, sentAt, attachmentName, submissionId]

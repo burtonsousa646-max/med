@@ -57,6 +57,12 @@ db.exec(`
     inn text, data text not null, version integer not null, updated_at integer not null
   );
   create index if not exists partner_draft_owner on partner_campaign_drafts(email, updated_at desc);
+  create table if not exists contract_operator (
+    id integer primary key check (id=1), details text not null, version integer not null, updated_at integer not null
+  );
+  create table if not exists contract_operator_events (
+    version integer primary key, employee text not null, updated_at integer not null
+  );
   create table if not exists campaign_contracts (
     id text primary key, email text not null references mvp_accounts(email), inn text not null, company text not null,
     created_at integer not null, signed_at integer, submission_id text unique references v4_submissions(id),

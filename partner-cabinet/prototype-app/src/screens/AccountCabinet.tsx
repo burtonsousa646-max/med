@@ -21,7 +21,10 @@ const partnerLinks = [
 ] as const
 const employeesLink = ['/app/staff/team','сотрудники',Users] as const
 const staffLinks = [
-  ['/app/staff','кампании',Megaphone], [tasksPath,'задачи',ListChecks], ['/app/staff?catalog=1','все предложения',Rows3], employeesLink, ['/app/sales','продажи',ChartColumn],
+  ['/app/staff','кампании',Megaphone], [tasksPath,'задачи',ListChecks], ['/app/staff?catalog=1','все предложения',Rows3],
+] as const
+const adminLinks = [
+  ...staffLinks, employeesLink, ['/app/sales','продажи',ChartColumn], ['/app/staff/contract-operator','реквизиты договора',FileText],
 ] as const
 const salesLinks = [
   ['/app/sales','продажи', ChartColumn], employeesLink,
@@ -123,7 +126,7 @@ export function AccountCabinet({children,logout,confirmLeave,onSalesSearch}:{onS
   const panelLocation=useRef(location.key)
   const links:readonly NavItem[]=salesOnly
     ? salesLinks.filter(([path])=>session.role==='lead'||path!==employeesLink[0])
-    : staff ? staffLinks.filter(([path])=>session.role==='admin'||(!path.endsWith('/team')&&path!=='/app/sales')) : partnerLinks
+    : session.role==='admin' ? adminLinks : staff ? staffLinks : partnerLinks
   const home=links[0][0], label=salesOnly?'кабинет продаж':staff ? 'кабинет сотрудника' : 'кабинет партнёра'
   const routeState:unknown=location.state
   const fromCatalog=routeState && typeof routeState==="object" && "staffCatalogFilters" in routeState

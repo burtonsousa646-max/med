@@ -854,25 +854,19 @@ void test('board moves are versioned, update both cabinets and the market, and n
   assert.equal(db.prepare('select count(*) n from campaign_stage_events where submission_id=? and employee=? and recipient=?').get(id,employee,'stage-owner@example.test')!.n,7)
 })
 
-void test('TC19 / R7.5. Без закрытых реквизитов оператора новая версия не заменяет сохранённый PDF',async t=>{
-  const owner=await login('operator-file@example.test'),path='/contracts/'+randomUUID()
+void test('TC20 / R7.5. До первой загрузки договор можно оформить без файла на сервере',async t=>{
+  const owner=await login('operator-file@example.test')
   await api.request('/company',post(profile,owner))
-  const prepare=(version:number)=>api.request(path,post({inn:profile.inn,details:contractDetails,version,operator:demoContractOperator},owner))
-  const download=()=>api.request(path+'/pdf',{headers:{cookie:owner}})
-  assert.equal((await prepare(0)).status,200)
-  const original=await (await download()).arrayBuffer()
   const invalidFile=join(testDir,'invalid-operator.json')
   t.after(()=>{process.env.CONTRACT_OPERATOR_FILE=operatorFile})
   process.env.CONTRACT_OPERATOR_FILE=invalidFile
   for(const value of [undefined,'{',JSON.stringify({...demoContractOperator,signer:''}),JSON.stringify({...demoContractOperator,bik:'123'})]){
     if(value!==undefined)writeFileSync(invalidFile,value)
-    const response=await prepare(1)
-    assert.equal(response.status,503)
-    assert.deepEqual(await response.json(),{message:'Сейчас не удаётся сформировать договор. Попробуйте позже.'})
-    assert.deepEqual(await (await download()).arrayBuffer(),original)
+    const path='/contracts/'+randomUUID()
+    const response=await api.request(path,post({inn:profile.inn,details:contractDetails,version:0},owner))
+    assert.equal(response.status,200)
+    assert.equal((await api.request(path+'/pdf',{headers:{cookie:owner}})).status,200)
   }
-  writeFileSync(invalidFile,JSON.stringify(demoContractOperator))
-  assert.equal((await prepare(1)).status,200)
 })
 
 void test('contract versions, PDF, owner email and manual signature govern handoff to moderation',async()=>{
@@ -901,7 +895,7 @@ void test('contract versions, PDF, owner email and manual signature govern hando
   assert.equal((await api.request(path+'/pdf',{headers:{cookie:other}})).status,404)
   assert.equal((await api.request(path+'/email',post({},other))).status,404)
   const firstPdf=await (await api.request(path+'/pdf',{headers:{cookie:owner}})).arrayBuffer()
-  assert.equal((await PDFDocument.load(firstPdf)).getPageCount(),20)
+  assert.equal((await PDFDocument.load(firstPdf)).getPageCount(),19) // Лист подписей, 17 страниц V.4 и приложение партнёра.
   const staffPdf=await staff.request(path+'/pdf?version=1&view=inline',{headers:{cookie:manager}})
   assert.match(staffPdf.headers.get('content-disposition')??'',/^inline/)
   assert.deepEqual(Buffer.from(await staffPdf.arrayBuffer()),Buffer.from(firstPdf))

@@ -18,6 +18,7 @@ const LandingV4 = lazy(() => import('./screens/LandingV4'))
 const LandingV5 = lazy(() => import('./screens/LandingV5'))
 const LandingV6 = lazy(() => import('./screens/LandingV6'))
 const SalesCabinet = lazy(() => import('./screens/SalesCabinet'))
+const ContractOperatorSettings = lazy(() => import('./screens/ContractOperatorSettings'))
 const StaffTeam = lazy(() => import('./screens/StaffTeam'))
 const V4Staff = lazy(() => import('./screens/V4Staff'))
 const LandingV3 = lazy(() => import('./screens/LandingV3'))
@@ -46,23 +47,18 @@ const Stats = lazy(() => cab().then(m => ({ default: m.Stats })))
 import { Brand, DemoMenu, Toaster, screenName } from './ui'
 
 function Offer() {
-  return (
-    <div className="bl-page wrap">
-      <header className="bl-header"><div className="bl-header__side"><Brand /></div></header>
-      <section className="bl-section">
-        <h1 className="bl-h1" style={{ marginBottom: 24 }}>оферта на размещение рекламы</h1>
-        <p className="bl-body bl-secondary" style={{ maxWidth: 'var(--text-max)' }}>Текст оферты готовят юристы. Здесь заглушка: предмет — размещение рекламных материалов на поверхностях билайна с оплатой за клики, целевые действия или комиссией с продаж; акцепт — отметка в кабинете или подтверждение через бизнес-ID; закрывающие документы — через ЭДО.</p>
-      </section>
-    </div>
-  )
+  useEffect(() => {
+    window.location.replace(import.meta.env.BASE_URL + 'docs/invitation-v4.pdf')
+  }, [])
+  return null
 }
 
-function PublicDocument({ privacy = false }: { privacy?: boolean }) {
+function PrivacyDocument() {
   return <div className="v3-v2-theme bl-page wrap">
     <header className="bl-header"><Brand/><Link className="bl-btn" to="/">На главную</Link></header>
     <main className="bl-section bl-stack">
-      <h1 className="bl-h1">{privacy ? 'Обработка персональных данных' : 'Оферта на размещение рекламы'}</h1>
-      {privacy ? <p className="bl-body bl-secondary">Документ пока не опубликован. Добавим его после утверждения</p> : <a className="bl-btn bl-btn--primary" href={`${import.meta.env.BASE_URL}docs/oferta_0.1.pdf`} target="_blank" rel="noopener noreferrer">Открыть оферту (PDF)</a>}
+      <h1 className="bl-h1">Обработка персональных данных</h1>
+      <p className="bl-body bl-secondary">Документ пока не опубликован. Добавим его после утверждения</p>
     </main>
   </div>
 }
@@ -114,6 +110,7 @@ function OnRoute() {
     if (pathname === '/near-v2') { document.title = 'Лучшее рядом · версия 2 · билайн'; return }
     if (/^\/v5\/?$/.test(pathname)) { document.title = `${platformName} · версия 5`; return }
     if (pathname === '/app/sales') { document.title = `Продажи · ${platformName}`; return }
+    if (pathname === '/app/staff/contract-operator') { document.title = `Реквизиты договора · ${platformName}`; return }
     if (pathname === '/app/staff/team') { document.title = `Сотрудники · ${platformName}`; return }
     if (pathname.startsWith('/app/staff')) { document.title = `Кабинет сотрудника · ${platformName}`; return }
     const name = pathname === '/app/statistics' ? 'Статистика' : pathname === '/app/materials' ? 'Офлайн-материалы' : pathname.startsWith('/v4/create') ? 'создание кампании' : pathname === '/v4/privacy' ? 'Обработка персональных данных' : pathname === '/v4/offer' ? 'Оферта' : screenName(pathname)?.replace(/^[\d.]+ · /, '')
@@ -186,11 +183,12 @@ createRoot(rootElement).render(
                 <Route path="/v5" element={<LandingV5 />} />
                 <Route path="/v6" element={<LandingV6 />} />
                 <Route path="/v4/create/:stage?" element={<Navigate to="/app/?start=campaign" replace/>} />
-                <Route path="/v4/offer" element={<PublicDocument />} />
-                <Route path="/v4/privacy" element={<PublicDocument privacy />} />
+                <Route path="/v4/offer" element={<Offer />} />
+                <Route path="/v4/privacy" element={<PrivacyDocument />} />
                 <Route path="/mvp" element={<LandingV2 />} />
                 <Route element={<MvpShell/>}>
                 <Route path="/app/sales" element={<SalesCabinet/>}/>
+                <Route path="/app/staff/contract-operator" element={<ContractOperatorSettings/>}/>
                 <Route path="/app/staff/team" element={<StaffTeam/>}/>
                 <Route path="/app/staff/contract/:contractId" element={<V4Staff/>}/>
                 <Route path="/app/staff/offers/:offerKey?" element={<V4Staff/>}/>

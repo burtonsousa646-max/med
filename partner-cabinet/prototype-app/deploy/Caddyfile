@@ -19,6 +19,9 @@ http://:8081 {
 		X-Robots-Tag "noindex, nofollow, noarchive"
 		-Server
 	}
+	@offer path /offer /v4/offer /docs/oferta_0.1.pdf
+	redir @offer /docs/invitation-v4.pdf 302
+
 	@autocomplete path /api/autocomplete/* /api/business/lookup
 	handle @autocomplete {
 		reverse_proxy autocomplete:8787

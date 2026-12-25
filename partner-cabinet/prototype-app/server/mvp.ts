@@ -28,7 +28,6 @@ import type { PreviewInbox } from './preview-inbox.ts'
 import { bindNewCompany, referral, referralCookie, referralOptions, registerManager, registerPartner, sales, salesRole } from './sales.ts'
 import { staffRole } from './staff-role.ts'
 import { partnerContracts, contractForSubmission, findReusableContract, type ContractSender } from './campaign-contracts.ts'
-import type { ContractOperator } from '../shared/campaign-contract.ts'
 import { sendContractDocument } from './campaign-mail.ts'
 import { readPartnerRegistry } from './partner-registry.ts'
 
@@ -100,8 +99,7 @@ function posterImage(value: unknown) {
 
 type MvpEnv = { Variables: { session: MvpSession } }
 
-export function createMvp(send: (email: string, code: string) => Promise<void>, roleFor = staffRole, inbox?:PreviewInbox, sendDocument:ContractSender=sendContractDocument,
-  operator?:ContractOperator) {
+export function createMvp(send: (email: string, code: string) => Promise<void>, roleFor = staffRole, inbox?:PreviewInbox, sendDocument:ContractSender=sendContractDocument) {
   const app = new Hono<MvpEnv>()
   app.use('*', async (c, next) => {
     c.header('Cache-Control', 'private, no-store')
@@ -175,7 +173,7 @@ export function createMvp(send: (email: string, code: string) => Promise<void>, 
   })
   app.route('/sales',sales)
   app.use('*', async (c,next) => c.var.session.role ? c.json({message:'Это действие доступно только партнёру.'},403) : next())
-  app.route('/contracts',partnerContracts(sendDocument,submittedCampaign,operator))
+  app.route('/contracts',partnerContracts(sendDocument,submittedCampaign))
   app.route('/',siteSearch)
   app.route('/',campaignSite)
   app.get('/drafts', c => {

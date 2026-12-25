@@ -418,7 +418,7 @@ export default function Landing() {
         </main>
         <footer className="footer bl-caption">
           <span>© 2026 {platformName}</span>
-          <span className="bl-row" style={{ ['--bl-gap' as string]: '24px' }}><Link to="/offer">оферта</Link><Link to="/offer">обработка данных</Link><span className="bl-row" style={{ gap: 4 }}><MapPin size={14} /> Москва</span></span>
+          <span className="bl-row" style={{ ['--bl-gap' as string]: '24px' }}><Link to="/offer">оферта</Link><Link to="/v4/privacy">обработка данных</Link><span className="bl-row" style={{ gap: 4 }}><MapPin size={14} /> Москва</span></span>
         </footer>
       </div>
     </>

@@ -24,7 +24,7 @@ export type ContractInput = {
   companyName?:string
   manual?:{inn:string;fields:PartnerDetails}
   fields?:PartnerDetails
-  beforeEdit?:{fields?:PartnerDetails;partnerIsRightsHolder:boolean}
+  beforeEdit?:{fields?:PartnerDetails;partnerIsRightsHolder?:boolean}
   fileSource?:{name:string;inn:string;enteredInn?:string}
   fileFields?:PartnerDetails
   attachment?:import('./campaign-contract.ts').ContractAttachment
@@ -71,7 +71,7 @@ export function validPartnerDraft(data:unknown):data is PartnerDraft {
     if(contract.manual!==undefined && !isRecord(contract.manual))return false
     if(contract.editing!==undefined && typeof contract.editing!=='boolean')return false
     if([contract.inn,contract.lookupInn,contract.fileSource?.enteredInn].some(v=>v!==undefined && !draftInn(v)))return false
-    if(contract.beforeEdit!==undefined && (!isRecord(contract.beforeEdit) || typeof contract.beforeEdit.partnerIsRightsHolder!=='boolean'))return false
+    if(contract.beforeEdit!==undefined && (!isRecord(contract.beforeEdit) || (contract.beforeEdit.partnerIsRightsHolder!==undefined && typeof contract.beforeEdit.partnerIsRightsHolder!=='boolean')))return false
     if(contract.confirmedInn!==undefined && (typeof contract.confirmedInn!=='string' || contract.confirmedInn!==contract.inn || !/^(?:\d{10}|\d{12})$/.test(contract.confirmedInn)))return false
     const rightsHolder=contract.rightsHolder
     if(rightsHolder!==undefined && (!isRecord(rightsHolder) || typeof rightsHolder.inn!=='string' || !/^(?:\d{10}|\d{12})$/.test(rightsHolder.inn)
